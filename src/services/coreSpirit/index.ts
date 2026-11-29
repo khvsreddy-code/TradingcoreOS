@@ -16,6 +16,8 @@ export * from './standardLibraryNamespaces';
 export * from './pineBuiltinRegistry';
 export * from './pineMathBuiltins';
 export * from './pineArrayBuiltins';
+export * from './pineMatrixBuiltins';
+export * from './pineMapBuiltins';
 export * from './callContract';
 export * from './memberRegistry';
 export * from './surfaceForms';
