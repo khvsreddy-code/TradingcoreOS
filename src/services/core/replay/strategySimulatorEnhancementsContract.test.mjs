@@ -57,4 +57,127 @@ const cancelledAll=runStrategySimulation({strategyId:'cancel-all',sourceProgramC
  config:{slippageBps:0,spreadBps:0,brokeragePerOrder:0,maxParticipationRate:1,allowShort:true}});
 assert.ok(cancelledAll.ledger.some(event=>event.eventType==='order_cancelled'&&event.orderId==='working-1'));
 assert.ok(cancelledAll.ledger.some(event=>event.eventType==='order_cancelled'&&event.orderId==='working-2'));
+
+const hostBars=[
+ {timestamp:'2026-02-02T09:15:00+05:30',open:100,high:101,low:99,close:100,volume:10000},
+ {timestamp:'2026-02-02T09:20:00+05:30',open:100,high:102,low:99,close:101,volume:10000},
+];
+const hostDataset=[{symbol:'NSE:TEST',timeframe:'5m',bars:hostBars}];
+const hostTime=Date.parse(hostBars[0].timestamp);
+const hostRules={'NSE:TEST':{
+ lotSize:50,tickSize:0.05,exchange:'NSE',segment:'EQ',instrumentType:'equity',
+ session:{timezone:'Asia/Kolkata',openMinute:555,closeMinute:930,weekdays:[1,2,3,4,5],holidays:[]},
+}};
+const hostSized=runStrategySimulation({
+ strategyId:'host-instrument-rules',sourceProgramChecksum:checksum,datasetId:'host-dataset',datasets:hostDataset,
+ instrumentRules:hostRules,
+ actions:[{kind:'submit',signalTimeMs:hostTime,sequence:1,intent:{
+   orderId:'host-lot-entry',signalId:'host-lot-signal',symbol:'NSE:TEST',side:'buy',type:'market',quantity:50,
+ }}],
+ config:{slippageBps:0,spreadBps:0,brokeragePerOrder:0,maxParticipationRate:1,allowShort:true},
+});
+assert.equal(hostSized.ledger.find(event=>event.eventType==='fill')?.filledQuantity,50,
+ 'instrument-specific NSE lot size overrides the global simulator default');
+assert.equal(hostSized.instrumentRules['NSE:TEST'].tickSize,0.05,
+ 'the exact host instrument rules are retained in the reproducible result');
+
+const invalidLot=runStrategySimulation({
+ strategyId:'host-lot-rejection',sourceProgramChecksum:checksum,datasetId:'host-dataset',datasets:hostDataset,
+ instrumentRules:hostRules,
+ actions:[{kind:'submit',signalTimeMs:hostTime,sequence:1,intent:{
+   orderId:'invalid-lot-entry',signalId:'invalid-lot-signal',symbol:'NSE:TEST',side:'buy',type:'market',quantity:49,
+ }}],
+ config:{slippageBps:0,spreadBps:0,brokeragePerOrder:0,maxParticipationRate:1,allowShort:true},
+});
+assert.ok(invalidLot.ledger.some(event=>event.eventType==='order_rejected'&&/lot-aligned/.test(event.reason??'')),
+ 'orders not aligned to the exchange lot size are rejected before any fill');
+
+const invalidTick=runStrategySimulation({
+ strategyId:'host-tick-rejection',sourceProgramChecksum:checksum,datasetId:'host-dataset',datasets:hostDataset,
+ instrumentRules:hostRules,
+ actions:[{kind:'submit',signalTimeMs:hostTime,sequence:1,intent:{
+   orderId:'invalid-tick-entry',signalId:'invalid-tick-signal',symbol:'NSE:TEST',side:'buy',type:'limit',quantity:50,limitPrice:100.03,
+ }}],
+ config:{slippageBps:0,spreadBps:0,brokeragePerOrder:0,maxParticipationRate:1,allowShort:true},
+});
+assert.ok(invalidTick.ledger.some(event=>event.eventType==='order_rejected'&&/tick size/.test(event.reason??'')),
+ 'limit, stop and protective prices must align to the exchange tick size');
+
+assert.throws(()=>runStrategySimulation({
+ strategyId:'exchange-holiday-rejected',sourceProgramChecksum:checksum,datasetId:'host-dataset',datasets:hostDataset,
+ instrumentRules:{'NSE:TEST':{...hostRules['NSE:TEST'],session:{...hostRules['NSE:TEST'].session,holidays:['2026-02-02']}}},
+ actions:[],
+}),/outside its host-supplied exchange session or on a holiday/,
+ 'the host holiday calendar prevents a strategy from silently simulating a closed session');
+
+const trailingBars=[
+ {timestamp:'2026-02-02T09:15:00+05:30',open:100,high:101,low:99,close:100,volume:10000},
+ {timestamp:'2026-02-02T09:20:00+05:30',open:100,high:102,low:99,close:101,volume:10000},
+ {timestamp:'2026-02-02T09:25:00+05:30',open:101,high:110,low:106,close:109,volume:10000},
+ {timestamp:'2026-02-02T09:30:00+05:30',open:109,high:111,low:107,close:108,volume:10000},
+];
+const trailingTime=Date.parse(trailingBars[0].timestamp);
+const trailingEntryTime=Date.parse(trailingBars[1].timestamp);
+const trailing=runStrategySimulation({
+ strategyId:'trailing-stop-simulation',sourceProgramChecksum:checksum,datasetId:'trailing-dataset',
+ datasets:[{symbol:'NSE:TEST',timeframe:'5m',bars:trailingBars}],
+ actions:[
+  {kind:'submit',signalTimeMs:trailingTime,sequence:1,intent:{
+    orderId:'trailing-entry',signalId:'trailing-entry-signal',symbol:'NSE:TEST',side:'buy',type:'market',quantity:1,
+  }},
+  {kind:'exit',signalTimeMs:trailingEntryTime,sequence:2,orderId:'trailing-exit-order',exitId:'trailing-exit',
+   signalId:'trailing-exit-signal',symbol:'NSE:TEST',trailPoints:5,trailOffset:2,tickSize:1},
+ ],
+ config:{slippageBps:0,spreadBps:0,brokeragePerOrder:0,maxParticipationRate:1,allowShort:true},
+});
+const trailingFill=trailing.ledger.find(event=>event.eventType==='protective_exit'&&event.orderId==='pine-exit:trailing-exit');
+assert.equal(trailingFill?.fillPrice,108,
+ 'a trailing stop activates at the configured favourable threshold, updates after the activation candle, and fills on a later candle');
+assert.equal(trailingFill?.details?.tag,'trailing-stop');
+
+const expiryT0=Date.parse('2026-02-02T09:15:00+05:30');
+const expiryT1=Date.parse('2026-02-02T09:20:00+05:30');
+const expiryDatasets=[
+ {symbol:'NSE:NIFTY',timeframe:'5m',bars:[
+  {timestamp:expiryT0,open:20100,high:20120,low:20080,close:20100,volume:100000},
+  {timestamp:expiryT1,open:20100,high:20120,low:20080,close:20100,volume:100000},
+ ]},
+ {symbol:'NSE:NIFTY26FEB20000CE',timeframe:'5m',bars:[
+  {timestamp:expiryT0,open:100,high:105,low:95,close:100,volume:100000},
+  {timestamp:expiryT1,open:100,high:105,low:95,close:102,volume:100000},
+ ]},
+ {symbol:'NSE:NIFTY26FEB20200PE',timeframe:'5m',bars:[
+  {timestamp:expiryT0,open:150,high:155,low:145,close:150,volume:100000},
+  {timestamp:expiryT1,open:150,high:155,low:145,close:148,volume:100000},
+ ]},
+];
+const expiryRules={
+ 'NSE:NIFTY26FEB20000CE':{
+  lotSize:50,tickSize:0.05,exchange:'NSE',segment:'NFO',instrumentType:'option',
+  optionType:'CE',strikePrice:20000,underlyingSymbol:'NSE:NIFTY',expiryTimestampMs:expiryT1,expirySettlement:'cash',
+ },
+ 'NSE:NIFTY26FEB20200PE':{
+  lotSize:50,tickSize:0.05,exchange:'NSE',segment:'NFO',instrumentType:'option',
+  optionType:'PE',strikePrice:20200,underlyingSymbol:'NSE:NIFTY',expiryTimestampMs:expiryT1,expirySettlement:'cash',
+ },
+};
+const expirySimulation=runStrategySimulation({
+ strategyId:'nse-option-expiry-settlement',sourceProgramChecksum:checksum,datasetId:'nse-expiry-dataset',
+ datasets:expiryDatasets,instrumentRules:expiryRules,
+ actions:[
+  {kind:'submit',signalTimeMs:expiryT0,sequence:1,intent:{
+   orderId:'expiry-ce-entry',signalId:'expiry-ce-signal',symbol:'NSE:NIFTY26FEB20000CE',side:'buy',type:'market',quantity:50,
+  }},
+  {kind:'submit',signalTimeMs:expiryT0,sequence:2,intent:{
+   orderId:'expiry-pe-entry',signalId:'expiry-pe-signal',symbol:'NSE:NIFTY26FEB20200PE',side:'buy',type:'market',quantity:50,
+  }},
+ ],
+ config:{slippageBps:0,spreadBps:0,brokeragePerOrder:0,maxParticipationRate:1,allowShort:true},
+});
+const expirySettlements=expirySimulation.ledger.filter(event=>event.eventType==='expiry_settlement');
+assert.equal(expirySettlements.length,2,'NSE CE and PE positions are settled from their host-identified option contract data');
+assert.ok(expirySettlements.every(event=>event.fillPrice===100),
+ 'cash settlement uses CE/PE intrinsic value from the last underlying candle completed at expiry, never a future underlying mark');
+assert.equal(expirySimulation.positions.length,0,'settled option positions are removed from the final position ledger');
+
 console.log('STRATEGY_SIMULATOR_MARGIN_PYRAMIDING_OCA_OK');
