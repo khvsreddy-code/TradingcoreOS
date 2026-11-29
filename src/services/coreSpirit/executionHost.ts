@@ -45,6 +45,7 @@ abstract class BaseCoreSpiritExecutionHost implements CoreSpiritExecutionHost {
   createRuntime(artifact: CoreSpiritExecutableArtifact, identity: CoreSpiritHostRunIdentity): CoreSpiritRuntime {
     const runtime = new CoreSpiritRuntime({
       sourceId: artifact.sourceId,
+      scriptRevision: artifact.abi?.sourceHash ?? identity.artifactChecksum,
       symbol: identity.symbol,
       timeframe: identity.timeframe,
       executionMode: this.mode === 'realtime' ? 'realtime' : this.mode,
@@ -111,6 +112,7 @@ export class CoreSpiritRealtimeExecutionHost {
   initialize(): void {
     this.runtime = new CoreSpiritRuntime({
       sourceId: this.artifact.sourceId,
+      scriptRevision: this.artifact.abi?.sourceHash ?? this.artifact.checksum,
       symbol: this.identity.symbol,
       timeframe: this.identity.timeframe,
       executionMode: 'realtime',
