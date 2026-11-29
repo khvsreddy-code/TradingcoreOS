@@ -31,6 +31,7 @@ import { coreSpiritComponentRegistry } from './coreSpiritComponents';
 import { CORE_SPIRIT_STDLIB } from './standardLibrary';
 import { executeCoreSpiritPineMathBuiltin } from './pineMathBuiltins';
 import { executeCoreSpiritPineArrayBuiltin } from './pineArrayBuiltins';
+import { executeCoreSpiritStatsBuiltin } from './statsBuiltins';
 import { executeCoreSpiritPineMatrixBuiltin } from './pineMatrixBuiltins';
 import { executeCoreSpiritPineMapBuiltin } from './pineMapBuiltins';
 import { executeCoreSpiritPineStringBuiltin } from './pineStringBuiltins';
@@ -1629,7 +1630,8 @@ export class CoreSpiritRuntime {
     const length = Math.max(1,Math.floor(Number(lengthArgument ?? defaultLength)));
     const memoizable = !['__array','__map','__collection_index','__collection_member','__collection_method','array','map','len'].includes(name)
       && !name.startsWith('pine.str.') && !name.startsWith('pine.color.')
-      && !name.startsWith('pine.array.') && !name.startsWith('pine.matrix.') && !name.startsWith('pine.map.');
+      && !name.startsWith('pine.array.') && !name.startsWith('pine.matrix.') && !name.startsWith('pine.map.')
+      && !name.startsWith('stats.');
     const memoKey = memoizable
       ? `${name}|${series}|${length}|${index}|${args.map(v => typeof v === 'object' ? String(v) : String(v)).join(',')}`
       : '';
@@ -1656,6 +1658,8 @@ export class CoreSpiritRuntime {
     if(pineMatrix.handled)return finish(pineMatrix.value??null);
     const pineMap=executeCoreSpiritPineMapBuiltin(name,args);
     if(pineMap.handled)return finish(pineMap.value??null);
+    const stats=executeCoreSpiritStatsBuiltin(name,args);
+    if(stats.handled)return finish(stats.value??null);
     const pineString = executeCoreSpiritPineStringBuiltin(name,args);
     if (pineString.handled) return finish(pineString.value ?? null);
     const pineColor = executeCoreSpiritPineColorBuiltin(name,args);

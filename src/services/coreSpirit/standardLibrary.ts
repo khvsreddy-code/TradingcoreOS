@@ -193,6 +193,27 @@ export const CORE_SPIRIT_EXTENSION_LIBRARY: readonly CoreSpiritBuiltin[] = [
   { name:'pine.map.copy', minArgs:1, maxArgs:1, returnType:'map<unknown,unknown>', pure:false, category:'extension' },
   { name:'pine.map.put_all', minArgs:2, maxArgs:2, returnType:'unknown', pure:false, category:'extension' },
 
+  { name:'stats.count', minArgs:1, maxArgs:1, returnType:'int', pure:true, category:'extension' },
+  { name:'stats.sum', minArgs:1, maxArgs:1, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.mean', minArgs:1, maxArgs:1, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.median', minArgs:1, maxArgs:1, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.min', minArgs:1, maxArgs:1, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.max', minArgs:1, maxArgs:1, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.variance', minArgs:1, maxArgs:2, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.stdev', minArgs:1, maxArgs:2, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.mad', minArgs:1, maxArgs:1, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.percentile', minArgs:2, maxArgs:2, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.quantile', minArgs:2, maxArgs:2, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.covariance', minArgs:2, maxArgs:3, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.correlation', minArgs:2, maxArgs:2, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.zscore', minArgs:2, maxArgs:2, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.skewness', minArgs:1, maxArgs:1, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.kurtosis', minArgs:1, maxArgs:1, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.normal_pdf', minArgs:1, maxArgs:3, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.normal_cdf', minArgs:1, maxArgs:3, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.normal_quantile', minArgs:1, maxArgs:3, returnType:'float', pure:true, category:'extension' },
+  { name:'stats.normal_mean_interval', minArgs:1, maxArgs:2, returnType:'array<float>', pure:true, category:'extension' },
+
   // Typed quant research primitives. Structured values are only combined by
   // explicit operations; there is deliberately no implicit matrix/scalar broadcast.
   { name:'vector', minArgs:1, returnType:'vector<float>', pure:true, category:'extension' },

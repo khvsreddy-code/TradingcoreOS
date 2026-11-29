@@ -18,6 +18,7 @@ export * from './pineMathBuiltins';
 export * from './pineArrayBuiltins';
 export * from './pineMatrixBuiltins';
 export * from './pineMapBuiltins';
+export * from './statsBuiltins';
 export * from './callContract';
 export * from './memberRegistry';
 export * from './surfaceForms';
