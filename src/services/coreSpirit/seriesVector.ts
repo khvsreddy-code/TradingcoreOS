@@ -160,7 +160,10 @@ class FusedSeriesStage {
     }
     if (this.wma) return this.wma.update(value) ?? Number.NaN;
     if (this.hma) return this.hma.update(value) ?? Number.NaN;
-    if (this.mad) return this.mad.update(value).value ?? Number.NaN;
+    if (this.mad) {
+      if(!Number.isFinite(value)){this.mad.reset();return Number.NaN;}
+      return this.mad.update(value).value ?? Number.NaN;
+    }
     return Number.NaN;
   }
 

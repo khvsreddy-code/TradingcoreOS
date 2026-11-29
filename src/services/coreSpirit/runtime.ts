@@ -1952,7 +1952,7 @@ export class CoreSpiritRuntime {
       }
       return finish(true);
     }
-    const statefulSeriesNames = new Set(['sma','mean','sum','highest','lowest','range','ta_range','stdev','variance','wma','median','zscore','normalize','persistence','ema','rma','change','pctchange']);
+    const statefulSeriesNames = new Set(['sma','mean','sum','highest','lowest','range','ta_range','stdev','variance','wma','hma','mad','median','zscore','normalize','persistence','ema','rma','change','pctchange']);
     if (statefulSeriesNames.has(name)) {
       const current = Number(args[0]);
       if (!Number.isFinite(current)) return finish(null);
@@ -1967,6 +1967,50 @@ export class CoreSpiritRuntime {
       }
       const result = cursor.update(current, index)[0];
       return finish(Number.isFinite(result) ? result : null);
+    }
+    if(name==='cci') {
+      const current=Number(args[0]);
+      const period=Math.max(1,Math.floor(Number(args[1] ?? 20)));
+      if(!Number.isFinite(current)) {
+        const meanKey='direct:'+callKey+'|cci-mean|'+series+'|'+period;
+        const devKey='direct:'+callKey+'|cci-mad|'+series+'|'+period;
+        this.directKernelCursors.get(meanKey)?.update(Number.NaN,index);
+        this.directKernelCursors.get(devKey)?.update(Number.NaN,index);
+        return finish(null);
+      }
+      const mode:'append'|'replace'=this.lastBarWasRealtime&&this.realtimeRevision>0?'replace':'append';
+      const meanKey='direct:'+callKey+'|cci-mean|'+series+'|'+period;
+      const devKey='direct:'+callKey+'|cci-mad|'+series+'|'+period;
+      this.rememberKernelIdentity('direct',meanKey,callKey,seriesArgs);
+      this.rememberKernelIdentity('direct',devKey,callKey,seriesArgs);
+      let meanCursor=this.directKernelCursors.get(meanKey);
+      if(!meanCursor){meanCursor=new CoreSpiritFusedSeriesCursor([{name:'sma',length:period}]);this.directKernelCursors.set(meanKey,meanCursor);this.captureKernelSnapshot('direct',meanKey,meanCursor,index-1);}
+      let deviationCursor=this.directKernelCursors.get(devKey);
+      if(!deviationCursor){deviationCursor=new CoreSpiritFusedSeriesCursor([{name:'mad',length:period}]);this.directKernelCursors.set(devKey,deviationCursor);this.captureKernelSnapshot('direct',devKey,deviationCursor,index-1);}
+      const mean=meanCursor.update(current,index)[0];
+      const deviation=deviationCursor.update(current,index)[0];
+      if(!Number.isFinite(mean)||!Number.isFinite(deviation))return finish(null);
+      if(deviation===0)return finish(0);
+      return finish((current-mean)/(0.015*deviation));
+    }
+    if(name==='wpr') {
+      const period=Math.max(1,Math.floor(Number(args[0] ?? 14)));
+      const high=Number(bar.high),low=Number(bar.low),close=Number(bar.close);
+      if(![high,low,close].every(Number.isFinite)||high<low)return finish(null);
+      const mode:'append'|'replace'=this.lastBarWasRealtime&&this.realtimeRevision>0?'replace':'append';
+      const highKey='direct:'+callKey+'|wpr-high|'+period;
+      const lowKey='direct:'+callKey+'|wpr-low|'+period;
+      this.rememberKernelIdentity('direct',highKey,callKey,['high']);
+      this.rememberKernelIdentity('direct',lowKey,callKey,['low']);
+      let highCursor=this.directKernelCursors.get(highKey);
+      if(!highCursor){highCursor=new CoreSpiritFusedSeriesCursor([{name:'highest',length:period}]);this.directKernelCursors.set(highKey,highCursor);this.captureKernelSnapshot('direct',highKey,highCursor,index-1);}
+      let lowCursor=this.directKernelCursors.get(lowKey);
+      if(!lowCursor){lowCursor=new CoreSpiritFusedSeriesCursor([{name:'lowest',length:period}]);this.directKernelCursors.set(lowKey,lowCursor);this.captureKernelSnapshot('direct',lowKey,lowCursor,index-1);}
+      const highest=highCursor.update(high,index)[0];
+      const lowest=lowCursor.update(low,index)[0];
+      const width=highest-lowest;
+      if(!Number.isFinite(highest)||!Number.isFinite(lowest)||!(width>0))return finish(null);
+      return finish(-100*(highest-close)/width);
     }
     if(name==='rsi') {
       const current = Number(args[0]); if (!Number.isFinite(current)) return finish(null);

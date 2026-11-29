@@ -137,7 +137,7 @@ const mathBinary = (name: string, runtimeName = name) =>
     'No historical samples required.','Pure deterministic scalar evaluation.','O(1).','pine-math-'+name);
 
 export const PINE_V6_BUILTIN_NAMESPACE_INVENTORY: readonly PineV6NamespaceInventoryEntry[] = Object.freeze([
-  { namespace:'ta', coverage:'partial', description:'Technical analysis, smoothing, momentum, volatility and statistical series functions.', referenceUrl:reference },
+  { namespace:'ta', coverage:'partial', description:'Technical analysis, smoothing, momentum, volatility and statistical series functions; HMA, CCI and Williams %R are executable.', referenceUrl:reference },
   { namespace:'math', coverage:'partial', description:'Scalar math functions, constants and series-aware numerical operations.', referenceUrl:reference },
   { namespace:'array', coverage:'catalog-only', description:'Typed array constructors, accessors, mutation and collection algorithms.', referenceUrl:reference },
   { namespace:'matrix', coverage:'catalog-only', description:'Typed matrices, element access, mutation and linear-algebra operations.', referenceUrl:reference },
@@ -246,8 +246,8 @@ export const PINE_V6_BUILTIN_REGISTRY: readonly PineV6BuiltinDefinition[] = Obje
   catalog('ta','bb',bandsArgs,'[series<float>,series<float>,series<float>]',3,3,'pine-ta-bb',['Tuple return ABI and precise standard-deviation semantics are not implemented.']),
   catalog('ta','supertrend',[numeric('factor','simple'),numeric('atr_period','simple')],'[series<float>,series<int>]',2,2,'pine-ta-supertrend',['Stateful direction/flip semantics and tuple returns are not implemented.']),
   supported('ta','vwma','vwma',[numeric('source'),numeric('length','simple')],'series<float>',2,2,'Requires a complete rolling price and volume window.','Forming-bar price and volume revisions replace the current weighted contribution.','O(1) amortized per bar.','pine-ta-vwma'),
-  catalog('ta','hma',[numeric('source'),numeric('length','simple')],'series<float>',2,2,'pine-ta-hma',['Hull moving average kernel is not implemented in the Pine runtime.']),
-  catalog('ta','cci',[numeric('source'),numeric('length','simple')],'series<float>',2,2,'pine-ta-cci'),
+  supported('ta','hma','hma',[numeric('source'),numeric('length','simple')],'series<float>',2,2,'Requires the full source window followed by the square-root WMA smoothing window.','Forming-bar revisions replace the current contribution at all three WMA stages.','O(1) amortized per bar using bounded WMA state.','pine-ta-hma'),
+  supported('ta','cci','cci',[numeric('source'),numeric('length','simple')],'series<float>',2,2,'Requires a complete source window for the mean and mean absolute deviation.','Forming-bar revisions replace the current source contribution in both rolling windows.','O(log length) amortized per bar using the bounded order-statistics deviation state.','pine-ta-cci'),
   catalog('ta','mfi',[numeric('length','simple')],'series<float>',1,1,'pine-ta-mfi'),
   catalog('ta','vwap',[numeric('source')],'series<float>',1,2,'pine-ta-vwap',['CoreSpirit session VWAP currently uses hlc3 and does not yet implement the complete source/anchor overload family.']),
   catalog('ta','obv',[],'series<float>',0,0,'pine-ta-obv',['On-balance volume is a variable-style series in Pine; member-value lowering is not implemented.']),
@@ -279,7 +279,7 @@ export const PINE_V6_BUILTIN_REGISTRY: readonly PineV6BuiltinDefinition[] = Obje
   catalog('ta','sar',[numeric('start','simple'),numeric('increment','simple'),numeric('maximum','simple')],'series<float>',3,3,'pine-ta-sar'),
   catalog('ta','swma',[numeric('source')],'series<float>',1,1,'pine-ta-swma'),
   catalog('ta','tsi',[numeric('source'),numeric('short_length','simple'),numeric('long_length','simple')],'series<float>',3,3,'pine-ta-tsi'),
-  catalog('ta','wpr',[numeric('length','simple')],'series<float>',1,1,'pine-ta-wpr'),
+  supported('ta','wpr','wpr',[numeric('length','simple')],'series<float>',1,1,'Requires a complete high/low window and the current close.','Forming-bar revisions replace current high/low extrema without double-appending.','O(log length) amortized per bar using rolling extrema trees.','pine-ta-wpr'),
 
 
 
