@@ -22,7 +22,7 @@ import { CoreSpiritPerformanceMonitor } from './coreSpiritPerformance';
 export type { CoreSpiritExecutionDiagnostic } from './runtimeDiagnostics';
 
 export type CoreSpiritWorkerRuntimeOptions = Pick<CoreSpiritRuntimeOptions,
-  'symbol'|'timeframe'|'executionMode'|'layer'|'executionTarget'|'executionTier'|'inputValues'|'propValues'|'visibleRange'|'suppressExternalEffects'|'modelTrainingMode'>;
+  'symbol'|'timeframe'|'scriptRevision'|'executionMode'|'layer'|'executionTarget'|'executionTier'|'inputValues'|'propValues'|'visibleRange'|'suppressExternalEffects'|'modelTrainingMode'>;
 
 type FallbackRuntimeContext={
   artifactId:string;
