@@ -181,12 +181,73 @@ for (const kind of ['indicator','strategy','automation','prediction']) {
   assert.deepEqual(parsed.diagnostics, [], kind + ' grammar must be accepted by the common parser');
   assert.equal(parsed.ast.programKind, kind);
 }
-const unsupportedNativeSwitch = compileCoreSpirit(
-  'indicator "No Native Switch" { let value = switch close { 1 => 2 }; }',
-  'language-native-switch-not-supported',
+const nativeSwitchSource = [
+  'indicator "Native Switch" {',
+  '  let selected = switch (close) {',
+  '    case 11, 12 => 10;',
+  '    case 9 => 20;',
+  '    default => -1;',
+  '  };',
+  '}',
+].join('\n');
+const nativeSwitchParsed = new CoreSpiritParser(nativeSwitchSource).parseDetailed();
+assert.deepEqual(nativeSwitchParsed.diagnostics, []);
+assert.equal(nativeSwitchParsed.ast.body[0]?.type, 'let');
+assert.equal(nativeSwitchParsed.ast.body[0]?.expression.type, 'switch');
+assert.equal(nativeSwitchParsed.ast.body[0]?.expression.arms.length, 2);
+assert.ok(nativeSwitchParsed.ast.body[0]?.expression.defaultValue);
+
+// One switch grammar and one IR pipeline serve all four program kinds.
+let nativeSwitchPipeline;
+for (const kind of ['indicator','automation','prediction','strategy']) {
+  const source = nativeSwitchSource.replace('indicator "Native Switch"', kind + ' "Native Switch"');
+  const compiled = compileCoreSpirit(source, 'language-native-switch-' + kind);
+  const errors = compiled.diagnostics.filter(item=>item.severity==='error');
+  assert.deepEqual(errors, [], kind + ' switch errors: ' + errors.map(item=>item.message).join('\n'));
+  assert.ok(compiled.ir, kind + ' switch must produce typed IR');
+  assert.equal(compiled.ir.programKind, kind);
+  assert.ok(validateCoreSpiritIr(compiled.ir));
+  const stages = compiled.ir.compilerPipeline.stages.join('>');
+  nativeSwitchPipeline ??= stages;
+  assert.equal(stages, nativeSwitchPipeline, 'switch must use the same compiler pipeline for every program kind');
+  assert.ok(compiled.ir.entry.instructions.some(instruction=>instruction.op==='jumpIfFalse'),
+    'switch arms must lower to lazy control-flow IR');
+}
+
+// Both runtime tiers must select the same arm and preserve series history.
+const nativeSwitchCompiled = compileCoreSpirit(nativeSwitchSource, 'language-native-switch-runtime');
+assert.ok(nativeSwitchCompiled.ir);
+const nativeSwitchBars = [
+  { timestamp:'2026-11-29T09:15:00+05:30', open:10, high:12, low:9, close:11, volume:100 },
+  { timestamp:'2026-11-29T09:20:00+05:30', open:10, high:11, low:8, close:9, volume:120 },
+];
+for (const executionTier of ['reference','optimized']) {
+  const runtime = new CoreSpiritRuntime({sourceId:'native-switch-' + executionTier,executionTier});
+  const execution = runtime.executeIr(nativeSwitchCompiled.ir,nativeSwitchBars);
+  assert.equal(execution.state.locals.selected,20,executionTier + ': final bar must select the matching second case');
+  assert.equal(execution.state.locals.previousSelected,10,executionTier + ': prior bar value must be retained');
+}
+
+const missingNativeSwitchDefault = new CoreSpiritParser(
+  'indicator "Missing Switch Default" { let value = switch (close) { case 1 => 2; }; }',
+).parseDetailed();
+assert.ok(missingNativeSwitchDefault.diagnostics.some(item=>item.message.includes('requires a default arm')));
+const mismatchedNativeSwitchPattern = compileCoreSpirit(
+  'indicator "Mismatched Switch Pattern" { let value = switch (close) { case "up" => 1; default => 0; } }',
+  'language-native-switch-pattern-type',
 );
-assert.ok(unsupportedNativeSwitch.diagnostics.some(item=>item.severity==='error'));
-assert.equal(unsupportedNativeSwitch.ir, undefined);
+assert.ok(mismatchedNativeSwitchPattern.diagnostics.some(item=>item.code==='TYPE_SWITCH_MATCH'));
+assert.equal(mismatchedNativeSwitchPattern.ir, undefined);
+const mismatchedNativeSwitchResults = compileCoreSpirit(
+  'indicator "Mismatched Switch Results" { let value = switch (close) { case 1 => "up"; default => 0; } }',
+  'language-native-switch-result-type',
+);
+assert.ok(mismatchedNativeSwitchResults.diagnostics.some(item=>item.code==='TYPE_SWITCH_BRANCHES'));
+assert.equal(mismatchedNativeSwitchResults.ir, undefined);
+const effectfulNativeSwitchPattern = new CoreSpiritParser(
+  'indicator "Effectful Switch Pattern" { let value = switch (close) { case calculate() => 1; default => 0; } }',
+).parseDetailed();
+assert.ok(effectfulNativeSwitchPattern.diagnostics.some(item=>item.message.includes('Switch patterns must be literals')));
 
 const beginnerSurface = [
   'indicator "Trend Geometry" {',
@@ -320,7 +381,7 @@ const expectedFeatureStatuses = {
   generics:'partial',
   'interfaces-traits':'planned',
   'conditional-expressions':'implemented',
-  'switch-expressions':'planned',
+  'switch-expressions':'implemented',
   loops:'implemented',
   iterators:'partial',
   closures:'planned',
@@ -351,6 +412,8 @@ assert.match(CORE_SPIRIT_PROGRAM_GRAMMAR,/CompactPlot/);
 assert.match(CORE_SPIRIT_PROGRAM_GRAMMAR,/Hexadecimal/);
 assert.match(CORE_SPIRIT_PROGRAM_GRAMMAR,/EscapeSequence/);
 assert.match(CORE_SPIRIT_PROGRAM_GRAMMAR,/CrossingOperator/);
+assert.match(CORE_SPIRIT_PROGRAM_GRAMMAR,/SwitchExpression/);
+assert.match(CORE_SPIRIT_LANGUAGE_SYNTAX_POLICIES.lowering.switch,/evaluates its subject once/);
 assert.match(CORE_SPIRIT_LANGUAGE_SYNTAX_POLICIES.functions,/pure local expressions/);
 assert.match(CORE_SPIRIT_LANGUAGE_SYNTAX_POLICIES.editions['1.2'],/value-only enums/);
 assert.match(CORE_SPIRIT_LANGUAGE_SYNTAX_POLICIES.lowering.imports,/registered standard-library/);

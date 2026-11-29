@@ -453,6 +453,7 @@ export class CoreSpiritParser {
   }
 
   private primary():CoreSpiritAstNode {
+    if(this.check('identifier') && this.peek().lexeme==='switch' && this.peek(1).type==='leftParen') return this.coreSwitchExpression();
     if(this.pineFrontend && this.check('identifier') && this.peek().lexeme==='switch') return this.pineSwitchExpression();
     if(this.match('leftBracket')) {
       const start=this.previous();
@@ -485,6 +486,68 @@ export class CoreSpiritParser {
     if(this.match('identifier')) return {type:'identifier',name:this.previous().lexeme,span:this.tokenSpan(this.previous())};
     if(this.match('leftParen')) { const e=this.expression(); this.consume('rightParen','Expected )'); return e; }
     throw this.error('Expected expression');
+  }
+
+  /**
+   * Native CoreSpirit switch expressions use an explicit subject and named arms.
+   * A default is mandatory until nominal enum identity and exhaustive matching
+   * are implemented; this prevents an implicit null branch from entering typed IR.
+   */
+  private coreSwitchExpression():CoreSpiritAstNode {
+    const start=this.consume('identifier','Expected switch');
+    this.consume('leftParen','Expected ( after switch');
+    const subject=this.expression();
+    this.consume('rightParen','Expected ) after switch subject');
+    this.consume('leftBrace','Expected { after switch subject');
+
+    const arms:Array<{matches:CoreSpiritAstNode[];value:CoreSpiritAstNode;span?:CoreSpiritSpan}>=[];
+    let defaultValue:CoreSpiritAstNode|undefined;
+    while(!this.check('rightBrace')&&!this.check('eof')){
+      const label=this.peek();
+      if(label.type!=='identifier'||(label.lexeme!=='case'&&label.lexeme!=='default'))
+        throw this.error("Expected 'case' or 'default' in switch expression");
+      this.advance();
+
+      if(label.lexeme==='case'){
+        if(defaultValue) throw this.error('The default switch arm must be last');
+        const matches=[this.switchPattern()];
+        while(this.match('comma')) matches.push(this.switchPattern());
+        this.consume('fatArrow','Expected => after switch case patterns');
+        const value=this.expression();
+        arms.push({matches,value,span:this.makeSpan(label,this.previous())});
+        this.match('semicolon');
+        continue;
+      }
+
+      if(defaultValue) throw this.error('A switch expression can contain only one default arm');
+      this.consume('fatArrow','Expected => after default');
+      defaultValue=this.expression();
+      this.match('semicolon');
+      if(!this.check('rightBrace')) throw this.error('The default switch arm must be last');
+      break;
+    }
+
+    const end=this.consume('rightBrace','Expected } after switch expression');
+    if(!arms.length) throw new CoreSpiritSyntaxError('A switch expression requires at least one case arm',{
+      offset:end.offset,line:end.line,column:end.column,
+    });
+    if(!defaultValue) throw new CoreSpiritSyntaxError(
+      'A native switch expression requires a default arm until nominal enum exhaustiveness is available',
+      {offset:end.offset,line:end.line,column:end.column},
+    );
+    return {type:'switch',subject,arms,defaultValue,span:this.makeSpan(start,end)};
+  }
+
+  /** Switch patterns are literals or statically named values; calls/effects are not patterns. */
+  private switchPattern():CoreSpiritAstNode {
+    const pattern=this.expression();
+    const isLiteral=pattern.type==='number'||pattern.type==='string'||pattern.type==='boolean';
+    const isNamed=pattern.type==='identifier'||pattern.type==='member';
+    const isSignedNumber=pattern.type==='unary'&&
+      (pattern.operator==='-'||pattern.operator==='+')&&pattern.operand.type==='number';
+    if(!isLiteral&&!isNamed&&!isSignedNumber)
+      throw this.error('Switch patterns must be literals, identifiers, or qualified enum members');
+    return pattern;
   }
 
   /** Pine switch expressions with scalar expression-valued arms. */

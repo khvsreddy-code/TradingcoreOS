@@ -20,7 +20,7 @@ import {
 } from './coreSpiritLanguageDesign.ts';
 
 assert.deepEqual(validateCoreSpiritLanguageDesign(), []);
-assert.equal(CORE_SPIRIT_LANGUAGE_DESIGN_REVISION, 'core-spirit-language-design/1');
+assert.equal(CORE_SPIRIT_LANGUAGE_DESIGN_REVISION, 'core-spirit-language-design/2');
 assert.equal(CORE_SPIRIT_LANGUAGE_DEFINITION.name, 'CoreSpirit');
 assert.deepEqual(CORE_SPIRIT_LANGUAGE_DEFINITION.programKinds, [
   'indicator', 'automation', 'prediction', 'strategy',
@@ -83,6 +83,7 @@ for (const id of CORE_SPIRIT_LANGUAGE_REQUIRED_CONSTRUCTS) {
   assert.ok(feature?.semantics.trim(), 'missing maturity semantics for ' + id);
   assert.ok(CORE_SPIRIT_LANGUAGE_CONSTRUCT_SEMANTICS[id]?.trim(), 'missing normative semantics for ' + id);
 }
+assert.equal(statusById.get('switch-expressions'), 'implemented');
 assert.equal(statusById.get('multiple-return-values'), 'planned');
 assert.equal(statusById.get('tuples'), 'planned');
 assert.equal(statusById.get('interfaces-traits'), 'planned');

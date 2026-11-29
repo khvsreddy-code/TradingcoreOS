@@ -16,7 +16,7 @@ import {
  * grammar remains CORE_SPIRIT_PROGRAM_GRAMMAR; CORE_SPIRIT_LANGUAGE_FEATURES
  * is the executable maturity gate for every construct below.
  */
-export const CORE_SPIRIT_LANGUAGE_DESIGN_REVISION = 'core-spirit-language-design/1' as const;
+export const CORE_SPIRIT_LANGUAGE_DESIGN_REVISION = 'core-spirit-language-design/2' as const;
 
 export const CORE_SPIRIT_FINAL_LANGUAGE_GRAMMAR = String.raw`
 SourceFile              ::= EditionDirective? CapabilityRequirement* Module EOF
@@ -130,7 +130,7 @@ TupleExpression        ::= "(" Expression "," Expression ("," Expression)* ","? 
 ArrayLiteral           ::= "[" (Expression ("," Expression)* ","?)? "]"
 MapLiteral             ::= "{" (MapEntry ("," MapEntry)* ","?)? "}"
 MapEntry               ::= (Identifier | String) ":" Expression
-SwitchExpression       ::= "switch" "(" Expression ")" "{" SwitchArm+ DefaultArm? "}"
+SwitchExpression       ::= "switch" "(" Expression ")" "{" SwitchArm+ DefaultArm "}"
 ClosureExpression      ::= "fn" "(" ParameterList? ")" ("->" Type)? "=>" Expression
 ArgumentList           ::= Expression ("," Expression)* ","?
 NamedArgumentList      ::= NamedArgument ("," NamedArgument)* ","?

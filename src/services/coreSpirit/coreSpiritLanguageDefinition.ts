@@ -80,7 +80,12 @@ UnaryExpression        ::= ("!" | "+" | "-") UnaryExpression | PostfixExpression
 PostfixExpression      ::= PrimaryExpression PostfixSuffix*
 PostfixSuffix          ::= "[" Expression "]" | "." Identifier | "(" ArgumentList? ")"
 PrimaryExpression      ::= Number | String | Boolean | "null" | Identifier
-                         | "(" Expression ")" | ArrayLiteral | MapLiteral
+                         | "(" Expression ")" | ArrayLiteral | MapLiteral | SwitchExpression
+SwitchExpression       ::= "switch" "(" Expression ")" "{" SwitchArm+ DefaultArm "}"
+SwitchArm              ::= "case" SwitchPattern ("," SwitchPattern)* "=>" Expression Terminator?
+DefaultArm             ::= "default" "=>" Expression Terminator?
+SwitchPattern          ::= LiteralPattern | QualifiedName | ("+" | "-") Number
+LiteralPattern         ::= Number | String | Boolean
 ArgumentList           ::= Expression ("," Expression)*
 ArrayLiteral           ::= "[" (Expression ("," Expression)*)? "]"
 MapLiteral             ::= "{" (MapEntry ("," MapEntry)*)? "}"
@@ -140,12 +145,13 @@ IndentedBlock          ::= indentation-delimited (CoreStatement | Edition12State
 export const CORE_SPIRIT_LANGUAGE_SYNTAX_POLICIES = Object.freeze({
   editions: Object.freeze({
     '1.0': 'Core statements and the legacy readable surface. Edition-specific v1.2 syntax is rejected.',
-    '1.2': 'Adds bounded while/for-in control flow, break/continue, value-only enums, standard-library imports and compact plot declarations.',
+    '1.2': 'Adds bounded while/for-in control flow, break/continue, value-only enums, standard-library imports, compact plot declarations and subject-based switch expressions.',
   }),
   lowering: Object.freeze({
     when: 'when condition { ... } and when condition: indented-body lower to an ordinary conditional block; crosses_above/crosses_below lower to registered crossing predicates.',
     show: 'show expression lowers to the canonical visual-emission ABI; it does not create a separate renderer or execution engine.',
     compactPlot: 'edition@1.2 plot expression options lower to the existing plot call contract.',
+    switch: 'A switch evaluates its subject once, evaluates only the selected result arm, checks compatible pattern/result types and requires a default until nominal enum exhaustiveness is available.',
     enums: 'value-only enum members lower to generated scalar constants; enum values are not nominal runtime objects.',
     imports: 'imports resolve only through the registered standard-library namespace catalogue; no filesystem or network module loading.',
   }),
@@ -182,7 +188,7 @@ export const CORE_SPIRIT_LANGUAGE_FEATURES: readonly CoreSpiritLanguageFeatureCo
   { id: 'generics', status: 'partial', semantics: 'Nested generic type syntax parses; generic parameter binding, constraints and monomorphization are incomplete.' },
   { id: 'interfaces-traits', status: 'planned', semantics: 'No trait/interface declaration or coherence/implementation rules are in the current grammar.' },
   { id: 'conditional-expressions', status: 'implemented', semantics: 'Conditional expressions are right-associative and lower through the shared expression pipeline.' },
-  { id: 'switch-expressions', status: 'planned', semantics: 'Switch expressions are not part of the native CoreSpirit grammar; Pine frontend switch syntax is isolated compatibility behavior.' }, 
+  { id: 'switch-expressions', status: 'implemented', semantics: 'Native subject-based switch expressions accept literal or statically named patterns, require a default until nominal enum exhaustiveness exists, type-check compatible result branches, evaluate the subject once, and lower lazily through shared CoreSpirit IR in both VM tiers.' }, 
   { id: 'loops', status: 'implemented', semantics: 'Host-bounded while and foreach constructs lower to explicit control-flow IR.' },
   { id: 'iterators', status: 'partial', semantics: 'Foreach supports current collection lowering; a user-defined iterator protocol is not available.' },
   { id: 'closures', status: 'planned', semantics: 'Captures, lifetime rules and closure conversion are not implemented.' },

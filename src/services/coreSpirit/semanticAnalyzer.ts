@@ -225,6 +225,14 @@ export function analyzeCoreSpirit(ast:CoreSpiritAst, options:CoreSpiritSemanticO
         }
         if(n.defaultValue) resultTypes.push(infer(n.defaultValue,scope));
         else resultTypes.push('null');
+        const concreteResultTypes=resultTypes.filter(type=>type!=='unknown'&&type!=='null');
+        const joinedConcreteResult=concreteResultTypes.reduce(
+          (current,next)=>joinTypes(current,next),
+          concreteResultTypes[0] ?? 'unknown',
+        );
+        if(concreteResultTypes.length>1&&joinedConcreteResult==='unknown'){
+          report(n,'Switch result branches must have compatible types; received '+[...new Set(concreteResultTypes)].join(', '),'TYPE_SWITCH_BRANCHES');
+        }
         let result=resultTypes.reduce((current,next)=>joinTypes(current,next),'null' as CoreSpiritType);
         if(selectorIsSeries && result!=='unknown' && !isSeriesType(result)) result=seriesOf(result);
         return result;
