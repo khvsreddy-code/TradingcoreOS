@@ -144,10 +144,17 @@ export function executeCoreSpiritPineMatrixBuiltin(name:string,args:readonly unk
       break;
     }
     case 'pine.matrix.fill':{
-      const m=matrix(args[0],name),from=index(args[2]??0,m.data.length,'matrix fill start');
-      const to=args[3]===undefined?m.data.length:index(args[3],m.data.length,'matrix fill end');
-      if(from>to)throw new RangeError('matrix.fill expects 0 <= from <= to <= rows*columns');
-      m.data.fill(numeric(args[1],'matrix fill value',true),from,to);break;
+      const m=matrix(args[0],name);
+      const fromRow=index(args[2]??0,m.rows,'matrix fill from_row');
+      const toRow=args[3]===undefined?m.rows:index(args[3],m.rows,'matrix fill to_row');
+      const fromColumn=index(args[4]??0,m.columns,'matrix fill from_column');
+      const toColumn=args[5]===undefined?m.columns:index(args[5],m.columns,'matrix fill to_column');
+      if(fromRow>toRow||fromColumn>toColumn)
+        throw new RangeError('matrix.fill expects half-open row and column ranges in ascending order');
+      const fillValue=numeric(args[1],'matrix fill value',true);
+      for(let row=fromRow;row<toRow;row++)for(let column=fromColumn;column<toColumn;column++)
+        m.data[row*m.columns+column]=fillValue;
+      break;
     }
     case 'pine.matrix.trace':{
       const m=matrix(args[0],name);if(m.rows!==m.columns)throw new RangeError('matrix.trace requires a square matrix');
