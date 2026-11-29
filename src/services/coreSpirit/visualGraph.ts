@@ -215,7 +215,27 @@ export class CoreSpiritVisualSceneGraph {
     return this.proxy(node.id, node.kind);
   }
 
-  get(id: string): CoreSpiritSceneNode | undefined { return this.store.get(id); }
+  get size(): number { return this.store.size; }
+
+  has(id: string): boolean { return this.store.has(this.namespace(id)); }
+
+  get(id: string): CoreSpiritSceneNode | undefined { return this.store.get(this.namespace(id)); }
+
+  /**
+   * Collect graph objects not reachable from the latest program state. IDs may
+   * be supplied unqualified (they are namespaced to this graph) or fully
+   * qualified. Store-level collection also detaches surviving children from
+   * collected parents.
+   */
+  collectGarbage(liveIds: ReadonlySet<string>): number {
+    const canonicalLiveIds=new Set(
+      [...liveIds].map(id=>this.namespace(id)),
+    );
+    return this.store.collectGarbage(canonicalLiveIds);
+  }
+
+  clear(): void { this.store.clear(); }
+
   set(id: string, payload: Readonly<Record<string, unknown>>): void {
     const current = this.require(id);
     this.store.update(id, { payload: { ...current.payload, ...payload } });
