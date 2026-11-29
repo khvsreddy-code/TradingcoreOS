@@ -42,6 +42,11 @@ function index(value:unknown,limit:number,label:string):number {
   if(!Number.isInteger(n)||n<0||n>=limit)throw new RangeError(label+' must be an integer in [0,'+(limit-1)+']');
   return n;
 }
+function rangeEnd(value:unknown,limit:number,label:string):number {
+  const n=Number(value);
+  if(!Number.isInteger(n)||n<0||n>limit)throw new RangeError(label+' must be an integer in [0,'+limit+']');
+  return n;
+}
 function numeric(value:unknown,label:string,allowMissing=false):number {
   if(allowMissing&&(value===null||value===undefined))return Number.NaN;
   const n=Number(value);
@@ -146,9 +151,9 @@ export function executeCoreSpiritPineMatrixBuiltin(name:string,args:readonly unk
     case 'pine.matrix.fill':{
       const m=matrix(args[0],name);
       const fromRow=index(args[2]??0,m.rows,'matrix fill from_row');
-      const toRow=args[3]===undefined?m.rows:index(args[3],m.rows,'matrix fill to_row');
+      const toRow=args[3]===undefined?m.rows:rangeEnd(args[3],m.rows,'matrix fill to_row');
       const fromColumn=index(args[4]??0,m.columns,'matrix fill from_column');
-      const toColumn=args[5]===undefined?m.columns:index(args[5],m.columns,'matrix fill to_column');
+      const toColumn=args[5]===undefined?m.columns:rangeEnd(args[5],m.columns,'matrix fill to_column');
       if(fromRow>toRow||fromColumn>toColumn)
         throw new RangeError('matrix.fill expects half-open row and column ranges in ascending order');
       const fillValue=numeric(args[1],'matrix fill value',true);
@@ -165,7 +170,7 @@ export function executeCoreSpiritPineMatrixBuiltin(name:string,args:readonly unk
     case 'pine.matrix.is_symmetric':
     case 'pine.matrix.is_zero':{
       const m=matrix(args[0],name);finiteMatrix(m,name);
-      if(name==='pine.matrix.is_symmetric'&&m.rows!==m.columns){value=false;break;}
+      if((name==='pine.matrix.is_symmetric'||name==='pine.matrix.is_identity')&&m.rows!==m.columns){value=false;break;}
       let result=true;
       for(let r=0;r<m.rows&&result;r++)for(let c=0;c<m.columns;c++){
         const cell=m.data[r*m.columns+c]!;
