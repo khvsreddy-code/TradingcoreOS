@@ -235,8 +235,8 @@ function timelineOf(datasets:readonly SimulationDataset[],instrumentRules:Readon
         throw new Error('Dataset '+symbol+' contains a candle outside its host-supplied exchange session or on a holiday.');
       const time=replayTimestampMs(bar.timestamp);let m=times.get(time);
       if(!m){m=new Map();times.set(time,m);}
-      if(m.has(symbol))throw new Error('Duplicate same-symbol timestamp.');
-      m.set(symbol,bar);
+      if(m.has(normalizedSymbol))throw new Error('Duplicate same-symbol timestamp.');
+      m.set(normalizedSymbol,bar);
     }
   }
   return [...times.entries()].sort((a,b)=>a[0]-b[0]).map(([time,bars],index)=>({time,index,bars}));
@@ -332,7 +332,8 @@ export function runStrategySimulation(input:{
       simulated:true,executionAuthority:'simulation-only',strategyId:input.strategyId,sourceProgramChecksum:input.sourceProgramChecksum,
       ...(payload as Omit<SimulationLedgerEvent,'eventId'|'sequence'|'timestampMs'|'barIndex'|'phase'|'simulated'|'executionAuthority'|'strategyId'|'sourceProgramChecksum'>),ordinal});
   };
-  const getPosition=(symbol:string):Position=>{
+  const getPosition=(rawSymbol:string):Position=>{
+    const symbol=String(rawSymbol??'').trim().toUpperCase();
     let p=positions.get(symbol);
     if(!p){p={symbol,quantity:0,averagePrice:0,entryFees:0,entryOrderId:'',entrySignalId:'',entryId:'',entryCount:0,entryTimestampMs:0,realizedNetPnl:0};positions.set(symbol,p);}
     return p;
@@ -461,7 +462,7 @@ export function runStrategySimulation(input:{
   };
 
   const submitSyntheticOrder=(intent:SimulationIntent,signalTimeMs:number,sequence:number,barIndex:number,reason:string):void=>{
-    const original=Object.freeze({...intent}) as SimulationIntent;
+    const original=Object.freeze({...intent,symbol:String(intent.symbol??'').trim().toUpperCase()}) as SimulationIntent;
     if(orders.has(original.orderId)){
       record({eventType:'order_rejected',orderId:original.orderId,signalId:original.signalId,symbol:original.symbol,side:original.side,
         originalIntent:original,currentIntent:original,reason:'Duplicate order ID within this run.',timestampMs:signalTimeMs,barIndex,phase:'bar-close'});return;
@@ -510,7 +511,8 @@ export function runStrategySimulation(input:{
         continue;
       }
       if(action.kind==='exit'){
-        const position=getPosition(action.symbol),direction=Math.sign(position.quantity) as 1|-1;
+        const actionSymbol=String(action.symbol).trim().toUpperCase();
+        const position=getPosition(actionSymbol),direction=Math.sign(position.quantity) as 1|-1;
         if(!position.quantity||(action.entryId&&position.entryId!==action.entryId)){
           record({eventType:'order_rejected',orderId:action.orderId,signalId:action.signalId,symbol:action.symbol,
             reason:'strategy.exit() did not match an open position/from_entry ID.',timestampMs:action.signalTimeMs,barIndex,phase:'bar-close'});continue;
@@ -523,7 +525,7 @@ export function runStrategySimulation(input:{
             reason:'strategy.exit() quantity must resolve to a positive lot-aligned amount.',timestampMs:action.signalTimeMs,barIndex,phase:'bar-close'});continue;
         }
         let stop=action.stopPrice,target=action.limitPrice;
-        const ruleTickSize=tickSizeFor(action.symbol);
+        const ruleTickSize=tickSizeFor(position.symbol);
         const tickSize=ruleTickSize??action.tickSize;
         if(action.profitTicks!=null){
           if(!finitePositive(tickSize)){
@@ -586,11 +588,11 @@ export function runStrategySimulation(input:{
             timestampMs:action.signalTimeMs,barIndex,phase:'bar-close'});continue;
         }
         const side:SimulationSide=direction>0?'sell':'buy';
-        const intent:SimulationIntent=Object.freeze({orderId:action.orderId,signalId:action.signalId,symbol:action.symbol,side,type:'market',
+        const intent:SimulationIntent=Object.freeze({orderId:action.orderId,signalId:action.signalId,symbol:position.symbol,side,type:'market',
           quantity,entryId:action.entryId??position.entryId,tag:'strategy.exit:'+action.exitId});
         const bracketId='pine-exit:'+action.exitId;
         brackets.delete(bracketId);
-        brackets.set(bracketId,{id:bracketId,intent,symbol:action.symbol,direction,remaining:quantity,stop:stop??undefined,
+        brackets.set(bracketId,{id:bracketId,intent,symbol:position.symbol,direction,remaining:quantity,stop:stop??undefined,
           fixedStop:stop??undefined,target:target??undefined,trailActivation,trailOffset,trailingActive:false,
           activeAt:frame.time+1,fixedFeeCharged:false,ocaGroup:action.ocaGroup??('pine-exit:'+action.symbol+':'+(action.entryId??position.entryId)),
           ocaType:'reduce'});
