@@ -107,6 +107,8 @@ class FusedSeriesStage {
   private readonly wilder?: WilderState;
   private readonly change?: ChangeState;
   private readonly persistence?: PersistenceState;
+  /** Absolute index of the last observation accepted by this stage. */
+  private lastAbsoluteIndex = -1;
 
   constructor(op: CoreSpiritSeriesOperation) {
     this.op = op;
@@ -129,45 +131,63 @@ class FusedSeriesStage {
   }
 
   update(value:number, absoluteIndex:number):number {
-    void absoluteIndex;
+    const replacing=this.lastAbsoluteIndex>=0&&absoluteIndex===this.lastAbsoluteIndex;
+    if(this.lastAbsoluteIndex>=0&&!replacing&&absoluteIndex!==this.lastAbsoluteIndex+1)this.reset();
+    const mode:'append'|'replace'=replacing?'replace':'append';
+    this.lastAbsoluteIndex=absoluteIndex;
     if (this.change) return this.change.update(value,absoluteIndex) ?? Number.NaN;
-    if (this.ema) return this.ema.update(value) ?? Number.NaN;
-    if (this.wilder) return this.wilder.updateWilder(value) ?? Number.NaN;
-    if (this.rollingMedian) return this.rollingMedian.update(value).value ?? Number.NaN;
-    if (this.persistence) return this.persistence.update(value).value ?? Number.NaN;
+    if (this.ema) return this.ema.update(value,mode) ?? Number.NaN;
+    if (this.wilder) return this.wilder.updateWilder(value,mode) ?? Number.NaN;
+    if (this.rollingMedian) return this.rollingMedian.update(value,mode).value ?? Number.NaN;
+    if (this.persistence) return this.persistence.update(value,mode).value ?? Number.NaN;
     if (this.rollingMean) {
-      const snapshot=this.rollingMean.update(value);
+      const snapshot=this.rollingMean.update(value,mode);
       if (this.op.name==='sma'||this.op.name==='mean') return snapshot.value ?? Number.NaN;
       if (this.op.name==='zscore') {
-        const variance=this.rollingVariance!.update(value).value;
+        const variance=this.rollingVariance!.update(value,mode).value;
         const mean=snapshot.value;
         return mean==null||variance==null||variance===0?0:(value-mean)/variance;
       }
     }
-    if (this.rollingSum) return this.rollingSum.update(value).value ?? Number.NaN;
+    if (this.rollingSum) return this.rollingSum.update(value,mode).value ?? Number.NaN;
     if (this.rollingVariance) {
-      const variance=this.rollingVariance.update(value).value;
+      const variance=this.rollingVariance.update(value,mode).value;
       if (variance==null) return Number.NaN;
       return this.op.name==='variance'?(this.rollingVariance.variance() ?? Number.NaN):variance;
     }
     if (this.rollingMinMax) {
-      const state=this.rollingMinMax.update(value);
+      const state=this.rollingMinMax.update(value,mode);
       if (state.min==null||state.max==null) return Number.NaN;
       if (this.op.name==='highest') return state.max;
       if (this.op.name==='lowest') return state.min;
       if (this.op.name==='range') return state.max-state.min;
       return state.max===state.min?0:(value-state.min)/(state.max-state.min);
     }
-    if (this.wma) return this.wma.update(value) ?? Number.NaN;
-    if (this.hma) return this.hma.update(value) ?? Number.NaN;
+    if (this.wma) return this.wma.update(value,mode) ?? Number.NaN;
+    if (this.hma) return this.hma.update(value,mode) ?? Number.NaN;
     if (this.mad) {
       if(!Number.isFinite(value)){this.mad.reset();return Number.NaN;}
-      return this.mad.update(value).value ?? Number.NaN;
+      return this.mad.update(value,mode).value ?? Number.NaN;
     }
     return Number.NaN;
   }
 
   getOperation():CoreSpiritSeriesOperation{return this.op;}
+  reset():void {
+    this.rollingMean?.reset();
+    this.rollingVariance?.reset();
+    this.rollingMinMax?.reset();
+    this.rollingSum?.reset();
+    this.rollingMedian?.reset();
+    this.wma?.reset();
+    this.hma?.reset();
+    this.mad?.reset();
+    this.ema?.reset();
+    this.wilder?.reset();
+    this.change?.reset();
+    this.persistence?.reset();
+    this.lastAbsoluteIndex=-1;
+  }
   copyFrom(source:FusedSeriesStage):void {
     if(source.op.name!==this.op.name||len(source.op)!==len(this.op))throw new Error('incompatible fused stage state');
     if(this.rollingMean&&source.rollingMean)this.rollingMean.copyFrom(source.rollingMean);
@@ -182,6 +202,7 @@ class FusedSeriesStage {
     if(this.wilder&&source.wilder)this.wilder.copyFrom(source.wilder);
     if(this.change&&source.change)this.change.copyFrom(source.change);
     if(this.persistence&&source.persistence)this.persistence.copyFrom(source.persistence);
+    this.lastAbsoluteIndex=source.lastAbsoluteIndex;
   }
   clone():FusedSeriesStage{const next=new FusedSeriesStage(this.op);next.copyFrom(this);return next;}
 }
