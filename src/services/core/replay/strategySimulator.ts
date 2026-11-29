@@ -382,7 +382,31 @@ export function runStrategySimulation(input:{
       const pos=positions.get(b.symbol);if(!pos||pos.quantity===0||Math.sign(pos.quantity)!==b.direction){brackets.delete(id);continue;}
       const stop=b.stop!=null&&(b.direction>0?Number(bar.low)<=b.stop:Number(bar.high)>=b.stop);
       const target=b.target!=null&&(b.direction>0?Number(bar.high)>=b.target:Number(bar.low)<=b.target);
-      if(!stop&&!target)continue;
+      if(!stop&&!target){
+        // Update a trailing stop only after evaluating the stop that was
+        // active before this candle. The new stop is eligible from the next
+        // bar; OHLC cannot tell us whether this bar's high preceded its low.
+        if(b.trailActivation!==undefined&&b.trailOffset!==undefined){
+          const high=Number(bar.high),low=Number(bar.low);
+          const activated=b.direction>0?high>=b.trailActivation:low<=b.trailActivation;
+          if(!b.trailingActive&&activated){
+            b.trailingActive=true;
+            b.bestFavorablePrice=b.direction>0?high:low;
+          }else if(b.trailingActive){
+            b.bestFavorablePrice=b.direction>0
+              ?Math.max(b.bestFavorablePrice??high,high)
+              :Math.min(b.bestFavorablePrice??low,low);
+          }
+          if(b.trailingActive&&b.bestFavorablePrice!==undefined){
+            const trailingStop=b.direction>0
+              ?b.bestFavorablePrice-b.trailOffset
+              :b.bestFavorablePrice+b.trailOffset;
+            b.stop=b.fixedStop===undefined?trailingStop
+              :b.direction>0?Math.max(b.fixedStop,trailingStop):Math.min(b.fixedStop,trailingStop);
+          }
+        }
+        continue;
+      }
       if(stop&&target&&config.intrabarPolicy==='reject-ambiguous'){
         record({eventType:'ambiguous_intrabar',orderId:id,signalId:b.intent.signalId,symbol:b.symbol,originalIntent:b.intent,currentIntent:b.intent,
           reason:'Both stop and target were touched in one OHLC bar; sequence is not knowable from OHLC alone.',
@@ -474,11 +498,52 @@ export function runStrategySimulation(input:{
             reason:'strategy.exit() quantity must resolve to a positive lot-aligned amount.',timestampMs:action.signalTimeMs,barIndex,phase:'bar-close'});continue;
         }
         let stop=action.stopPrice,target=action.limitPrice;
-        if(action.profitTicks!=null)target=position.averagePrice+direction*Number(action.profitTicks)*Number(action.tickSize);
-        if(action.lossTicks!=null)stop=position.averagePrice-direction*Number(action.lossTicks)*Number(action.tickSize);
-        if(stop==null&&target==null){
+        const ruleTickSize=tickSizeFor(action.symbol);
+        const tickSize=action.tickSize??ruleTickSize;
+        if(action.profitTicks!=null){
+          if(!finitePositive(tickSize)){
+            record({eventType:'order_rejected',orderId:action.orderId,signalId:action.signalId,symbol:action.symbol,
+              reason:'strategy.exit() profit_ticks requires a trusted host instrument tick size.',timestampMs:action.signalTimeMs,barIndex,phase:'bar-close'});continue;
+          }
+          target=position.averagePrice+direction*Number(action.profitTicks)*tickSize;
+        }
+        if(action.lossTicks!=null){
+          if(!finitePositive(tickSize)){
+            record({eventType:'order_rejected',orderId:action.orderId,signalId:action.signalId,symbol:action.symbol,
+              reason:'strategy.exit() loss_ticks requires a trusted host instrument tick size.',timestampMs:action.signalTimeMs,barIndex,phase:'bar-close'});continue;
+          }
+          stop=position.averagePrice-direction*Number(action.lossTicks)*tickSize;
+        }
+        const hasTrailing=action.trailPrice!==undefined||action.trailPoints!==undefined||action.trailOffset!==undefined;
+        if(hasTrailing&&(!finitePositive(action.trailOffset)||!finitePositive(tickSize)||
+           (action.trailPrice===undefined&&!finitePositive(action.trailPoints))||
+           (action.trailPrice!==undefined&&!finitePositive(action.trailPrice))||
+           (action.trailPoints!==undefined&&!finitePositive(action.trailPoints)))){
           record({eventType:'order_rejected',orderId:action.orderId,signalId:action.signalId,symbol:action.symbol,
-            reason:'strategy.exit() requires a stop, limit, profit or loss level; trailing stop modes are not modeled.',timestampMs:action.signalTimeMs,barIndex,phase:'bar-close'});continue;
+            reason:'Trailing exits require a positive trail_offset and either trail_price or trail_points; tick size must come from the host.',
+            timestampMs:action.signalTimeMs,barIndex,phase:'bar-close'});continue;
+        }
+        let trailActivation:number|undefined,trailOffset:number|undefined;
+        if(hasTrailing){
+          const pointActivation=action.trailPoints===undefined?undefined:
+            position.averagePrice+direction*action.trailPoints*tickSize!;
+          // When both activation forms are supplied, the nearer favourable
+          // threshold activates first, matching the broker-emulator contract.
+          trailActivation=action.trailPrice===undefined?pointActivation:
+            pointActivation===undefined?action.trailPrice:
+              direction>0?Math.min(action.trailPrice,pointActivation):Math.max(action.trailPrice,pointActivation);
+          trailOffset=action.trailOffset!*tickSize!;
+          if(!finitePositive(trailActivation)||
+             (direction>0?trailActivation<=position.averagePrice:trailActivation>=position.averagePrice)){
+            record({eventType:'order_rejected',orderId:action.orderId,signalId:action.signalId,symbol:action.symbol,
+              reason:'Trailing activation must be beyond the average entry in the favourable direction.',
+              timestampMs:action.signalTimeMs,barIndex,phase:'bar-close'});continue;
+          }
+        }
+        if(stop==null&&target==null&&!hasTrailing){
+          record({eventType:'order_rejected',orderId:action.orderId,signalId:action.signalId,symbol:action.symbol,
+            reason:'strategy.exit() requires stop, limit, profit, loss or a valid trailing-stop specification.',
+            timestampMs:action.signalTimeMs,barIndex,phase:'bar-close'});continue;
         }
         if((stop!=null&&(!finitePositive(stop)||(direction>0?stop>=position.averagePrice:stop<=position.averagePrice)))||
            (target!=null&&(!finitePositive(target)||(direction>0?target<=position.averagePrice:target>=position.averagePrice)))){
@@ -490,7 +555,8 @@ export function runStrategySimulation(input:{
           quantity,entryId:action.entryId??position.entryId,tag:'strategy.exit:'+action.exitId});
         const bracketId='pine-exit:'+action.exitId;
         brackets.delete(bracketId);
-        brackets.set(bracketId,{id:bracketId,intent,symbol:action.symbol,direction,remaining:quantity,stop:stop??undefined,target:target??undefined,
+        brackets.set(bracketId,{id:bracketId,intent,symbol:action.symbol,direction,remaining:quantity,stop:stop??undefined,
+          fixedStop:stop??undefined,target:target??undefined,trailActivation,trailOffset,trailingActive:false,
           activeAt:frame.time+1,fixedFeeCharged:false,ocaGroup:action.ocaGroup??('pine-exit:'+action.symbol+':'+(action.entryId??position.entryId)),
           ocaType:'reduce'});
         record({eventType:'order_submitted',orderId:action.orderId,signalId:action.signalId,symbol:action.symbol,side,
