@@ -65,4 +65,24 @@ const safeText = updateVisualProperty(store, 'child', 'text', 'new text');
 assert.equal(safeText.id, 'child');
 assert.equal(store.get('child').payload.text, 'new text');
 
+
+const bounded = new CoreSpiritVisualObjectStore('bounded-source', 2);
+bounded.create(node('root', {}, { sourceId: 'bounded-source' }));
+bounded.create(node('live-child', {}, { sourceId: 'bounded-source', parentId: 'root' }));
+assert.equal(bounded.size, 2);
+assert.throws(
+  () => bounded.create(node('overflow', {}, { sourceId: 'bounded-source' })),
+  /object quota exceeded/,
+  'retained visual identities must respect the same hard scene-node bound as Vela',
+);
+assert.equal(bounded.collectGarbage(new Set(['live-child'])), 1,
+  'mark-and-sweep removes objects no longer reachable from the current script state');
+assert.equal(bounded.size, 1);
+assert.equal(bounded.get('live-child').parentId, undefined,
+  'surviving children are detached when their parent is collected');
+bounded.upsert(node('replacement', {}, { sourceId: 'bounded-source' }));
+assert.equal(bounded.size, 2, 'collection releases quota for later object creation');
+bounded.clear();
+assert.equal(bounded.size, 0, 'disposing a visual store releases every retained identity');
+
 console.log('CORESPIRIT_VISUAL_OBJECT_LIFECYCLE_CONTRACT_OK');
