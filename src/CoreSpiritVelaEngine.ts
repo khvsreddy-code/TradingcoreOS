@@ -32,6 +32,23 @@ type PreparedToken = {
 
 type VelaOhlcv = CoreSpiritVelaOhlcv;
 
+// The process-wide fetch broker hands the same immutable raw OHLCV array to
+// every chart session. Normalize it once as well, then share the canonical
+// readonly CoreSpirit bars instead of allocating a full second history per
+// indicator/session.
+const normalizedSecondarySnapshots = new WeakMap<object, readonly CoreSpiritMarketBar[]>();
+
+function normalizeSharedSecondaryRows(rows: readonly VelaOhlcv[]): CoreSpiritMarketBar[] {
+  const key=rows as unknown as object;
+  const cached=normalizedSecondarySnapshots.get(key);
+  if(cached) return cached as CoreSpiritMarketBar[];
+  const normalized=normalizeVelaBarsToCoreSpirit(rows);
+  for(const bar of normalized) Object.freeze(bar);
+  Object.freeze(normalized);
+  normalizedSecondarySnapshots.set(key,normalized);
+  return normalized;
+}
+
 function barTimeMillis(value: unknown): number {
   return coreSpiritTimeToVelaMillis(value);
 }
@@ -271,7 +288,7 @@ export class CoreSpiritVelaEngine {
             // Identical provider snapshots preserve object identity and don't
             // advance the dependency's revision.
             if(!secondaryRowsMatch(existing,rows as unknown as VelaOhlcv[])){
-              secondaryData.set(key,normalizeVelaBarsToCoreSpirit(rows as unknown as VelaOhlcv[]));
+              secondaryData.set(key,normalizeSharedSecondaryRows(rows as unknown as readonly VelaOhlcv[]));
               publishSecondaryGraphChange(key);
               changedData=true;
             }
