@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { CoreSpiritVisualObjectStore, updateVisualProperty } from './visualIdentity.ts';
+import { CoreSpiritVisualSceneGraph } from './visualGraph.ts';
 
 function node(id, payload = {}, extra = {}) {
   return {
@@ -84,5 +85,21 @@ bounded.upsert(node('replacement', {}, { sourceId: 'bounded-source' }));
 assert.equal(bounded.size, 2, 'collection releases quota for later object creation');
 bounded.clear();
 assert.equal(bounded.size, 0, 'disposing a visual store releases every retained identity');
+
+
+const graph = new CoreSpiritVisualSceneGraph('graph-source');
+const root = graph.zone({ id:'root', top:110, bottom:100, left:1, right:2 });
+const child = graph.zone({ id:'child', top:90, bottom:80, left:2, right:3 });
+graph.attach(child.id, root.id);
+assert.equal(graph.size, 2);
+assert.equal(graph.has('root'), true, 'the public graph API resolves source-local IDs');
+assert.equal(graph.get('root').id, 'graph-source:root');
+assert.equal(graph.collectGarbage(new Set(['child'])), 1,
+  'the actual retained scene graph exposes mark-and-sweep cleanup to its owner');
+assert.equal(graph.size, 1);
+assert.equal(graph.get('child').parentId, undefined,
+  'graph collection preserves a live child while detaching its collected parent');
+graph.clear();
+assert.equal(graph.size, 0, 'disposing the graph clears all retained scene objects');
 
 console.log('CORESPIRIT_VISUAL_OBJECT_LIFECYCLE_CONTRACT_OK');
