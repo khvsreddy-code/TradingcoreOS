@@ -5,7 +5,7 @@ import {
   zScore, dotProduct, matrixMultiply, matrixDecomposition, softmax, logSumExp,
   executeCoreSpiritNumericalKernel,
 } from './numericalKernels.ts';
-import { RollingMean, RollingSum, RollingVariance, RollingMinMax, EMAState, WilderState, WMAState, ATRState, VWMAState, ChangeState } from './statefulIndicatorKernel.ts';
+import { RollingMean, RollingSum, RollingVariance, RollingMinMax, EMAState, WilderState, WMAState, HMAState, ATRState, VWMAState, ChangeState } from './statefulIndicatorKernel.ts';
 import { CoreSpiritFusedSeriesCursor, executeCoreSpiritFusedSeriesPipeline } from './seriesVector.ts';
 import { CoreSpiritParser } from './parser.ts';
 import { analyzeCoreSpirit } from './semanticAnalyzer.ts';
@@ -21,6 +21,7 @@ import { executeCoreSpiritPineMathBuiltin } from './pineMathBuiltins.ts';
 import { executeCoreSpiritPineStringBuiltin } from './pineStringBuiltins.ts';
 import { executeCoreSpiritPineColorBuiltin } from './pineColorBuiltins.ts';
 import { CoreSpiritCompiler } from './compiler.ts';
+import { CoreSpiritRuntime } from './runtime.ts';
 
 const close = (actual, expected, epsilonOrMessage = 1e-9, message) => {
   const epsilon = typeof epsilonOrMessage === 'number' ? epsilonOrMessage : 1e-9;
@@ -43,6 +44,18 @@ assert.equal(incrementalMean.update(Number.POSITIVE_INFINITY).value, null,
 assert.equal(incrementalMean.update(4).value, null, 'a fresh window must warm up after a gap');
 assert.equal(incrementalMean.update(5).value, null, 'a fresh window must still require its full period');
 close(incrementalMean.update(6).value, 5);
+// HMA is a streaming composition of three WMA stages and supports same-bar replacement.
+const hmaState = new HMAState(3);
+assert.equal(hmaState.update(10),null);
+assert.equal(hmaState.update(11),null);
+close(hmaState.update(12),38/3);
+close(hmaState.update(13),41/3);
+close(hmaState.update(14,'replace'),91/6,
+  'revising the forming bar must replace all HMA WMA-stage contributions');
+const hmaClone=hmaState.clone();
+close(hmaClone.update(15),47/3);
+close(hmaState.value,91/6,'HMA clones must not alias their source state');
+
 const correctedMean = new RollingMean(3);
 correctedMean.update(1); correctedMean.update(2); correctedMean.update(3);
 correctedMean.update(Number.NaN);
@@ -269,6 +282,48 @@ assert.deepEqual(pineStringCompile.diagnostics,[],'Pine namespace calls must com
 assert.ok(pineStringCompile.ir?.entry.instructions.some(item=>item.op==='call'&&item.name==='pine.str.upper'),
   'compiler must lower str.upper to its runtime builtin');
 
+// Executable Pine namespace coverage: HMA, CCI and Williams %R use the CoreSpirit
+// stateful runtime rather than Pine-owned execution machinery.
+for (const name of ['hma','cci','wpr']) {
+  const definition=getPineV6BuiltinDefinition('ta',name);
+  assert.ok(definition && pineV6BuiltinIsExecutable(definition),'ta.'+name+' must be executable');
+  const resolved=resolveCoreSpiritLibraryCall('ta',name);
+  assert.equal(resolved?.entry.status,'builtin','ta.'+name+' must resolve through the canonical namespace map');
+  assert.equal(resolved?.builtin?.name,name,'ta.'+name+' must lower to its CoreSpirit runtime kernel');
+}
+
+const hmaCursor=new CoreSpiritFusedSeriesCursor([{name:'hma',length:3}]);
+assert.ok(Number.isNaN(hmaCursor.update(10,0)[0]));
+assert.ok(Number.isNaN(hmaCursor.update(11,1)[0]));
+close(hmaCursor.update(12,2)[0],38/3);
+close(hmaCursor.update(13,3)[0],41/3);
+close(hmaCursor.update(14,3)[0],91/6,
+  'fused HMA must revise the forming-bar contribution instead of consuming another observation');
+
+const pineTaBars=[
+  {timestamp:'2026-11-29T09:15:00+05:30',open:9,high:11,low:9,close:10,volume:100},
+  {timestamp:'2026-11-29T09:20:00+05:30',open:10,high:12,low:10,close:11,volume:120},
+  {timestamp:'2026-11-29T09:25:00+05:30',open:11,high:13,low:11,close:12,volume:140},
+];
+const compilePineTa=(name,source)=> {
+  const ast=new CoreSpiritParser(source).parse();
+  const compiled=new CoreSpiritCompiler().compile(ast,'pine-ta-'+name+'-runtime',{frontend:'pine-v6'});
+  assert.deepEqual(compiled.diagnostics.filter(item=>item.severity==='error'),[],
+    'ta.'+name+' must type-check and compile: '+compiled.diagnostics.map(item=>item.message).join('; '));
+  assert.ok(compiled.ir,'ta.'+name+' must produce canonical executable IR');
+  const runtime=new CoreSpiritRuntime({sourceId:'pine-ta-'+name});
+  return runtime.executeIr(compiled.ir,pineTaBars);
+};
+const hmaExecution=compilePineTa('hma','let hmaValue = ta.hma(close, 3)');
+close(hmaExecution.state.locals.hmaValue,38/3,
+  'ta.hma must produce the expected streaming Hull moving average');
+const cciExecution=compilePineTa('cci','let cciValue = ta.cci(close, 3)');
+close(cciExecution.state.locals.cciValue,100,
+  'ta.cci must return +100 for a perfectly rising linear three-bar window');
+const wprExecution=compilePineTa('wpr','let wprValue = ta.wpr(3)');
+close(wprExecution.state.locals.wprValue,-25,
+  'ta.wpr must use the rolling high/low range and current close');
+
 const pineTaAst=new CoreSpiritParser('let average = ta.sma(close, 3)').parse();
 const pineTaCompile=new CoreSpiritCompiler().compile(pineTaAst,'pine-ta-call-contract',{frontend:'pine-v6'});
 assert.deepEqual(pineTaCompile.diagnostics,[],'TA calls must use the same Pine namespace lowering path');
@@ -384,7 +439,10 @@ assert.equal(rangeBatch[3],3);
 const rangeCursor=new CoreSpiritFusedSeriesCursor([{name:'range',length:3}]);
 rangeCursor.update(1,0);rangeCursor.update(3,1);rangeCursor.update(2,2);
 assert.equal(rangeCursor.update(6,3)[0],4);
-assert.equal(rangeCursor.update(4,3)[0],3,'rolling range must revise a forming bar without appending twice');
+const revisedRangeBatch=executeCoreSpiritFusedSeriesPipeline([1,3,2,4],[{name:'range',length:3}]).output;
+assert.equal(revisedRangeBatch[3],2,'a three-bar range over [3,2,4] is exactly 2');
+assert.equal(rangeCursor.update(4,3)[0],revisedRangeBatch[3],
+  'rolling range must replace the forming bar and stay identical to batch semantics');
 
 assert.equal(getPineV6BuiltinDefinition('ta','mom')?.executionBuiltin,'change');
 
