@@ -21,6 +21,7 @@ import { buildCoreSpiritVelaIndicatorModel } from './services/core/chart/tcoVela
 import { isDisplayOnlyCoreSpiritProp, resolveCoreSpiritVelaMetadata } from './services/coreSpirit/coreSpiritVelaMetadata.ts';
 import { LatestValueAsyncScheduler } from './services/coreSpirit/latestValueAsyncScheduler.ts';
 import { createCandleDatasetChange, invalidationModeForCandleChange, type CandleMutationKind } from './services/marketData/chartCandleEvents.ts';
+import { sharedSecondaryMarketData } from './services/coreSpirit/sharedSecondaryMarketData.ts';
 
 type PreparedToken = {
   sourceId: string;
@@ -259,11 +260,10 @@ export class CoreSpiritVelaEngine {
       const task=Promise.all(secondaryDependencies.map(async dep=>{
         const key=dependencyKey(dep.symbol,dep.timeframe);
         try{
-          const rows=await req.fetchSeries!(dep.symbol,dep.timeframe,{
+          const rows=await sharedSecondaryMarketData.fetch(req.fetchSeries!,dep.symbol,dep.timeframe,{
             to:Number.isFinite(endTime)?endTime:undefined,
             limit,
-            signal:controller.signal,
-          });
+          },controller.signal);
           // An older request is never allowed to mutate the active strategy's data.
           if (stopped || controller.signal.aborted || requestVersion !== secondaryRequestVersion) return;
           if(rows?.length){
