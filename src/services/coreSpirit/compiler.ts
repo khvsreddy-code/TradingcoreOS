@@ -62,9 +62,9 @@ export type CoreSpiritCompilerOptions = {
   frontend?: CoreSpiritFrontendId;
 };
 
-export function parseModelFeatureExpression(source: string): CoreSpiritAstNode {
+export function parseModelFeatureExpression(source: string, languageEdition:CoreScriptEdition='1.0'): CoreSpiritAstNode {
   const wrapper = 'let __model_feature = ' + source;
-  const parsed = new CoreSpiritParser(normalizeCoreSpiritSource(wrapper)).parse();
+  const parsed = new CoreSpiritParser(normalizeCoreSpiritSource(wrapper),{edition:languageEdition}).parse();
   const declaration = parsed.body[0];
   if (!declaration || declaration.type !== 'let') throw new Error(`Invalid model feature expression: ${source}`);
   return declaration.expression;
@@ -380,7 +380,7 @@ export class CoreSpiritCompiler {
               const normalizedName=name.trim();
               const featureExpression=/^[A-Za-z_][A-Za-z0-9_]*$/.test(normalizedName)
                 ? ({type:'identifier',name:normalizedName} as CoreSpiritAstNode)
-                : parseModelFeatureExpression(normalizedName);
+                : parseModelFeatureExpression(normalizedName,options.languageEdition ?? '1.0');
               return [nameDest,expr(featureExpression)];
             }) : []);
             const dest=`t${temp++}`;

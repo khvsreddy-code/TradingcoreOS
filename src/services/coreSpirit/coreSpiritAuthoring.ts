@@ -8,6 +8,7 @@ import type { CoreSpiritProgramLayer } from './layeredPlatformContract';
 import { CoreSpiritParser } from './parser';
 import type { CoreSpiritAstNode } from './ast';
 import { normalizeCoreSpiritSource } from './syntax';
+import { readCoreScriptEdition } from './languageEdition.js';
 import { describeCoreSpiritSurface } from './surfaceForms';
 import { analyzeCoreSpirit } from './semanticAnalyzer';
 import { buildCoreSpiritSemanticDependencyGraph } from './semanticDependencyGraph';
@@ -155,7 +156,7 @@ export function analyzeCoreSpiritAuthoringSource(
   }
   try {
     const surface = describeCoreSpiritSurface(text, { components:coreSpiritComponentRegistry });
-    const parsed = new CoreSpiritParser(normalizeCoreSpiritSource(text)).parseDetailed();
+    const parsed = new CoreSpiritParser(normalizeCoreSpiritSource(text),{edition:readCoreScriptEdition(text).edition}).parseDetailed();
     if (parsed.diagnostics.length > 0) {
       return cacheAnalysis(cacheKey, Object.freeze({
         level:'beginner', syntaxValid:false,

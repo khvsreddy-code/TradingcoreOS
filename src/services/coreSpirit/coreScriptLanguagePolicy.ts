@@ -1,6 +1,7 @@
 import type { CoreSpiritAstNode } from './ast';
 import { CoreSpiritParser } from './parser';
 import { normalizeCoreSpiritSource } from './syntax';
+import { readCoreScriptEdition } from './languageEdition.js';
 import { coreSpiritAuthoringLevelRank, inferCoreSpiritRequiredLevel, type CoreSpiritAuthoringLevel } from './coreSpiritExecutionModel';
 import type { CoreSpiritSurfaceMetadata } from './languageConcepts';
 
@@ -308,7 +309,9 @@ export function validateCoreScriptCapabilityRequirements(
   surface: CoreSpiritSurfaceMetadata,
 ): { requirements: readonly CoreScriptCapabilityRequirement[]; errors: readonly string[] } {
   try {
-    const ast = new CoreSpiritParser(normalizeCoreSpiritSource(String(source ?? ''))).parse();
+    const original=String(source ?? '');
+    const edition=readCoreScriptEdition(original);
+    const ast = new CoreSpiritParser(normalizeCoreSpiritSource(original),{edition:edition.edition}).parse();
     return validateCoreScriptCapabilityRequirementsFromAst(ast, surface);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

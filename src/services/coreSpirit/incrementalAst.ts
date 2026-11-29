@@ -1,5 +1,6 @@
 import { CoreSpiritAst, CoreSpiritAstNode } from './ast';
 import { CoreSpiritParser } from './parser';
+import { readCoreScriptEdition } from './languageEdition.js';
 
 export type CoreSpiritTextChange = { start: number; end: number; text: string };
 export type IncrementalAstResult = { ast: CoreSpiritAst; diagnostics: ReturnType<CoreSpiritParser['parseDetailed']>['diagnostics']; reusedNodes: number; reparsed: boolean };
@@ -65,7 +66,7 @@ export class CoreSpiritIncrementalAst {
   private version = 0;
 
   update(source: string, _change?: CoreSpiritTextChange): IncrementalAstResult {
-    const parsed = new CoreSpiritParser(source).parseDetailed();
+    const parsed = new CoreSpiritParser(source,{edition:readCoreScriptEdition(source).edition}).parseDetailed();
     let reusedNodes = 0;
     if (this.source) {
       const reused = reuseTree(parsed.ast, this.ast, this.source, source);

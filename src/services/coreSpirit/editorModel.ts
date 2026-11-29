@@ -1,6 +1,7 @@
 import { CoreSpiritIncrementalCompiler } from './incrementalCompiler';
 import { CoreSpiritIncrementalAst } from './incrementalAst';
 import { CoreSpiritParser } from './parser';
+import { readCoreScriptEdition } from './languageEdition.js';
 import { analyzeCoreSpiritRepaintSafety, type CoreSpiritRepaintSafetyReport } from './repaintSafety';
 import type { CoreSpiritProfilerSnapshot } from './profiler';
 import type { CoreSpiritExecutionPlanVisualization } from './executionPlanVisualizer';
@@ -130,7 +131,7 @@ export class CoreSpiritEditorModel {
         nodes:[],warnings:['Semantic and repaint checks are running in the CoreSpirit compiler worker.'],errors:[],
       });
     }else try {
-      const parsed = new CoreSpiritParser(this.source).parseDetailed();
+      const parsed = new CoreSpiritParser(this.source,{edition:readCoreScriptEdition(this.source).edition}).parseDetailed();
       repaintSafety = parsed.diagnostics.length
         ? Object.freeze({version:1,causality:'unknown',lookahead:'unknown',realtimeSafe:'unknown',backtestLiveEquivalent:'unknown',nodes:[],warnings:['Repaint analysis unavailable while source contains syntax errors.'],errors:[]})
         : analyzeCoreSpiritRepaintSafety(parsed.ast);

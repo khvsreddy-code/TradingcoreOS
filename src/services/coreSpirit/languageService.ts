@@ -9,6 +9,7 @@ import { createCoreSpiritCompilationUnit } from './compilerPipeline';
 import { CORE_SPIRIT_LIBRARY_ROOT_NAMESPACES, getCoreSpiritLibraryNamespaceEntries } from './standardLibraryNamespaces';
 import { getPineFeatureEditorCompletions } from './pine/pineFeatureRegistry';
 import { CORE_SPIRIT_SURFACE_CAPABILITIES } from './languageConcepts';
+import { readCoreScriptEdition } from './languageEdition.js';
 
 export type CoreSpiritCompletion = { label: string; kind: 'function'|'keyword'|'series'|'visual'|'data'|'type'|'property'; detail: string; insertText?: string };
 export type CoreSpiritTypeInfo = { name:string; type:string; detail:string };
@@ -30,6 +31,11 @@ const READABLE_OPERATORS: CoreSpiritCompletion[] = [
   { label:'crossesBelow', kind:'keyword', detail:'readable condition operator • lowers to crossunder(a, b)', insertText:'crossesBelow' },
 ];
 
+const CORE_SWITCH_COMPLETIONS: CoreSpiritCompletion[] = [
+  {label:'switch',kind:'keyword',detail:'native CoreSpirit edition@1.2 • switch (subject) { case value => result; default => fallback }'},
+  {label:'case',kind:'keyword',detail:'native CoreSpirit switch arm • case pattern => expression'},
+  {label:'default',kind:'keyword',detail:'native CoreSpirit switch fallback • required until enum exhaustiveness is available'},
+];
 const KEYWORDS: CoreSpiritCompletion[] = [
   { label: 'let', kind: 'keyword', detail: 'LET • declare a value/series' },
   { label: 'if', kind: 'keyword', detail: 'WHEN • conditional block' },
@@ -182,7 +188,10 @@ export function getCoreSpiritCompletionContext(source: string, cursor = source.l
 export function getCoreSpiritCompletions(prefix = '', context: Partial<CoreSpiritCompletionContext> = {}, source = '', options:{resolveSemanticTypes?:boolean} = {}): CoreSpiritCompletion[] {
   const pineEditorContext = /^\s*\/\/\s*@/m.test(source) || /^\s*(?:indicator|strategy|library)\s*\(/m.test(source);
   const pineCompletions = pineEditorContext ? getPineFeatureEditorCompletions() : [];
-  const all = [...allCompletions(), ...pineCompletions, ...getCoreSpiritUdtInfos(source).map(u=>({label:u.name,kind:'type' as const,detail:`CoreSpirit type • ${u.fields.length} fields`}))];
+  const coreSwitchCompletions = !pineEditorContext && readCoreScriptEdition(source).edition==='1.2'
+    ? CORE_SWITCH_COMPLETIONS
+    : [];
+  const all = [...allCompletions(), ...pineCompletions, ...coreSwitchCompletions, ...getCoreSpiritUdtInfos(source).map(u=>({label:u.name,kind:'type' as const,detail:`CoreSpirit type • ${u.fields.length} fields`}))];
   const needle = (prefix || context.prefix || '').trim().toLowerCase();
   if (context.mode === 'member') {
     const before=source.slice(0,Math.max(0,context.cursor ?? source.length)); const target=before.match(/((?:[A-Za-z_][A-Za-z0-9_]*)|(?:market|timeframe)\s*\([^)]*\))\.([A-Za-z_]*)$/)?.[1];
