@@ -1,8 +1,11 @@
+import { normalizeCoreSpiritTimeframe } from '../core/data/marketDataGraph';
+import { validateSynchronizedSnapshot } from './multiSymbolTimeframe';
 import type {
   CoreSpiritDataAlignment, CoreSpiritDataRequest, CoreSpiritDataResolver,
   CoreSpiritDataResolutionContext, CoreSpiritDataSnapshot, CoreSpiritExecutionContext,
 } from './types';
 
+/** Host-owned market/data access. The VM asks; the host decides how data is fulfilled. */
 /** Host-owned market/data access. The VM asks; the host decides how data is fulfilled. */
 export class CoreSpiritDataResolverService {
   constructor(
@@ -22,8 +25,21 @@ export class CoreSpiritDataResolverService {
   private budgetRevision = -1;
   private readonly requestedKeys = new Set<string>();
 
+  private canonicalIdentity(request: CoreSpiritDataRequest): { symbol: string; timeframe: string } {
+    const execution = this.context();
+    const rawSymbol = String(request.symbol ?? '').trim();
+    const rawTimeframe = String(request.timeframe ?? '').trim();
+    return {
+      symbol: rawSymbol.toUpperCase() === 'CURRENT' ? execution.symbol.trim().toUpperCase() : rawSymbol.toUpperCase(),
+      timeframe: rawTimeframe.toLowerCase() === 'chart'
+        ? normalizeCoreSpiritTimeframe(execution.timeframe)
+        : normalizeCoreSpiritTimeframe(rawTimeframe),
+    };
+  }
+
   private requestKey(request: CoreSpiritDataRequest, alignment: CoreSpiritDataAlignment): string {
-    return [request.symbol, request.timeframe, request.field, request.offset ?? 0, alignment].join('|');
+    const identity = this.canonicalIdentity(request);
+    return JSON.stringify([identity.symbol, identity.timeframe, request.field, request.offset ?? 0, alignment]);
   }
 
   private admit(request: CoreSpiritDataRequest, alignment: CoreSpiritDataAlignment): boolean {
@@ -39,17 +55,42 @@ export class CoreSpiritDataResolverService {
     return true;
   }
 
-  private eligible(snapshot: CoreSpiritDataSnapshot | undefined, context: CoreSpiritDataResolutionContext): boolean {
+  private eligible(
+    snapshot: CoreSpiritDataSnapshot | undefined,
+    context: CoreSpiritDataResolutionContext,
+    request?: CoreSpiritDataRequest,
+  ): boolean {
     if (!snapshot) return false;
-    if (snapshot.confirmationPhase === 'developing' || snapshot.state === 'developing') return false;
-    if (context.alignment !== 'developing') {
-      if (snapshot.timestamp != null && snapshot.timestamp > context.asOfTimestamp) return false;
-      if (snapshot.closeTimestamp != null && snapshot.closeTimestamp > context.asOfTimestamp) return false;
-      if (snapshot.state === 'realtime' && snapshot.confirmationPhase !== 'confirmed') return false;
+    // Share one temporal validation policy across scalar, batch, and series reads.
+    // A forming sample is valid only in an explicit realtime/developing context.
+    const validated = validateSynchronizedSnapshot(snapshot, context);
+    if (!validated) return false;
+    if (request) {
+      const expected = this.canonicalIdentity(request);
+      if (validated.symbol.trim().toUpperCase() !== expected.symbol ||
+          normalizeCoreSpiritTimeframe(validated.timeframe) !== expected.timeframe) return false;
     }
-    if (context.maxStalenessMs != null && snapshot.timestamp != null &&
-        context.asOfTimestamp - snapshot.timestamp > context.maxStalenessMs) return false;
     return true;
+  }
+
+  private memoKey(
+    request: CoreSpiritDataRequest,
+    context: CoreSpiritDataResolutionContext,
+    index: number,
+  ): string | undefined {
+    const identity = this.canonicalIdentity(request);
+    let hostRevision: string | undefined;
+    try {
+      hostRevision = this.resolver?.cacheKey?.(request);
+    } catch {
+      // A host cache-key failure must not poison another request's result.
+      return undefined;
+    }
+    return JSON.stringify([
+      'request', context.revision, index, identity.symbol, identity.timeframe,
+      request.field, request.offset ?? 0, context.alignment,
+      context.maxStalenessMs ?? null, hostRevision ?? null,
+    ]);
   }
 
   get uniqueRequestCount(): number { return this.requestedKeys.size; }
@@ -85,7 +126,8 @@ export class CoreSpiritDataResolverService {
     }
     if (value && typeof (value as any).then === 'function') return null;
     const snapshots = value as CoreSpiritDataSnapshot[];
-    if (snapshots.length !== requests.length || snapshots.some(snapshot => !this.eligible(snapshot, context))) return null;
+    if (snapshots.length !== requests.length ||
+        snapshots.some((snapshot, index) => !this.eligible(snapshot, context, requests[index]))) return null;
     return snapshots;
   }
 
@@ -100,14 +142,14 @@ export class CoreSpiritDataResolverService {
     if (!this.admit(request, alignment)) return null;
     const context = this.resolutionContext(index, alignment, maxStalenessMs);
     if (alignment === 'developing' && context.executionMode !== 'realtime') return null;
-    const key = `request:${context.revision}:${index}:${symbol}:${timeframe}:${field}:${offset}:${alignment}:${maxStalenessMs ?? ''}`;
-    if (this.dataMemo.has(key)) return this.dataMemo.get(key) as number | null;
+    const key = this.memoKey(request, context, index);
+    if (key !== undefined && this.dataMemo.has(key)) return this.dataMemo.get(key) as number | null;
     const value = resolverAt ? resolverAt(request, context) : resolver!(request);
     if (value && typeof (value as any).then === 'function') return null;
     const snapshot = value as CoreSpiritDataSnapshot | undefined;
-    if (!this.eligible(snapshot, context)) return null;
+    if (!this.eligible(snapshot, context, request)) return null;
     const resolved = snapshot?.value ?? null;
-    this.dataMemo.set(key, resolved);
+    if (key !== undefined) this.dataMemo.set(key, resolved);
     return resolved;
   }
 
@@ -118,30 +160,39 @@ export class CoreSpiritDataResolverService {
     const alignment: CoreSpiritDataAlignment = ref && typeof ref === 'object' && ref.alignment === 'developing' ? 'developing' : 'last-confirmed';
     const requestContext = this.resolutionContext(index, alignment);
     if (alignment === 'developing' && requestContext.executionMode !== 'realtime') return null;
-    const max = Math.max(1, Math.min(16_384, Math.floor(length)));
-    const resolver = this.resolver?.series;
-    if (resolver) {
-      if (!this.admit({ symbol, timeframe, field, offset: 0 }, alignment)) return null;
-      const values = resolver({ symbol, timeframe, field, offset: 0 }, requestContext);
+    const max = Math.max(1, Math.min(16_384, Math.floor(Number(length) || 1)));
+    const request: CoreSpiritDataRequest = { symbol, timeframe, field, offset: 0 };
+    const seriesResolver = this.resolver?.series;
+    if (seriesResolver) {
+      if (!this.admit(request, alignment)) return null;
+      const values = seriesResolver(request, requestContext);
       if (values && typeof (values as any).then === 'function') return null;
-      const series = (values as number[]).filter(Number.isFinite);
+      if (!Array.isArray(values)) return null;
+      // Keep missing samples in their original time slots. Filtering NaN here
+      // shifts every later output against its candle and creates false signals.
+      const series = values.slice(-max).map(value => value == null ? Number.NaN : Number(value));
       return series.length ? series : null;
     }
+
+    const resolverAt = this.resolver?.requestAt;
+    const resolverCurrent = this.resolver?.request;
+    if (!resolverAt && !resolverCurrent) return null;
     const values: number[] = [];
-    for (let offset = 0; offset < max; offset++) {
-      const request: CoreSpiritDataRequest = { symbol, timeframe, field, offset };
-      if (!this.admit(request, alignment)) return null;
-      const resolverAt = this.resolver?.requestAt;
-      const resolverCurrent = this.resolver?.request;
-      if (!resolverAt && !resolverCurrent) break;
+    for (let offset = 0; offset < max; offset += 1) {
+      const itemRequest: CoreSpiritDataRequest = { symbol, timeframe, field, offset };
+      // The scalar fallback is capped by the unique-request budget. Return a
+      // shorter aligned series when the budget is exhausted rather than failing
+      // or allocating a request per unbounded historical bar.
+      if (!this.admit(itemRequest, alignment)) break;
+      const context = this.resolutionContext(index, alignment);
       const snapshot = resolverAt
-        ? resolverAt(request, this.resolutionContext(index, alignment))
-        : resolverCurrent!(request);
+        ? resolverAt(itemRequest, context)
+        : resolverCurrent!(itemRequest);
       if (snapshot && typeof (snapshot as any).then === 'function') return null;
       const resolved = snapshot as CoreSpiritDataSnapshot | undefined;
-      if (!this.eligible(resolved, this.resolutionContext(index, alignment))) return null;
-      const value = Number(resolved?.value);
-      if (Number.isFinite(value)) values.push(value);
+      values.push(this.eligible(resolved, context, itemRequest)
+        ? (resolved?.value == null ? Number.NaN : Number(resolved.value))
+        : Number.NaN);
     }
     return values.length ? values.reverse() : null;
   }
@@ -149,8 +200,11 @@ export class CoreSpiritDataResolverService {
   seriesKey(ref: any, field: string): string {
     const kind = String(ref?.kind ?? ref?.__coreSpiritDataRef ?? '');
     const alignment = String(ref?.alignment ?? 'last-confirmed');
-    if (kind === 'market') return `market:${String(ref.symbol)}:${String(ref.timeframe ?? this.context().timeframe)}:${field}:${alignment}`;
-    if (kind === 'timeframe' || kind === 'series') return `timeframe:${this.context().symbol}:${String(ref.timeframe)}:${field}:${alignment}`;
+    const symbol = kind === 'market' ? String(ref.symbol ?? this.context().symbol) : this.context().symbol;
+    const timeframe = String(ref?.timeframe ?? this.context().timeframe);
+    const identity = this.canonicalIdentity({ symbol, timeframe, field: field as CoreSpiritDataRequest['field'] });
+    if (kind === 'market') return `market:${identity.symbol}:${identity.timeframe}:${field}:${alignment}`;
+    if (kind === 'timeframe' || kind === 'series') return `timeframe:${identity.symbol}:${identity.timeframe}:${field}:${alignment}`;
     return `data:${field}`;
   }
 
