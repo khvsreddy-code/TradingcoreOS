@@ -148,6 +148,22 @@ function visit(
         const key=`market:${symbol}:${timeframe}`;
         const dep=dependencies.get(key) ?? {domain:'market',symbol,timeframe,fields:new Set<string>()};
         dependencies.set(key,dep);
+      } else if(node.name==='request' || node.name==='request.security' || node.name==='request.security_lower_tf'){
+        // These expressions are real market dependencies, not just VM calls.
+        // Vela must preload their symbol/timeframe histories before execution.
+        const symbolArg=node.args[0];
+        const timeframeArg=node.args[1];
+        const field=literalString(node.args[2]) ?? 'close';
+        const symbol=symbolArg ? literalString(symbolArg) : 'current';
+        const timeframe=timeframeArg ? literalString(timeframeArg) : 'chart';
+        // Dynamic symbol/timeframe expressions need an explicit host resolver;
+        // do not invent a fetch identity that could load the wrong instrument.
+        if(symbol && timeframe && ['open','high','low','close','volume','time'].includes(field)){
+          const key=`market:${symbol}:${timeframe}`;
+          const dep=dependencies.get(key) ?? {domain:'market',symbol,timeframe,fields:new Set<string>()};
+          dep.fields.add(field);
+          dependencies.set(key,dep);
+        }
       } else if(node.name==='series' || node.name==='timeframe'){
         const symbol='current';
         const timeframe=literalString(node.args[0]) ?? 'requested';
