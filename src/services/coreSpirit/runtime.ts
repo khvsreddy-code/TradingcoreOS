@@ -2822,6 +2822,16 @@ export class CoreSpiritRuntime {
           // Dispatch it immediately; the outbox provides cross-revision deduplication.
           if(semantics?.barPhase==='forming'&&frequency!=='once-per-bar-close')this.eventRouter.scriptAlertImmediate(event);
           else this.eventRouter.scriptAlert(event);
+          // Worker runtimes cannot share the application thread's EventBus.
+          // Carry a transport-safe alert event in the output envelope so the
+          // Vela host can bridge it to the application-owned durable outbox.
+          outputs.push({
+            kind:'event',
+            id:`${this.options.sourceId}:alert:${outputId||'unknown-callsite'}:${barIndex}:${frequency==='all'?(this.currentHostEventSequence??'missing'):frequency}`,
+            time,
+            name:'coreSpirit.alert',
+            metadata:{coreSpiritAlertEvent:event},
+          });
         }
       }
       else if(kind==='alertcondition') {
@@ -2833,7 +2843,7 @@ export class CoreSpiritRuntime {
         if(this.truthy(args[0])&&confirmed&&!this.suppressExternalEffects){
           const title=typeof args[1]==='string'?args[1]:'';
           const message=typeof args[2]==='string'?args[2]:'';
-          this.eventRouter.scriptAlert({scriptId:this.options.sourceId,time,payload:{
+          const event={scriptId:this.options.sourceId,time,payload:{
             eventType:'alertcondition',condition:true,conditionId:outputId||'alertcondition:unknown-callsite',
             callsiteId:outputId||'alertcondition:unknown-callsite',title,message,frequency:'once-per-bar-close',
             barIndex,revision:this.state.barState.revision,execution:semantics,
@@ -2841,7 +2851,12 @@ export class CoreSpiritRuntime {
               scriptRevision:this.options.scriptRevision,symbol:this.options.symbol,timeframe:this.options.timeframe,
               executionMode:this.executionContext.mode,createdAt:Date.now(),revision:this.state.barState.revision,
             },
-          }});
+          }};
+          this.eventRouter.scriptAlert(event);
+          outputs.push({
+            kind:'event',id:`${this.options.sourceId}:alertcondition:${outputId||'unknown-callsite'}:${barIndex}`,
+            time,name:'coreSpirit.alert',metadata:{coreSpiritAlertEvent:event},
+          });
         }
       }
       else if(kind==='webhook' && this.canDispatchConfirmedStrategyEvent()) this.eventRouter.scriptWebhook({scriptId:this.options.sourceId,time,endpoint:typeof args[0]==='string'?args[0]:undefined,payload:{args:typeof args[0]==='string'?args.slice(1):args,barIndex,execution:this.currentOutputSemantics}});
