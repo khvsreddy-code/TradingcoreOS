@@ -85,6 +85,7 @@ export class CoreSpiritDataResolverService {
       // A host cache-key failure must not poison another request's result.
       return undefined;
     }
+    if (typeof hostRevision !== 'string' || !hostRevision.length) return undefined;
     return JSON.stringify([
       'request', context.revision, index, identity.symbol, identity.timeframe,
       request.field, request.offset ?? 0, context.alignment,
