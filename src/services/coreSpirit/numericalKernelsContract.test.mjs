@@ -22,6 +22,7 @@ import { executeCoreSpiritPineStringBuiltin } from './pineStringBuiltins.ts';
 import { executeCoreSpiritPineColorBuiltin } from './pineColorBuiltins.ts';
 import { CoreSpiritCompiler } from './compiler.ts';
 import { CoreSpiritRuntime } from './runtime.ts';
+import { executeCoreSpiritPineArrayBuiltin } from './pineArrayBuiltins.ts';
 
 const close = (actual, expected, epsilonOrMessage = 1e-9, message) => {
   const epsilon = typeof epsilonOrMessage === 'number' ? epsilonOrMessage : 1e-9;
@@ -323,6 +324,36 @@ close(cciExecution.state.locals.cciValue,100,
 const wprExecution=compilePineTa('wpr','let wprValue = ta.wpr(3)');
 close(wprExecution.state.locals.wprValue,-25,
   'ta.wpr must use the rolling high/low range and current close');
+
+// Pine arrays share bounded CoreScript storage and expose checked mutable-array operations.
+const pineArray=[3,1,2];
+executeCoreSpiritPineArrayBuiltin('pine.array.push',[pineArray,4]);
+assert.deepEqual(pineArray,[3,1,2,4]);
+executeCoreSpiritPineArrayBuiltin('pine.array.sort',[pineArray,'ascending']);
+assert.deepEqual(pineArray,[1,2,3,4]);
+assert.equal(executeCoreSpiritPineArrayBuiltin('pine.array.binary_search',[pineArray,3]).value,2);
+assert.equal(executeCoreSpiritPineArrayBuiltin('pine.array.binary_search_leftmost',[pineArray,2.5]).value,1);
+assert.equal(executeCoreSpiritPineArrayBuiltin('pine.array.binary_search_rightmost',[pineArray,2.5]).value,2);
+const pineArrayCopy=executeCoreSpiritPineArrayBuiltin('pine.array.copy',[pineArray]).value;
+executeCoreSpiritPineArrayBuiltin('pine.array.set',[pineArrayCopy,0,99]);
+assert.equal(pineArray[0],1,'array.copy must produce independent mutation identity');
+assert.throws(()=>executeCoreSpiritPineArrayBuiltin('pine.array.get',[pineArray,99]),/outside the array/);
+assert.throws(()=>executeCoreSpiritPineArrayBuiltin('pine.array.from',[1,'two']),/common element type/);
+assert.throws(()=>executeCoreSpiritPineArrayBuiltin('pine.array.new',[16385]),/16,384 element limit/);
+for(const member of ['new','from','get','set','push','pop','size','clear','copy','shift','unshift','insert','remove','reverse','sort','sort_indices','slice','includes','indexof','lastindexof','concat','fill','first','last','join','sum','avg','min','max','some','every','binary_search','binary_search_leftmost','binary_search_rightmost']){
+  const definition=getPineV6BuiltinDefinition('array',member);
+  assert.ok(definition&&pineV6BuiltinIsExecutable(definition),'array.'+member+' must be registered as executable');
+  assert.equal(resolveCoreSpiritLibraryCall('array',member)?.entry.status,'builtin','array.'+member+' must resolve through the namespace registry');
+}
+const pineArrayAst=new CoreSpiritParser('let values = array.from(3, 1, 2)\\narray.push(values, 4)\\narray.sort(values, order.ascending)\\nlet firstValue = array.get(values, 0)\\nlet count = array.size(values)').parse();
+const pineArrayCompiled=new CoreSpiritCompiler().compile(pineArrayAst,'pine-array-runtime-contract',{frontend:'pine-v6'});
+assert.deepEqual(pineArrayCompiled.diagnostics.filter(item=>item.severity==='error'),[],
+  'Pine arrays must compile through the shared compiler: '+pineArrayCompiled.diagnostics.map(item=>item.message).join('; '));
+assert.ok(pineArrayCompiled.ir,'Pine array source must produce canonical IR');
+const pineArrayExecution=new CoreSpiritRuntime({sourceId:'pine-array-runtime-contract'}).executeIr(pineArrayCompiled.ir,pineTaBars);
+assert.equal(pineArrayExecution.state.locals.firstValue,1);
+assert.equal(pineArrayExecution.state.locals.count,4);
+assert.deepEqual(pineArrayExecution.state.locals.values,[1,2,3,4]);
 
 const pineTaAst=new CoreSpiritParser('let average = ta.sma(close, 3)').parse();
 const pineTaCompile=new CoreSpiritCompiler().compile(pineTaAst,'pine-ta-call-contract',{frontend:'pine-v6'});
