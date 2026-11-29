@@ -335,11 +335,11 @@ export function runStrategySimulation(input:{
     const prevMark=marks.get(intent.symbol)??price,withoutSymbol=Math.max(0,gross()-Math.abs(old)*prevMark),maxAbs=Math.max(0,(cap-withoutSymbol)/price);
     const newQty=old+direction*max;
     if(Math.abs(newQty)>maxAbs){const same=old===0||Math.sign(old)===direction;max=Math.min(max,same?Math.max(0,maxAbs-Math.abs(old)):Math.max(0,Math.abs(old)+maxAbs));}
-    return lotFloor(Math.max(0,max),config.lotSize);
+    return lotFloor(Math.max(0,max),lotSizeFor(intent.symbol));
   };
   const execute=(args:{orderId:string;signalId:string;symbol:string;side:SimulationSide;qty:number;price:number;original:SimulationIntent;current:SimulationIntent;
     requestedTotal:number;remainingAfter:number;feeState:{fixedFeeCharged:boolean};time:number;barIndex:number;phase:'open'|'intrabar';protective:boolean;partial:boolean;tag?:string}):{opened:number;closed:number}=>{
-    const qty=lotFloor(args.qty,config.lotSize),notional=qty*args.price;
+    const qty=lotFloor(args.qty,lotSizeFor(args.symbol)),notional=qty*args.price;
     const fixed=args.feeState.fixedFeeCharged?0:config.brokeragePerOrder,brokerage=notional*config.brokerageBps/10_000;
     const exchange=notional*config.exchangeFeeBps/10_000,tax=notional*config.taxesBps/10_000,fee=fixed+brokerage+exchange+tax;
     args.feeState.fixedFeeCharged=true;feesPaid+=fee;cash+=args.side==='buy'?-(notional+fee):notional-fee;
@@ -397,18 +397,18 @@ export function runStrategySimulation(input:{
         else{base=Number(bar.open)<=level?Number(bar.open):level;if(Number(bar.open)<=level)phase='open';}}
       const side:SimulationSide=b.direction>0?'sell':'buy';
       const candidate:Candidate={basePrice:base,phase,...(targetExit?{limit:level,isLimit:true}:{isLimit:false})};
-      const price=executionPrice(candidate,side,config),available=liquidity.get(b.symbol)??0,qty=lotFloor(Math.min(b.remaining,available),config.lotSize);
+      const price=executionPrice(candidate,side,config),available=liquidity.get(b.symbol)??0,qty=lotFloor(Math.min(b.remaining,available),lotSizeFor(b.symbol));
       if(qty<=0)continue;
       const synthetic:SimulationIntent=Object.freeze({...b.intent,orderId:id,side,type:'market',quantity:b.remaining,
         limitPrice:undefined,stopPrice:undefined,stopLossPrice:undefined,takeProfitPrice:undefined});
       execute({orderId:id,signalId:b.intent.signalId,symbol:b.symbol,side,qty,price,original:b.intent,current:synthetic,
         requestedTotal:b.remaining,remainingAfter:Math.max(0,b.remaining-qty),feeState:b,time:frame.time,barIndex:frame.index,phase,
         protective:true,partial:qty<b.remaining,tag:targetExit?'take-profit':'stop-loss'});
-      b.remaining=lotFloor(b.remaining-qty,config.lotSize);liquidity.set(b.symbol,lotFloor(available-qty,config.lotSize));
+      b.remaining=lotFloor(b.remaining-qty,lotSizeFor(b.symbol));liquidity.set(b.symbol,lotFloor(available-qty,lotSizeFor(b.symbol)));
       if(b.ocaGroup){
         for(const [siblingId,sibling] of [...brackets])if(siblingId!==id&&sibling.ocaGroup===b.ocaGroup){
           if((b.ocaType??'reduce')==='cancel'){brackets.delete(siblingId);}
-          else{sibling.remaining=lotFloor(Math.max(0,sibling.remaining-qty),config.lotSize);if(sibling.remaining<=1e-10)brackets.delete(siblingId);}
+          else{sibling.remaining=lotFloor(Math.max(0,sibling.remaining-qty),lotSizeFor(sibling.symbol));if(sibling.remaining<=1e-10)brackets.delete(siblingId);}
         }
       }
       if(b.remaining<=1e-10)brackets.delete(id);pruneBrackets();
@@ -424,7 +424,7 @@ export function runStrategySimulation(input:{
     const state:WorkingOrder={original,intent:original,signalTimeMs,sequence,status:'pending',filled:0,remaining:Number(original.quantity)||0,
       eligibleBars:0,stopTriggered:false,fixedFeeCharged:false,openedPosition:false,reversalAdjusted:false};
     orders.set(original.orderId,state);
-    const error=validateIntent(original,config)??(!symbols.has(original.symbol)?'No validated dataset exists for the order symbol.':undefined);
+    const error=validateIntent(original,config,lotSizeFor(original.symbol),tickSizeFor(original.symbol))??(!symbols.has(original.symbol.trim().toUpperCase())?'No validated dataset exists for the order symbol.':undefined);
     if(error){state.status='rejected';record({eventType:'order_rejected',orderId:original.orderId,signalId:original.signalId,symbol:original.symbol,
       side:original.side,originalIntent:original,currentIntent:original,requestedQuantity:original.quantity,reason:error,
       timestampMs:signalTimeMs,barIndex,phase:'bar-close'});}
@@ -468,7 +468,7 @@ export function runStrategySimulation(input:{
         }
         const requested=action.quantity!=null?Number(action.quantity):action.quantityPercent!=null
           ?Math.abs(position.quantity)*Number(action.quantityPercent)/100:Math.abs(position.quantity);
-        const quantity=lotFloor(Math.min(Math.abs(position.quantity),requested),config.lotSize);
+        const quantity=lotFloor(Math.min(Math.abs(position.quantity),requested),lotSizeFor(position.symbol));
         if(!finitePositive(quantity)){
           record({eventType:'order_rejected',orderId:action.orderId,signalId:action.signalId,symbol:action.symbol,
             reason:'strategy.exit() quantity must resolve to a positive lot-aligned amount.',timestampMs:action.signalTimeMs,barIndex,phase:'bar-close'});continue;
@@ -509,7 +509,7 @@ export function runStrategySimulation(input:{
             ?(action.quantity!=null?Number(action.quantity):action.quantityPercent!=null
               ?Math.abs(position.quantity)*Number(action.quantityPercent)/100:Math.abs(position.quantity))
             :Math.abs(position.quantity);
-          const quantity=lotFloor(Math.min(Math.abs(position.quantity),requested),config.lotSize);
+          const quantity=lotFloor(Math.min(Math.abs(position.quantity),requested),lotSizeFor(position.symbol));
           if(!finitePositive(quantity))continue;
           const orderId=action.kind==='close'?action.orderId:action.orderId+':'+position.symbol+':'+closeIndex++;
           const side:SimulationSide=position.quantity>0?'sell':'buy';
@@ -563,13 +563,13 @@ export function runStrategySimulation(input:{
             side:state.intent.side,originalIntent:state.original,currentIntent:state.intent,remainingQuantity:state.remaining,
             reason:action.reason??'Cancelled before the next eligible symbol bar.',timestampMs:action.signalTimeMs,barIndex,phase:'bar-close'});
         }else{
-          const next=Object.freeze({...state.intent,...action.updates}) as SimulationIntent,invalid=validateIntent(next,config);
+          const next=Object.freeze({...state.intent,...action.updates}) as SimulationIntent,invalid=validateIntent(next,config,lotSizeFor(state.intent.symbol),tickSizeFor(state.intent.symbol));
           if(invalid||next.quantity<state.filled){
             record({eventType:'order_rejected',orderId:action.orderId,signalId:state.intent.signalId,symbol:state.intent.symbol,side:state.intent.side,
               originalIntent:state.original,currentIntent:state.intent,reason:invalid??'Modified quantity is less than already-filled quantity.',
               timestampMs:action.signalTimeMs,barIndex,phase:'bar-close'});
           }else{
-            const old=state.intent;state.intent=next;state.remaining=lotFloor(next.quantity-state.filled,config.lotSize);
+            const old=state.intent;state.intent=next;state.remaining=lotFloor(next.quantity-state.filled,lotSizeFor(state.intent.symbol));
             if(old.type!==next.type||old.stopPrice!==next.stopPrice)state.stopTriggered=false;
             record({eventType:'order_modified',orderId:action.orderId,signalId:state.intent.signalId,symbol:state.intent.symbol,side:state.intent.side,
               originalIntent:state.original,currentIntent:state.intent,requestedQuantity:next.quantity,remainingQuantity:state.remaining,
@@ -582,7 +582,7 @@ export function runStrategySimulation(input:{
 
   for(const frame of frames){
     const liquidity=new Map<string,number>();
-    for(const [symbol,bar] of frame.bars){marks.set(symbol,Number(bar.open));liquidity.set(symbol,lotFloor(Number(bar.volume)*config.maxParticipationRate,config.lotSize));}
+    for(const [symbol,bar] of frame.bars){marks.set(symbol,Number(bar.open));liquidity.set(symbol,lotFloor(Number(bar.volume)*config.maxParticipationRate,lotSizeFor(symbol)));}
     processActions(frame,false);
     processBrackets(frame,liquidity,false);
     const activeOrders=[...orders.values()].filter(o=>active(o.status)&&o.signalTimeMs<frame.time&&frame.bars.has(o.intent.symbol))
@@ -599,7 +599,7 @@ export function runStrategySimulation(input:{
         continue;
       }
       const price=executionPrice(candidate,order.intent.side,config),available=liquidity.get(order.intent.symbol)??0;
-      let desired=lotFloor(Math.min(order.remaining,available),config.lotSize);
+      let desired=lotFloor(Math.min(order.remaining,available),lotSizeFor(order.intent.symbol));
       if(desired<=0){
         if(order.intent.type==='market'){
           order.status='cancelled';record({eventType:'order_cancelled',orderId:order.intent.orderId,signalId:order.intent.signalId,symbol:order.intent.symbol,
@@ -619,9 +619,9 @@ export function runStrategySimulation(input:{
       if(order.intent.countsTowardPyramiding&&!order.reversalAdjusted&&p.quantity!==0&&Math.sign(p.quantity)!==direction){
         const transactionQuantity=order.intent.quantity+Math.abs(p.quantity);
         order.intent=Object.freeze({...order.intent,quantity:transactionQuantity});
-        order.remaining=lotFloor(Math.max(0,transactionQuantity-order.filled),config.lotSize);
+        order.remaining=lotFloor(Math.max(0,transactionQuantity-order.filled),lotSizeFor(order.intent.symbol));
         order.reversalAdjusted=true;
-        desired=lotFloor(Math.min(order.remaining,available),config.lotSize);
+        desired=lotFloor(Math.min(order.remaining,available),lotSizeFor(order.intent.symbol));
       }
       if(order.intent.countsTowardPyramiding&&p.quantity!==0&&Math.sign(p.quantity)===direction&&p.entryCount>=config.pyramiding&&!order.openedPosition){
         order.status='rejected';record({eventType:'order_rejected',orderId:order.intent.orderId,signalId:order.intent.signalId,symbol:order.intent.symbol,
@@ -638,7 +638,7 @@ export function runStrategySimulation(input:{
         const withoutSymbol=Math.max(0,gross()-Math.abs(p.quantity)*(marks.get(order.intent.symbol)??price));
         const maxAbs=Math.max(0,(exposureCap-withoutSymbol)/price),newQty=p.quantity+direction*allowed;
         if(Math.abs(newQty)>maxAbs){const same=p.quantity===0||Math.sign(p.quantity)===direction;allowed=Math.min(allowed,same?Math.max(0,maxAbs-Math.abs(p.quantity)):Math.max(0,Math.abs(p.quantity)+maxAbs));}
-        return lotFloor(Math.max(0,allowed),config.lotSize);
+        return lotFloor(Math.max(0,allowed),lotSizeFor(order.intent.symbol));
       })();
       if(riskQty<=0){
         order.status='rejected';record({eventType:'order_rejected',orderId:order.intent.orderId,signalId:order.intent.signalId,symbol:order.intent.symbol,
@@ -660,7 +660,7 @@ export function runStrategySimulation(input:{
         price,original:order.original,current:order.intent,requestedTotal:order.intent.quantity,
         remainingAfter:Math.max(0,order.remaining-riskQty),feeState:order,time:frame.time,barIndex:frame.index,phase:candidate.phase,
         protective:false,partial,tag:order.intent.tag});
-      order.filled=rounded(order.filled+riskQty);order.remaining=lotFloor(Math.max(0,order.intent.quantity-order.filled),config.lotSize);
+      order.filled=rounded(order.filled+riskQty);order.remaining=lotFloor(Math.max(0,order.intent.quantity-order.filled),lotSizeFor(order.intent.symbol));
       order.status=order.remaining<=1e-10?'filled':'partially-filled';
       if(opened>0&&!order.openedPosition){
         const updatedPosition=getPosition(order.intent.symbol);
@@ -678,7 +678,7 @@ export function runStrategySimulation(input:{
               symbol:sibling.intent.symbol,side:sibling.intent.side,originalIntent:sibling.original,currentIntent:sibling.intent,
               remainingQuantity:sibling.remaining,reason:'OCA sibling cancelled after another group order filled.',timestampMs:frame.time,barIndex:frame.index,phase:'intrabar'});
           }else{
-            sibling.remaining=lotFloor(Math.max(0,sibling.remaining-riskQty),config.lotSize);
+            sibling.remaining=lotFloor(Math.max(0,sibling.remaining-riskQty),lotSizeFor(sibling.intent.symbol));
             sibling.intent=Object.freeze({...sibling.intent,quantity:sibling.filled+sibling.remaining});
             if(sibling.remaining<=1e-10){sibling.status='cancelled';record({eventType:'order_cancelled',orderId:sibling.intent.orderId,
               signalId:sibling.intent.signalId,symbol:sibling.intent.symbol,side:sibling.intent.side,originalIntent:sibling.original,
@@ -686,7 +686,7 @@ export function runStrategySimulation(input:{
           }
         }
       }
-      liquidity.set(order.intent.symbol,lotFloor(available-riskQty,config.lotSize));
+      liquidity.set(order.intent.symbol,lotFloor(available-riskQty,lotSizeFor(order.intent.symbol)));
       if(opened>0&&(order.intent.stopLossPrice!=null||order.intent.takeProfitPrice!=null)){
         const signed=getPosition(order.intent.symbol).quantity,directionSign=Math.sign(signed) as 1|-1,id='bracket:'+order.intent.orderId+':'+String(order.filled);
         brackets.set(id,{id,intent:order.original,symbol:order.intent.symbol,direction:directionSign,
@@ -730,11 +730,13 @@ export function runStrategySimulation(input:{
     ({open:0,intrabar:1,'bar-close':2}[a.phase]-({open:0,intrabar:1,'bar-close':2}[b.phase]))||a.ordinal-b.ordinal)
     .map((event,index)=>{const {ordinal,...rest}=event;return Object.freeze({...rest,sequence:index});});
   const dataIdentity=JSON.stringify({strategyId:input.strategyId,sourceProgramChecksum:input.sourceProgramChecksum,datasetId:input.datasetId,
-    config,datasets:input.datasets.map(d=>({symbol:d.symbol,timeframe:d.timeframe,bars:d.bars})),actions});
+    config,instrumentRules,datasets:input.datasets.map(d=>({symbol:d.symbol,timeframe:d.timeframe,bars:d.bars})),actions});
   return Object.freeze({
     simulationId:'sim-'+fingerprint(dataIdentity),environment:'simulation',executionAuthority:'simulation-only',
-    strategyId:input.strategyId,sourceProgramChecksum:input.sourceProgramChecksum,datasetIds:Object.freeze([input.datasetId]),config,
+    strategyId:input.strategyId,sourceProgramChecksum:input.sourceProgramChecksum,datasetIds:Object.freeze([input.datasetId]),config,instrumentRules,
     assumptions:Object.freeze({
+      hostInstrumentRulesApplied:Object.keys(instrumentRules).length>0,
+      instrumentRuleCount:Object.keys(instrumentRules).length,
       fillModel:'deterministic-ohlcv-v1',
       signalTiming:'An order cannot fill until a later timeline timestamp than its signal.',
       marketGapPolicy:'Market and triggered stops use the open when it gaps beyond the trigger.',
