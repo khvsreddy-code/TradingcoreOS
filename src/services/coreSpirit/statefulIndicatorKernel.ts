@@ -168,6 +168,14 @@ class OrderedMultiset {
   countLE(key:number){let n=this.root,total=0;while(n){if(key<n.key)n=n.left;else{total+=this.size(n.left)+n.count;n=n.right;}}return total;}
   sumLE(key:number){let n=this.root,total=0;while(n){if(key<n.key)n=n.left;else{total+=this.sum(n.left)+n.key*n.count;n=n.right;}}return total;}
   select(rank:number):number|null { if(rank<0||rank>=this.size(this.root))return null; let n=this.root,k=Math.floor(rank);while(n){const left=this.size(n.left);if(k<left){n=n.left;continue;}if(k<left+n.count)return n.key;k-=left+n.count;n=n.right;}return null; }
+  private cloneNode(node:OrderedNode|null):OrderedNode|null {
+    if(!node)return null;
+    return {...node,left:this.cloneNode(node.left),right:this.cloneNode(node.right)};
+  }
+  copyFrom(source:OrderedMultiset):void {
+    this.root=this.cloneNode(source.root);
+    this.seed=source.seed;
+  }
   clear(){this.root=null;this.seed=0x9e3779b9;}
 }
 
@@ -426,6 +434,22 @@ export function centeredRollingExtrema(
 export class RollingAbsoluteDeviation extends RollingBase {
   private readonly ordered=new OrderedMultiset();
   private sum=0;
+  copyFrom(source:RollingAbsoluteDeviation):void {
+    if(source.capacity!==this.capacity)throw new Error('incompatible rolling absolute deviation state');
+    this.buffer.set(source.buffer);
+    this.versions.set(source.versions);
+    this.cursor=source.cursor;
+    this.count=source.count;
+    this.absoluteIndex=source.absoluteIndex;
+    this.latestValue=source.latestValue;
+    this.ordered.copyFrom(source.ordered);
+    this.sum=source.sum;
+  }
+  clone():RollingAbsoluteDeviation {
+    const next=new RollingAbsoluteDeviation(this.capacity);
+    next.copyFrom(this);
+    return next;
+  }
   update(value:number,mode:'append'|'replace'='append'):RollingWindowSnapshot {
     const v=Number(value);
     if(!Number.isFinite(v)){const mean=this.count===this.capacity?this.sum/this.capacity:null;return {count:this.count,value:this.value(mean)};}
@@ -663,6 +687,44 @@ export class WMAState extends RollingBase {
   }
   reset() { super.reset(); this.weighted = 0; this.sum = 0; this.currentInput = null; }
   get value(): number | null { return this.count === this.capacity ? this.weighted / (this.capacity * (this.capacity + 1) / 2) : null; }
+}
+
+/**
+ * Hull moving average with O(1) forming-bar replacement across its three WMA
+ * stages. Warm-up is the full-source WMA followed by the square-root smoother.
+ */
+export class HMAState {
+  readonly period:number;
+  private readonly half:WMAState;
+  private readonly full:WMAState;
+  private readonly smooth:WMAState;
+  private latestValue:number|null=null;
+  constructor(period:number) {
+    this.period=Math.max(1,Math.floor(period));
+    this.half=new WMAState(Math.max(1,Math.floor(this.period/2)));
+    this.full=new WMAState(this.period);
+    this.smooth=new WMAState(Math.max(1,Math.floor(Math.sqrt(this.period))));
+  }
+  update(value:number,mode:'append'|'replace'='append'):number|null {
+    const v=Number(value);
+    if(!Number.isFinite(v)){this.reset();return null;}
+    const half=this.half.update(v,mode);
+    const full=this.full.update(v,mode);
+    if(half==null||full==null){this.smooth.update(Number.NaN,mode);this.latestValue=null;return null;}
+    const result=this.smooth.update(2*half-full,mode);
+    this.latestValue=result==null?null:result;
+    return this.latestValue;
+  }
+  reset():void {this.half.reset();this.full.reset();this.smooth.reset();this.latestValue=null;}
+  copyFrom(source:HMAState):void {
+    if(source.period!==this.period)throw new Error('incompatible HMA state');
+    this.half.copyFrom(source.half);
+    this.full.copyFrom(source.full);
+    this.smooth.copyFrom(source.smooth);
+    this.latestValue=source.latestValue;
+  }
+  clone():HMAState {const next=new HMAState(this.period);next.copyFrom(this);return next;}
+  get value():number|null{return this.latestValue;}
 }
 
 /**

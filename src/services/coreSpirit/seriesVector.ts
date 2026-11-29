@@ -1,11 +1,11 @@
-import { RollingMean, RollingVariance, RollingMinMax, RollingSum, RollingMedian, WMAState, EMAState, WilderState, ChangeState, PersistenceState } from './statefulIndicatorKernel';
+import { RollingMean, RollingVariance, RollingMinMax, RollingSum, RollingMedian, RollingAbsoluteDeviation, WMAState, EMAState, WilderState, ChangeState, PersistenceState, HMAState } from './statefulIndicatorKernel';
 
 export type CoreSpiritNumericSeries = Float64Array;
 
 export type CoreSpiritSeriesOperationName =
   | 'change' | 'pctchange'
   | 'sma' | 'mean' | 'sum' | 'highest' | 'lowest' | 'stdev' | 'variance'
-  | 'wma' | 'median' | 'zscore' | 'normalize' | 'range' | 'persistence'
+  | 'wma' | 'hma' | 'mad' | 'median' | 'zscore' | 'normalize' | 'range' | 'persistence'
   | 'ema' | 'rma';
 
 /**
@@ -73,7 +73,7 @@ export function coreSpiritSeriesMaxLookback(
 
 const FUSED_OPERATION_SET: ReadonlySet<CoreSpiritSeriesOperationName> = new Set([
   'change', 'pctchange', 'sma', 'mean', 'sum', 'highest', 'lowest',
-  'stdev', 'variance', 'wma', 'median', 'zscore', 'normalize',
+  'stdev', 'variance', 'wma', 'hma', 'mad', 'median', 'zscore', 'normalize',
   'persistence', 'ema', 'rma', 'range',
 ]);
 
@@ -101,6 +101,8 @@ class FusedSeriesStage {
   private readonly rollingSum?: RollingSum;
   private readonly rollingMedian?: RollingMedian;
   private readonly wma?: WMAState;
+  private readonly hma?: HMAState;
+  private readonly mad?: RollingAbsoluteDeviation;
   private readonly ema?: EMAState;
   private readonly wilder?: WilderState;
   private readonly change?: ChangeState;
@@ -115,6 +117,8 @@ class FusedSeriesStage {
       case 'highest': case 'lowest': case 'normalize': case 'range': this.rollingMinMax = new RollingMinMax(period); break;
       case 'stdev': case 'variance': case 'zscore': this.rollingVariance = new RollingVariance(period); if (op.name === 'zscore') this.rollingMean = new RollingMean(period); break;
       case 'wma': this.wma = new WMAState(period); break;
+      case 'hma': this.hma = new HMAState(period); break;
+      case 'mad': this.mad = new RollingAbsoluteDeviation(period); break;
       case 'median': this.rollingMedian = new RollingMedian(period); break;
       case 'persistence': this.persistence = new PersistenceState(period); break;
       case 'ema': this.ema = new EMAState(period); break;
@@ -155,6 +159,8 @@ class FusedSeriesStage {
       return state.max===state.min?0:(value-state.min)/(state.max-state.min);
     }
     if (this.wma) return this.wma.update(value) ?? Number.NaN;
+    if (this.hma) return this.hma.update(value) ?? Number.NaN;
+    if (this.mad) return this.mad.update(value).value ?? Number.NaN;
     return Number.NaN;
   }
 
@@ -167,6 +173,8 @@ class FusedSeriesStage {
     if(this.rollingSum&&source.rollingSum)this.rollingSum.copyFrom(source.rollingSum);
     if(this.rollingMedian&&source.rollingMedian)this.rollingMedian.copyFrom(source.rollingMedian);
     if(this.wma&&source.wma)this.wma.copyFrom(source.wma);
+    if(this.hma&&source.hma)this.hma.copyFrom(source.hma);
+    if(this.mad&&source.mad)this.mad.copyFrom(source.mad);
     if(this.ema&&source.ema)this.ema.copyFrom(source.ema);
     if(this.wilder&&source.wilder)this.wilder.copyFrom(source.wilder);
     if(this.change&&source.change)this.change.copyFrom(source.change);
