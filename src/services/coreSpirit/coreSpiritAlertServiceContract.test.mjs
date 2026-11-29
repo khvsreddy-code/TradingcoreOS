@@ -71,6 +71,8 @@ bus.emit('script.alert',{...emitted,payload:allPayload});
 await new Promise(resolve=>setImmediate(resolve));
 assert.equal(await service.history(10).then(rows=>rows.length),2);
 assert.equal(delivered.length,2);
+assert.notEqual(delivered[0].event.id,delivered[1].event.id,
+  'freq_all alert event IDs include the distinct host feed sequence even within the same bar and call site');
 
 // The outbox remains queryable by a later application service instance using
 // the same durable store, even after the current service stops.
