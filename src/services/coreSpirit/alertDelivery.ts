@@ -11,12 +11,15 @@ export type CoreSpiritAlertIdentity=Readonly<{
   eventType:CoreSpiritAlertEventType;
   conditionId:string;
   revision:number;
+  /** Required for per-tick freq_all events; omitted for bar-frequency alerts. */
+  sourceSequence?:number;
 }>;
 
 /** Length-prefixed canonical identity; the tuple cannot collide through embedded separators. */
 export function coreSpiritAlertEventId(identity:CoreSpiritAlertIdentity):string{
   const parts=[identity.programId,identity.instrumentId,identity.timeframe,identity.barId,
-    identity.eventType,identity.conditionId,String(identity.revision)];
+    identity.eventType,identity.conditionId,String(identity.revision),
+    ...(identity.sourceSequence===undefined?[]:[String(identity.sourceSequence)])];
   return 'core-spirit-alert-v1|'+parts.map(value=>{const part=String(value);return part.length+':'+part;}).join('|');
 }
 
@@ -166,7 +169,8 @@ export function coreSpiritAlertFromRuntimeEvent(event:CoreSpiritRuntimeAlertEven
   const revision=context.revision??Number(payload.revision??0);
   if(!conditionId.trim()||!Number.isSafeInteger(revision)||revision<0)throw new Error('Alert condition identity or host revision is invalid.');
   const programId=event.scriptId,instrumentId=context.symbol,barId=String(Math.trunc(event.time));
-  const identity:CoreSpiritAlertIdentity={programId,instrumentId,timeframe:context.timeframe,barId,eventType,conditionId,revision};
+  const identity:CoreSpiritAlertIdentity={programId,instrumentId,timeframe:context.timeframe,barId,eventType,conditionId,revision,
+    ...(frequency==='all'&&sourceSequence!==undefined?{sourceSequence}:{})};
   const id=coreSpiritAlertEventId(identity);
   return Object.freeze({
     id,scriptId:event.scriptId,scriptRevision:context.scriptRevision,programId,symbol:context.symbol,instrumentId,
