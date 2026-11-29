@@ -53,6 +53,7 @@ import { CoreSpiritColumnarHistory } from './columnarMarketData';
 import { CoreSpiritKernelSnapshotStore, type CoreSpiritKernelSnapshot, type CoreSpiritKernelSnapshotIdentity } from './kernelStateSnapshots';
 import { CoreSpiritCapabilitySandbox, validateCoreScriptCapabilitiesAgainstSandbox } from './capabilitySandbox';
 import { validateSynchronizedSnapshot } from './multiSymbolTimeframe';
+import { normalizeCoreSpiritTimeframe } from '../core/data/marketDataGraph';
 import type { CoreSpiritSessionWindow } from './sessionCalendar';
 import { CoreSpiritResourceGovernor, type CoreSpiritResourceBudget, CoreSpiritResourceLimitError } from './resourceGovernor';
 import { createCoreSpiritOutputSemantics, canCoreSpiritSubmitConfirmedLiveIntent, type CoreSpiritOutputSemantics } from './executionSemantics';
@@ -1690,6 +1691,60 @@ export class CoreSpiritRuntime {
     this.resourceGovernor.assertExecutionTime();
   }
 
+  private canonicalDataRequest(request: CoreSpiritDataRequest): CoreSpiritDataRequest {
+    const rawSymbol=String(request.symbol ?? '').trim();
+    const rawTimeframe=String(request.timeframe ?? '').trim();
+    return {
+      ...request,
+      symbol:rawSymbol.toUpperCase()==='CURRENT'
+        ? this.executionContext.symbol.trim().toUpperCase()
+        : rawSymbol.toUpperCase(),
+      timeframe:rawTimeframe.toLowerCase()==='chart'
+        ? normalizeCoreSpiritTimeframe(this.executionContext.timeframe)
+        : normalizeCoreSpiritTimeframe(rawTimeframe),
+    };
+  }
+
+  private validateDataRequestSnapshot(
+    snapshot: CoreSpiritDataSnapshot | null | undefined,
+    context: CoreSpiritDataResolutionContext,
+    request: CoreSpiritDataRequest,
+  ): CoreSpiritDataSnapshot | null {
+    const validated=snapshot && typeof snapshot==='object'
+      ? validateSynchronizedSnapshot(snapshot,context)
+      : null;
+    if(!validated) return null;
+    const expected=this.canonicalDataRequest(request);
+    if(validated.symbol.trim().toUpperCase()!==expected.symbol ||
+       normalizeCoreSpiritTimeframe(validated.timeframe)!==expected.timeframe) return null;
+    return validated;
+  }
+
+  /**
+   * Scope memoized MTF values to the exact canonical host dataset revision.
+   * A provider correction can therefore invalidate a request at the same bar
+   * index without requiring a second copy of market history inside the VM.
+   */
+  private dataRequestMemoKey(
+    request: CoreSpiritDataRequest,
+    barIndex: number,
+    alignment: CoreSpiritDataAlignment,
+  ): string | undefined {
+    const canonical=this.canonicalDataRequest(request);
+    let hostRevision: string | undefined;
+    try {
+      hostRevision=this.dataResolver?.cacheKey?.(canonical);
+    } catch {
+      // A failing cache identity is not permission to reuse an old market value.
+      return undefined;
+    }
+    return JSON.stringify([
+      'market-request',barIndex,this.toEpoch(this.history[barIndex]?.timestamp ?? ''),
+      canonical.symbol,canonical.timeframe,canonical.field,canonical.offset ?? 0,
+      alignment,this.state.barState.revision,this.kernelDataRevision,hostRevision ?? null,
+    ]);
+  }
+
   private prefetchTradingNativeData(barIndex:number, asOfTimestamp:number): void {
     const plan=this.compiledIr?.tradingNativePlan;
     const batchResolver=this.dataResolver?.requestBatch;
@@ -1702,26 +1757,33 @@ export class CoreSpiritRuntime {
       const timeframe=dependency.timeframe==='chart'?this.options.timeframe:dependency.timeframe;
       for(const field of dependency.fields){
         if(!['open','high','low','close','volume','time'].includes(field)) continue;
-        const requestKey=`${symbol}:${timeframe}:${field}`;
+        const request=this.canonicalDataRequest({
+          symbol,timeframe,field:field as CoreSpiritDataRequest['field'],offset:0,
+        });
+        if(!this.admitUniqueRequestContext(request.symbol,request.timeframe,request.field,'last-confirmed')) continue;
+        const requestKey=JSON.stringify([request.symbol,request.timeframe,request.field]);
         if(requestKeys.has(requestKey)) continue;
         requestKeys.add(requestKey);
-        const request={symbol,timeframe,field:field as CoreSpiritDataRequest['field'],offset:0};
         this.resourceGovernor.recordDataRequest(request);
         requests.push(request);
       }
     }
     if(!requests.length) return;
-    const value=batchResolver(requests,{asOfTimestamp,baseSymbol:this.executionContext.symbol,baseTimeframe:this.executionContext.timeframe,executionMode:this.executionContext.mode,revision:this.state.barState.revision,alignment:'last-confirmed'});
+    const context:CoreSpiritDataResolutionContext={
+      asOfTimestamp,baseSymbol:this.executionContext.symbol,baseTimeframe:this.executionContext.timeframe,
+      executionMode:this.executionContext.mode,revision:this.state.barState.revision,alignment:'last-confirmed',
+    };
+    const value=batchResolver(requests,context);
     if(value && typeof (value as any).then==='function') return;
     const snapshots=value as CoreSpiritDataSnapshot[];
     this.resourceGovernor.recordResolvedData(snapshots);
-    if(snapshots.length!==requests.length) return;
+    if(!Array.isArray(snapshots) || snapshots.length!==requests.length) return;
     for(let i=0;i<requests.length;i+=1){
       const request=requests[i]!;
-      const snapshot=snapshots[i]!;
-      if(snapshot?.timestamp!=null && Number(snapshot.timestamp)>this.state.time) continue;
-      const key=`request:${barIndex}:${request.symbol}:${request.timeframe}:${request.field}:0`;
-      this.dataMemo.set(key,snapshot?.value ?? null);
+      const snapshot=this.validateDataRequestSnapshot(snapshots[i],context,request);
+      if(!snapshot) continue;
+      const key=this.dataRequestMemoKey(request,barIndex,'last-confirmed');
+      if(key!==undefined) this.dataMemo.set(key,snapshot.value ?? null);
     }
   }
 
@@ -2276,8 +2338,7 @@ export class CoreSpiritRuntime {
         const kind=String(r.kind ?? '');
         if (kind==='market' || kind==='timeframe' || kind==='series') {
           const symbol=kind==='market' ? String(r.symbol ?? this.executionContext.symbol) : this.executionContext.symbol;
-          // market(...).timeframe(...) keeps kind='market'; always honor its
-          // explicit timeframe instead of silently falling back to the chart TF.
+          // market(...).timeframe(...) keeps kind='market'; honor its explicit timeframe.
           const timeframe=String(r.timeframe ?? this.executionContext.timeframe);
           const field=member;
           if(field==='trade' || field==='orderbook' || field==='footprint' || field==='volumeProfile') {
@@ -2291,22 +2352,27 @@ export class CoreSpiritRuntime {
           }
           if(['open','high','low','close','volume','time'].includes(field)) {
             const alignment = r.alignment === 'developing' ? 'developing' : 'last-confirmed';
-            // Historical higher-timeframe rows may already contain final values;
-            // only a realtime host can supply a trustworthy developing snapshot.
             if(alignment==='developing' && this.executionContext.mode!=='realtime') return finish(null);
-            const req={symbol,timeframe,field:field as CoreSpiritDataRequest['field'],offset:0};
-            const memoKey=`request:${index}:${symbol}:${timeframe}:${field}:0:${alignment}`;
-            if(this.dataMemo.has(memoKey)) return finish(this.dataMemo.get(memoKey));
-            const ctx: CoreSpiritDataResolutionContext={asOfTimestamp:this.toEpoch(bar.timestamp),baseSymbol:this.executionContext.symbol,baseTimeframe:this.executionContext.timeframe,executionMode:this.executionContext.mode,revision:this.state.barState.revision,alignment};
+            const request=this.canonicalDataRequest({
+              symbol,timeframe,field:field as CoreSpiritDataRequest['field'],offset:0,
+            });
+            if(!this.admitUniqueRequestContext(request.symbol,request.timeframe,field,alignment)) return finish(null);
+            const memoKey=this.dataRequestMemoKey(request,index,alignment);
+            if(memoKey!==undefined && this.dataMemo.has(memoKey)) return finish(this.dataMemo.get(memoKey));
+            const ctx: CoreSpiritDataResolutionContext={
+              asOfTimestamp:this.toEpoch(bar.timestamp),baseSymbol:this.executionContext.symbol,
+              baseTimeframe:this.executionContext.timeframe,executionMode:this.executionContext.mode,
+              revision:this.state.barState.revision,alignment,
+            };
             const resolver=this.dataResolver;
-            const value=resolver?.requestAt ? resolver.requestAt(req,ctx) : resolver?.request?.(req);
+            const value=resolver?.requestAt ? resolver.requestAt(request,ctx)
+              : (alignment==='developing' ? null : resolver?.request?.(request));
             if(value && typeof (value as any).then==='function') return finish(null);
-            const validated=value && typeof value==='object'
-              ? validateSynchronizedSnapshot(value as CoreSpiritDataSnapshot,ctx)
-              : null;
-            const resolved=validated?.value ?? null;
-            this.dataMemo.set(memoKey,resolved);
-            return finish(resolved);
+            const validated=this.validateDataRequestSnapshot(value as CoreSpiritDataSnapshot | undefined,ctx,request);
+            if(!validated) return finish(null);
+            this.resourceGovernor.recordResolvedData(validated);
+            if(memoKey!==undefined) this.dataMemo.set(memoKey,validated.value ?? null);
+            return finish(validated.value ?? null);
           }
         }
       }
@@ -2316,74 +2382,98 @@ export class CoreSpiritRuntime {
       const symbol=String(args[0] ?? this.executionContext.symbol);
       const timeframe=String(args[1] ?? this.executionContext.timeframe);
       const field=String(args[2] ?? 'close') as CoreSpiritDataRequest['field'];
-      const offset=Math.max(0,Math.floor(Number(args[3] ?? 0)));
+      const rawOffset=Number(args[3] ?? 0);
+      if(!Number.isSafeInteger(rawOffset)||rawOffset<0) return finish(null);
+      const offset=rawOffset;
       const phase=String(args[4] ?? 'confirmed').toLowerCase();
       if(!['confirmed','historical','developing','realtime'].includes(phase)) return finish(null);
+      if(!['open','high','low','close','volume','time'].includes(field)) return finish(null);
       const alignment:CoreSpiritDataAlignment=phase==='developing'||phase==='realtime'?'developing':'last-confirmed';
-      if(!this.admitUniqueRequestContext(symbol,timeframe,field,alignment)) return finish(null);
-      // Completed historical higher-TF candles cannot stand in for a developing snapshot.
+      const request=this.canonicalDataRequest({symbol,timeframe,field,offset});
+      if(!this.admitUniqueRequestContext(request.symbol,request.timeframe,field,alignment)) return finish(null);
+      // A developing sample is accepted only from the active realtime execution clock.
       if(alignment==='developing' && this.executionContext.mode!=='realtime') return finish(null);
       const requestAt=this.dataResolver?.requestAt;
       const requestCurrent=this.dataResolver?.request;
       if(!requestAt&&!requestCurrent) return finish(null);
-      const key=`request:${index}:${symbol}:${timeframe}:${field}:${offset}:${alignment}`;
-      if(this.dataMemo.has(key)) return finish(this.dataMemo.get(key));
-      const asOfTimestamp=this.toEpoch(bar.timestamp);
+      const key=this.dataRequestMemoKey(request,index,alignment);
+      if(key!==undefined && this.dataMemo.has(key)) return finish(this.dataMemo.get(key));
       const ctx:CoreSpiritDataResolutionContext={
-        asOfTimestamp,baseSymbol:this.executionContext.symbol,baseTimeframe:this.executionContext.timeframe,
-        executionMode:this.executionContext.mode,revision:this.state.barState.revision,alignment,
+        asOfTimestamp:this.toEpoch(bar.timestamp),baseSymbol:this.executionContext.symbol,
+        baseTimeframe:this.executionContext.timeframe,executionMode:this.executionContext.mode,
+        revision:this.state.barState.revision,alignment,
       };
-      const request:CoreSpiritDataRequest={symbol,timeframe,field,offset};
       this.resourceGovernor.recordDataRequest(request);
       const value=requestAt?requestAt(request,ctx):(alignment==='developing'?null:requestCurrent!(request));
-      this.resourceGovernor.recordResolvedData(value);
-      // Async providers must prefetch into the host-owned snapshot before VM execution.
+      // Async providers must prefetch a canonical snapshot before VM execution.
       if(value && typeof (value as any).then==='function') return finish(null);
-      const snapshot=value as CoreSpiritDataSnapshot|undefined;
-      const validated=snapshot && typeof snapshot==='object'
-        ? validateSynchronizedSnapshot(snapshot,ctx)
-        : null;
-      const resolved=validated?.value ?? null;
-      this.dataMemo.set(key,resolved);
-      return finish(resolved);
+      const validated=this.validateDataRequestSnapshot(value as CoreSpiritDataSnapshot | undefined,ctx,request);
+      if(!validated) return finish(null);
+      this.resourceGovernor.recordResolvedData(validated);
+      if(key!==undefined) this.dataMemo.set(key,validated.value ?? null);
+      return finish(validated.value ?? null);
     }
     if(name==='request.security_lower_tf') {
       const symbol=String(args[0]??this.executionContext.symbol);
       const timeframe=String(args[1]??'');
       const field=String(args[2]??'close') as CoreSpiritDataRequest['field'];
       if(!symbol||!timeframe||!['open','high','low','close','volume','time'].includes(field)) return finish(createCoreScriptArray([]));
-      if(!this.admitUniqueRequestContext(symbol,timeframe,field,'last-confirmed')) return finish(null);
+      const request=this.canonicalDataRequest({symbol,timeframe,field,offset:0});
+      if(!this.admitUniqueRequestContext(request.symbol,request.timeframe,field,'last-confirmed')) return finish(null);
       // Intrabar timestamps are canonical epoch milliseconds; the VM's bar clock is epoch seconds.
       const parentTimestamp=this.toEpoch(bar.timestamp)*1000;
-      const key=`ltf-array:${index}:${symbol}:${timeframe}:${field}:${parentTimestamp}:${this.state.barState.revision}`;
+      const key=JSON.stringify([
+        'ltf-array',index,request.symbol,request.timeframe,field,parentTimestamp,
+        this.state.barState.revision,this.kernelDataRevision,
+      ]);
       if(this.dataMemo.has(key)) return finish(this.dataMemo.get(key));
       const intrabarsResolver=this.dataResolver?.intrabars;
-      // Value-only lowerTimeframe providers cannot establish which parent candle
-      // owns an intrabar. Refuse to leak a provider-wide array across chart bars.
+      // Value-only lowerTimeframe providers cannot prove which parent candle
+      // owns an intrabar; fail closed instead of leaking data across parent bars.
       if(!intrabarsResolver) return finish(createCoreScriptArray([]));
-      this.resourceGovernor.recordDataRequest({symbol,timeframe,field:'time',offset:0});
-      const rows=intrabarsResolver(timeframe,symbol);
+      this.resourceGovernor.recordDataRequest({...request,field:'time'});
+      const rows=intrabarsResolver(request.timeframe,request.symbol);
       if(rows&&typeof (rows as any).then==='function') return finish(null);
       const parentRows=coreSpiritIntrabarsForParent(rows as CoreSpiritIntrabar[],parentTimestamp,this.executionContext.timeframe);
-      const bounded=parentRows.map(row=>field==='time'?row.timestamp:Number((row as any)[field]))
-        .filter(Number.isFinite).slice(0,16_384);
+      // Keep a missing field as NaN at that intrabar's index. Filtering it would
+      // shift every later lower-timeframe sample and corrupt temporal alignment.
+      const bounded=parentRows.slice(0,16_384).map(row=>{
+        const value=field==='time'?Number(row.timestamp):Number((row as any)[field]);
+        return Number.isFinite(value)?value:Number.NaN;
+      });
       this.resourceGovernor.recordResolvedData(bounded);
       const result=createCoreScriptArray(bounded);
       this.dataMemo.set(key,result);
       return finish(result);
     }
     if(name==='lowerTf') {
-      const timeframe=String(args[0] ?? ''), field=String(args[1] ?? 'close') as any;
-      const resolver=this.dataResolver?.lowerTimeframe; if(resolver){
-        const key=`ltf:${index}:${timeframe}:${field}`; if(this.dataMemo.has(key)) return finish(this.dataMemo.get(key));
-        this.resourceGovernor.recordDataRequest({symbol:this.executionContext.symbol,timeframe,field,offset:0});
-        const values=resolver(timeframe,field); this.resourceGovernor.recordResolvedData(values); if(values && typeof (values as any).then==='function') return finish(null);
-        const latest=(values as number[]).length ? Number((values as number[]).at(-1)) : null; this.dataMemo.set(key,latest); return finish(latest);
+      const timeframe=String(args[0] ?? ''), field=String(args[1] ?? 'close') as CoreSpiritDataRequest['field'];
+      if(!['open','high','low','close','volume','time'].includes(field)) return finish(null);
+      const request=this.canonicalDataRequest({
+        symbol:this.executionContext.symbol,timeframe,field,offset:0,
+      });
+      if(!this.admitUniqueRequestContext(request.symbol,request.timeframe,field,'last-confirmed')) return finish(null);
+      const resolver=this.dataResolver?.lowerTimeframe;
+      if(resolver){
+        const key=JSON.stringify(['ltf-latest',index,request.symbol,request.timeframe,field,this.kernelDataRevision,this.state.barState.revision]);
+        if(this.dataMemo.has(key)) return finish(this.dataMemo.get(key));
+        this.resourceGovernor.recordDataRequest(request);
+        const values=resolver(request.timeframe,field,request.symbol);
+        if(values && typeof (values as any).then==='function') return finish(null);
+        this.resourceGovernor.recordResolvedData(values);
+        const latest=(values as number[]).length ? Number((values as number[]).at(-1)) : null;
+        this.dataMemo.set(key,latest);
+        return finish(latest);
       }
-      const intrabarsResolver=this.dataResolver?.intrabars; if(!intrabarsResolver) return finish(null);
-      this.resourceGovernor.recordDataRequest({symbol:this.executionContext.symbol,timeframe,field:'time',offset:0});
-      const rows=intrabarsResolver(timeframe); this.resourceGovernor.recordResolvedData(rows); if(rows && typeof (rows as any).then==='function') return finish(null);
-      const resolvedRows=rows as CoreSpiritIntrabar[]; const latest=resolvedRows?.at(-1) as any; return finish(latest?.[field] ?? null);
+      const intrabarsResolver=this.dataResolver?.intrabars;
+      if(!intrabarsResolver) return finish(null);
+      this.resourceGovernor.recordDataRequest({...request,field:'time'});
+      const rows=intrabarsResolver(request.timeframe,request.symbol);
+      if(rows && typeof (rows as any).then==='function') return finish(null);
+      this.resourceGovernor.recordResolvedData(rows);
+      const resolvedRows=rows as CoreSpiritIntrabar[];
+      const latest=resolvedRows?.at(-1) as any;
+      return finish(latest?.[field] ?? null);
     }
     if(name==='scan.emit') {
       const score=Number(args[0]??0); const label=String(args[1]??''); const metadata=typeof args[2]==='object' && args[2] ? args[2] as Record<string,unknown> : {};
@@ -2724,7 +2814,8 @@ export class CoreSpiritRuntime {
     } catch(error) { if (error instanceof CoreSpiritResourceLimitError) throw error; diagnostics.push(`output ${kind} at bar ${barIndex}: ${error instanceof Error?error.message:String(error)}`); }
   }
   private admitUniqueRequestContext(symbol:string,timeframe:string,field:string,alignment:string):boolean {
-    const key=[symbol,timeframe,field,alignment].join('|');
+    const canonical=this.canonicalDataRequest({symbol,timeframe,field:field as CoreSpiritDataRequest['field'],offset:0});
+    const key=JSON.stringify([canonical.symbol,canonical.timeframe,field,alignment]);
     if(this.uniqueRequestContexts.has(key))return true;
     if(this.uniqueRequestContexts.size>=this.maxUniqueRequestContexts)return false;
     this.uniqueRequestContexts.add(key);
