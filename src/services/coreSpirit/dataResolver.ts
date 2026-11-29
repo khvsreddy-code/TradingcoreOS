@@ -6,7 +6,6 @@ import type {
 } from './types';
 
 /** Host-owned market/data access. The VM asks; the host decides how data is fulfilled. */
-/** Host-owned market/data access. The VM asks; the host decides how data is fulfilled. */
 export class CoreSpiritDataResolverService {
   constructor(
     private readonly resolver: CoreSpiritDataResolver | undefined,
