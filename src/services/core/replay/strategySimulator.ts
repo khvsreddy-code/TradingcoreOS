@@ -553,8 +553,13 @@ export function runStrategySimulation(input:{
       timestampMs:signalTimeMs,barIndex,phase:'bar-close'});
   };
 
-  const processActions = (frame:Frame, inclusive:boolean):void => {
+  const processActions = (frame:Frame, inclusive:boolean, preFillOnly=false):void => {
     while(actionCursor<actions.length&&(inclusive ? actions[actionCursor]!.signalTimeMs<=frame.time : actions[actionCursor]!.signalTimeMs<frame.time)){
+      const nextAction=actions[actionCursor]!;
+      // Bar Magnifier entries/cancels are admitted before matching at the
+      // first lower bar after a parent close. Position-dependent exits/closes
+      // are deferred until those entries have had their eligible opening fill.
+      if(preFillOnly&&['exit','close','close-all'].includes(nextAction.kind))break;
       const action=actions[actionCursor++]!;
       const barIndex=frame.index;
       if(action.kind==='cancel-all'){
@@ -760,7 +765,7 @@ export function runStrategySimulation(input:{
     const lowerTimeframeMode=config.executionDetail==='lower-timeframe';
     // In Bar Magnifier mode an action stamped at a parent candle's close is
     // eligible at the first lower-timeframe bar opening at that boundary.
-    processActions(frame,lowerTimeframeMode);
+    processActions(frame,lowerTimeframeMode,lowerTimeframeMode);
     processBrackets(frame,false);
     const activeOrders=[...orders.values()].filter(o=>active(o.status)&&
       (lowerTimeframeMode?o.signalTimeMs<=frame.time:o.signalTimeMs<frame.time)&&frame.bars.has(o.intent.symbol))
