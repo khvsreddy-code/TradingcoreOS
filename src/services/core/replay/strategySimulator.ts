@@ -256,7 +256,6 @@ function timelineOf(
       const lowerDuration=simulationTimeframeDurationMs(d.intrabarTimeframe);
       if(lowerDuration<=0||lowerDuration>=baseDuration||baseDuration%lowerDuration!==0)
         throw new Error('Bar Magnifier timeframe must be a supported interval that divides the chart timeframe.');
-      const expectedLowerBars=baseDuration/lowerDuration;
       const validatedLower=validateReplayBars([...d.intrabarBars]);
       if(!validatedLower.valid||!validatedLower.normalizedBars.length)
         throw new Error('Invalid lower-timeframe dataset '+symbol+': '+validatedLower.errors.join('; '));
