@@ -182,6 +182,7 @@ for (const kind of ['indicator','strategy','automation','prediction']) {
   assert.equal(parsed.ast.programKind, kind);
 }
 const nativeSwitchSource = [
+  'edition@1.2',
   'indicator "Native Switch" {',
   '  let selected = switch (close) {',
   '    case 11, 12 => 10;',
@@ -190,7 +191,7 @@ const nativeSwitchSource = [
   '  };',
   '}',
 ].join('\n');
-const nativeSwitchParsed = new CoreSpiritParser(nativeSwitchSource).parseDetailed();
+const nativeSwitchParsed = new CoreSpiritParser(nativeSwitchSource.replace('edition@1.2\n',''),{edition:'1.2'}).parseDetailed();
 assert.deepEqual(nativeSwitchParsed.diagnostics, []);
 assert.equal(nativeSwitchParsed.ast.body[0]?.type, 'let');
 assert.equal(nativeSwitchParsed.ast.body[0]?.expression.type, 'switch');
@@ -230,24 +231,32 @@ for (const executionTier of ['reference','optimized']) {
 
 const missingNativeSwitchDefault = new CoreSpiritParser(
   'indicator "Missing Switch Default" { let value = switch (close) { case 1 => 2; }; }',
+  {edition:'1.2'},
 ).parseDetailed();
 assert.ok(missingNativeSwitchDefault.diagnostics.some(item=>item.message.includes('requires a default arm')));
 const mismatchedNativeSwitchPattern = compileCoreSpirit(
-  'indicator "Mismatched Switch Pattern" { let value = switch (close) { case "up" => 1; default => 0; } }',
+  'edition@1.2\nindicator "Mismatched Switch Pattern" { let value = switch (close) { case "up" => 1; default => 0; } }',
   'language-native-switch-pattern-type',
 );
 assert.ok(mismatchedNativeSwitchPattern.diagnostics.some(item=>item.code==='TYPE_SWITCH_MATCH'));
 assert.equal(mismatchedNativeSwitchPattern.ir, undefined);
 const mismatchedNativeSwitchResults = compileCoreSpirit(
-  'indicator "Mismatched Switch Results" { let value = switch (close) { case 1 => "up"; default => 0; } }',
+  'edition@1.2\nindicator "Mismatched Switch Results" { let value = switch (close) { case 1 => "up"; default => 0; } }',
   'language-native-switch-result-type',
 );
 assert.ok(mismatchedNativeSwitchResults.diagnostics.some(item=>item.code==='TYPE_SWITCH_BRANCHES'));
 assert.equal(mismatchedNativeSwitchResults.ir, undefined);
 const effectfulNativeSwitchPattern = new CoreSpiritParser(
   'indicator "Effectful Switch Pattern" { let value = switch (close) { case calculate() => 1; default => 0; } }',
+  {edition:'1.2'},
 ).parseDetailed();
 assert.ok(effectfulNativeSwitchPattern.diagnostics.some(item=>item.message.includes('Switch patterns must be literals')));
+const defaultEditionSwitch = compileCoreSpirit(
+  nativeSwitchSource.replace('edition@1.2\n',''),
+  'language-native-switch-default-edition',
+);
+assert.ok(defaultEditionSwitch.diagnostics.some(item=>item.message.includes('requires edition@1.2')));
+assert.equal(defaultEditionSwitch.ir,undefined);
 
 const beginnerSurface = [
   'indicator "Trend Geometry" {',

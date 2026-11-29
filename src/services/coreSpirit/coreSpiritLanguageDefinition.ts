@@ -80,7 +80,8 @@ UnaryExpression        ::= ("!" | "+" | "-") UnaryExpression | PostfixExpression
 PostfixExpression      ::= PrimaryExpression PostfixSuffix*
 PostfixSuffix          ::= "[" Expression "]" | "." Identifier | "(" ArgumentList? ")"
 PrimaryExpression      ::= Number | String | Boolean | "null" | Identifier
-                         | "(" Expression ")" | ArrayLiteral | MapLiteral | SwitchExpression
+                         | "(" Expression ")" | ArrayLiteral | MapLiteral | Edition12PrimaryExpression
+Edition12PrimaryExpression ::= SwitchExpression
 SwitchExpression       ::= "switch" "(" Expression ")" "{" SwitchArm+ DefaultArm "}"
 SwitchArm              ::= "case" SwitchPattern ("," SwitchPattern)* "=>" Expression Terminator?
 DefaultArm             ::= "default" "=>" Expression Terminator?
@@ -188,7 +189,7 @@ export const CORE_SPIRIT_LANGUAGE_FEATURES: readonly CoreSpiritLanguageFeatureCo
   { id: 'generics', status: 'partial', semantics: 'Nested generic type syntax parses; generic parameter binding, constraints and monomorphization are incomplete.' },
   { id: 'interfaces-traits', status: 'planned', semantics: 'No trait/interface declaration or coherence/implementation rules are in the current grammar.' },
   { id: 'conditional-expressions', status: 'implemented', semantics: 'Conditional expressions are right-associative and lower through the shared expression pipeline.' },
-  { id: 'switch-expressions', status: 'implemented', semantics: 'Native subject-based switch expressions accept literal or statically named patterns, require a default until nominal enum exhaustiveness exists, type-check compatible result branches, evaluate the subject once, and lower lazily through shared CoreSpirit IR in both VM tiers.' }, 
+  { id: 'switch-expressions', status: 'implemented', semantics: 'Edition 1.2 native subject-based switch expressions accept literal or statically named patterns, require a default until nominal enum exhaustiveness exists, type-check compatible result branches, evaluate the subject once, and lower lazily through shared CoreSpirit IR in both VM tiers.' }, 
   { id: 'loops', status: 'implemented', semantics: 'Host-bounded while and foreach constructs lower to explicit control-flow IR.' },
   { id: 'iterators', status: 'partial', semantics: 'Foreach supports current collection lowering; a user-defined iterator protocol is not available.' },
   { id: 'closures', status: 'planned', semantics: 'Captures, lifetime rules and closure conversion are not implemented.' },

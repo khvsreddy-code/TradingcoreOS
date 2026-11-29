@@ -105,7 +105,10 @@ assert.equal(summary.total,verified.length);
 assert.ok(summary.conformant>=2);
 const completions=getPineFeatureEditorCompletions(evidence);
 const coreScriptCompletions=getCoreSpiritCompletions('switch',{prefix:'switch',mode:'global'},'let signal = close > open');
-assert.equal(coreScriptCompletions.some(item=>item.label==='switch'),false,'Pine-only completions must not leak into CoreScript buffers');
+assert.equal(coreScriptCompletions.some(item=>item.label==='switch'),false,'edition 1.0 CoreScript buffers must not receive edition 1.2 switch syntax');
+const coreScript12Completions=getCoreSpiritCompletions('switch',{prefix:'switch',mode:'global'},'edition@1.2\nlet signal = close > open');
+assert.ok(coreScript12Completions.some(item=>item.label==='switch'&&item.detail.includes('native CoreSpirit')),
+  'edition 1.2 CoreScript buffers must receive native switch completion');
 const pineEditorCompletions=getCoreSpiritCompletions('switch',{prefix:'switch',mode:'global'},'//@version=6\\nindicator("Pine editor")');
 assert.ok(pineEditorCompletions.some(item=>item.label==='switch'),'Pine autocomplete must use the canonical registry for Pine v6 buffers');
 const versionDirectiveCompletions=getCoreSpiritCompletions('ver',{prefix:'ver',mode:'global'},'//@ver');
