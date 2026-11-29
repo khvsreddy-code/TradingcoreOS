@@ -158,8 +158,15 @@ export class SharedSecondaryMarketDataCache {
       entry = created;
       this.entries.set(key, created);
       this.providerCalls += 1;
-      created.promise = Promise.resolve()
-        .then(() => fetcher(symbol.trim(), normalizeCoreSpiritTimeframe(timeframe), requestRange))
+      let providerResult: ReturnType<SecondaryFetcher>;
+      try {
+        // Invoke the gateway synchronously so callers retain the existing
+        // ExecutionRequest contract; only settlement remains asynchronous.
+        providerResult = fetcher(symbol.trim(), normalizeCoreSpiritTimeframe(timeframe), requestRange);
+      } catch (error) {
+        providerResult = Promise.reject(error);
+      }
+      created.promise = Promise.resolve(providerResult)
         .then(rows => {
           const immutableSnapshot = cloneBars(rows);
           created.settled = true;
