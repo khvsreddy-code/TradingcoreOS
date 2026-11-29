@@ -22,6 +22,7 @@ import { isDisplayOnlyCoreSpiritProp, resolveCoreSpiritVelaMetadata } from './se
 import { LatestValueAsyncScheduler } from './services/coreSpirit/latestValueAsyncScheduler.ts';
 import { createCandleDatasetChange, invalidationModeForCandleChange, type CandleMutationKind } from './services/marketData/chartCandleEvents.ts';
 import { sharedSecondaryMarketData } from './services/coreSpirit/sharedSecondaryMarketData.ts';
+import { coreEventBus } from './services/core/event/eventBus.ts';
 
 type PreparedToken = {
   sourceId: string;
@@ -47,6 +48,30 @@ function normalizeSharedSecondaryRows(rows: readonly VelaOhlcv[]): CoreSpiritMar
   Object.freeze(normalized);
   normalizedSecondarySnapshots.set(key,normalized);
   return normalized;
+}
+
+function publishCoreSpiritWorkerAlerts(outputs:readonly CoreSpiritObject[]):number{
+  let published=0;
+  for(const output of outputs){
+    if(output.kind!=='event'||output.name!=='coreSpirit.alert')continue;
+    const metadata=output.metadata;
+    const event=metadata?.coreSpiritAlertEvent;
+    if(!event||typeof event!=='object'||Array.isArray(event))continue;
+    const candidate=event as Record<string,unknown>;
+    const payload=candidate.payload;
+    if(typeof candidate.scriptId!=='string'||!candidate.scriptId||
+       !Number.isFinite(Number(candidate.time))||!payload||typeof payload!=='object'||Array.isArray(payload))continue;
+    // Worker isolate -> Vela host -> application EventBus. This boundary is
+    // intentionally outside React/chart component ownership, and the durable
+    // alert service applies cross-tab idempotency before external delivery.
+    coreEventBus.emit('script.alert',{
+      scriptId:candidate.scriptId,
+      time:Number(candidate.time),
+      payload:payload as Record<string,unknown>,
+    });
+    published+=1;
+  }
+  return published;
 }
 
 function barTimeMillis(value: unknown): number {
@@ -493,6 +518,12 @@ export class CoreSpiritVelaEngine {
         signal:controller.signal,
       }).then(result => {
         if(stopped||controller.signal.aborted||workerAbortControllers.get(contextKey)!==controller){const error=new Error('CoreSpirit output rejected because its execution generation is obsolete.');error.name='AbortError';throw error;}
+        // Persist alert occurrences on the application thread before adapting
+        // chart output. A Vela chart/session can now unmount without taking its
+        // alert queue, retry lease or notification delivery worker with it.
+        if(!readOnly&&!suppressExternalEffectsForRun&&!secondaryDegraded){
+          publishCoreSpiritWorkerAlerts(result.outputs);
+        }
         // One adapter owns the CoreSpirit(epoch-seconds) → Vela(epoch-milliseconds)
         // boundary. Validate plot timestamps against the exact input timeline before
         // the retained scene is mutated; a stale/misaligned point must never be rendered.
