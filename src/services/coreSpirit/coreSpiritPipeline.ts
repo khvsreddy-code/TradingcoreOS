@@ -24,7 +24,7 @@ export function parseCoreSpirit(source: string) {
     const first = edition.diagnostics[0]!;
     throw new Error(first.message + ' at ' + first.line + ':' + first.column);
   }
-  const ast=new CoreSpiritParser(normalizeCoreSpiritSource(source)).parse();
+  const ast=new CoreSpiritParser(normalizeCoreSpiritSource(source),{edition:edition.edition}).parse();
   const declaration=readCoreSpiritProgramDeclaration(source);
   if(declaration){ast.programKind=declaration.kind;ast.programTitle=declaration.title;}
   return ast;
@@ -32,7 +32,7 @@ export function parseCoreSpirit(source: string) {
 export function parseCoreSpiritDetailed(source: string) {
   try {
     const edition = readCoreScriptEdition(source);
-    const parsed = new CoreSpiritParser(normalizeCoreSpiritSource(source)).parseDetailed();
+    const parsed = new CoreSpiritParser(normalizeCoreSpiritSource(source),{edition:edition.edition}).parseDetailed();
     const declaration=readCoreSpiritProgramDeclaration(source);
     if(declaration){parsed.ast.programKind=declaration.kind;parsed.ast.programTitle=declaration.title;}
     return { ...parsed, diagnostics:[...edition.diagnostics, ...parsed.diagnostics] };
@@ -159,7 +159,8 @@ export function inspectCoreSpiritSemantics(
   options: { layer?: any; components?: CoreSpiritComponentRegistryLike } = {},
 ) {
   const normalized = normalizeCoreSpiritSource(source);
-  const ast = new CoreSpiritParser(normalized).parse();
+  const edition = readCoreScriptEdition(source);
+  const ast = new CoreSpiritParser(normalized,{edition:edition.edition}).parse();
   const surface = describeCoreSpiritSurface(source, options as any);
   const semantic = analyzeCoreSpirit(ast, { layer: options.layer, surface, components: options.components });
   return Object.freeze({

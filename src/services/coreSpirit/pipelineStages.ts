@@ -5,6 +5,7 @@ import { resolveCoreSpiritNames, type CoreSpiritNameResolution } from './nameRes
 import { analyzeCoreSpirit, type CoreSpiritSemanticResult } from './semanticAnalyzer';
 import { CoreSpiritCompiler, type CoreSpiritCompileResult } from './compiler';
 import { normalizeCoreSpiritSource } from './syntax';
+import { readCoreScriptEdition } from './languageEdition.js';
 import type { CoreSpiritIrProgram } from './ir';
 
 export type CoreSpiritLexStage = { source:string; tokens:CoreSpiritToken[] };
@@ -17,8 +18,9 @@ export function lexCoreSpirit(source:string):CoreSpiritLexStage {
 }
 
 export function parseCoreSpiritStage(source:string):CoreSpiritParseStage {
+  const edition=readCoreScriptEdition(source);
   const normalized=normalizeCoreSpiritSource(source);
-  return new CoreSpiritParser(normalized).parseDetailed();
+  return new CoreSpiritParser(normalized,{edition:edition.edition}).parseDetailed();
 }
 
 export function resolveCoreSpiritStage(ast:CoreSpiritAst):CoreSpiritNameResolution { return resolveCoreSpiritNames(ast); }

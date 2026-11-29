@@ -36,7 +36,7 @@ export function createCoreSpiritCompilationUnit(
   const original = String(source ?? '');
   const edition = readCoreScriptEdition(original);
   const normalizedSource = normalizeCoreSpiritSource(original);
-  const parsed = new CoreSpiritParser(normalizedSource).parseDetailed();
+  const parsed = new CoreSpiritParser(normalizedSource,{edition:edition.edition}).parseDetailed();
   const syntaxDiagnostics: CoreSpiritCompilationUnit['syntaxDiagnostics'] = [
     ...edition.diagnostics.map(item => ({ code:item.code, message:item.message, line:item.line, column:item.column, start:item.start, end:item.end })), 
     ...parsed.diagnostics,

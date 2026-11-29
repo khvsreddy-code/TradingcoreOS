@@ -78,8 +78,13 @@ export function unwrapCoreSpiritProgramSource(source: string): { declaration: Co
 export class CoreSpiritParser {
   private readonly tokens: CoreSpiritToken[];
   private readonly pineFrontend:boolean;
+  private readonly languageEdition:'1.0'|'1.2';
   private i=0;
-  constructor(source:string, options:{pine?:boolean}={}){this.tokens=new CoreSpiritLexer(source).tokenize();this.pineFrontend=options.pine===true;}
+  constructor(source:string, options:{pine?:boolean;edition?:'1.0'|'1.2'}={}) {
+    this.tokens=new CoreSpiritLexer(source).tokenize();
+    this.pineFrontend=options.pine===true;
+    this.languageEdition=options.edition ?? '1.0';
+  }
 
   parse(): CoreSpiritAst {
     const detailed=this.parseDetailed();
@@ -453,7 +458,10 @@ export class CoreSpiritParser {
   }
 
   private primary():CoreSpiritAstNode {
-    if(this.check('identifier') && this.peek().lexeme==='switch' && this.peek(1).type==='leftParen') return this.coreSwitchExpression();
+    if(this.check('identifier') && this.peek().lexeme==='switch' && this.peek(1).type==='leftParen') {
+      if(this.languageEdition!=='1.2') throw this.error('Native switch expressions require edition@1.2');
+      return this.coreSwitchExpression();
+    }
     if(this.pineFrontend && this.check('identifier') && this.peek().lexeme==='switch') return this.pineSwitchExpression();
     if(this.match('leftBracket')) {
       const start=this.previous();

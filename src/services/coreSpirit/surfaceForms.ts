@@ -9,6 +9,7 @@ import { CoreSpiritParser } from './parser';
 import { analyzeCoreSpirit } from './semanticAnalyzer';
 import type { CoreSpiritComponentRegistryLike } from './coreSpiritComponents';
 import { normalizeReadableOperatorsWithTokens, withProtectedCoreSpiritSurfaceText } from './surfaceCst';
+import { readCoreScriptEdition } from './languageEdition.js';
 
 export type CoreSpiritSurfaceSyntaxContext = {
   wrapperDepth: number;
@@ -642,10 +643,11 @@ export function describeCoreSpiritSurface(source: string, options: { components?
   const surface = extractCoreSpiritSurfaceMetadata(source);
   trace('extract:done');
   trace('normalize:start');
+  const edition = readCoreScriptEdition(source);
   const normalized = normalizeCoreSpiritSource(source);
   trace('normalize:done');
   trace('parse:start');
-  const parsed = new CoreSpiritParser(normalized).parseDetailed();
+  const parsed = new CoreSpiritParser(normalized,{edition:edition.edition}).parseDetailed();
   trace('parse:done');
   trace('semantic:start');
   const semantic = parsed.diagnostics.length ? null : analyzeCoreSpirit(parsed.ast,{ surface, components: options.components });

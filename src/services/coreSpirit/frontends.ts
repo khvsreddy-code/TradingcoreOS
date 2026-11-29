@@ -1,6 +1,7 @@
 import type { CoreSpiritAst, CoreSpiritFrontendId } from './ast';
 import { CoreSpiritParser, readCoreSpiritProgramDeclaration } from './parser';
 import { normalizeCoreSpiritSource } from './syntax';
+import { readCoreScriptEdition } from './languageEdition.js';
 import { PineV6Frontend } from './pine/pineV6Frontend';
 
 export type CoreSpiritFrontendDiagnostic = Readonly<{
@@ -29,10 +30,11 @@ export class CoreScriptFrontend implements CoreSpiritLanguageFrontend {
   readonly id = 'corescript' as const;
   parse(source: string): CoreSpiritFrontendParseResult {
     const original=String(source ?? '');
+    const edition=readCoreScriptEdition(original);
     let normalizedSource=original;
     try {
       normalizedSource=normalizeCoreSpiritSource(original);
-      const parsed=new CoreSpiritParser(normalizedSource).parseDetailed();
+      const parsed=new CoreSpiritParser(normalizedSource,{edition:edition.edition}).parseDetailed();
       const programDeclaration=readCoreSpiritProgramDeclaration(original);
       if(programDeclaration){
         parsed.ast.programKind=programDeclaration.kind;
