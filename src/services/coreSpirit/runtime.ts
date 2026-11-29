@@ -66,7 +66,7 @@ export type CoreSpiritModelPredictionResolver = (input: { modelName:string; fiel
 export type CoreSpiritRiskResolver = (input: { action:string; symbol:string; quantity?:number; sourceId:string; timestamp:number }) => boolean;
 export type CoreSpiritHMMArtifactResolver = (modelName: string) => CoreSpiritGaussianHMM | undefined;
 export type CoreSpiritRuntimeOptions = {
-  symbol?: string; timeframe?: string; sourceId?: string; maxStepsPerBar?: number;
+  symbol?: string; timeframe?: string; sourceId?: string; scriptRevision?: string; maxStepsPerBar?: number;
   timezone?: string; stateHistoryLimit?: number; maxOutputsPerBar?: number; maxHistoryBars?: number; executionMode?: CoreSpiritExecutionMode; runId?: string; abortSignal?: AbortSignal; dataResolver?: CoreSpiritDataResolver; executionPolicy?: CoreSpiritExecutionContext['policy'];
   layer?: CoreSpiritProgramLayer; executionTarget?: CoreSpiritExecutionTarget; reactiveExecution?: boolean; executionTier?: CoreSpiritExecutionTier;
   modelOutputResolver?: CoreSpiritModelOutputResolver;
@@ -244,7 +244,7 @@ export class CoreSpiritRuntime {
   private readonly dataResolver?: CoreSpiritDataResolver;
   private marketFrameResolver?: () => CoreSpiritMarketFrame;
   private readonly compiler = new CoreSpiritCompiler();
-  private readonly options: { symbol:string; timeframe:string; sourceId:string; maxStepsPerBar:number; timezone:string; stateHistoryLimit:number };
+  private readonly options: { symbol:string; timeframe:string; sourceId:string; scriptRevision:string; maxStepsPerBar:number; timezone:string; stateHistoryLimit:number };
   private readonly bus: CoreEventBus;
   private readonly timezone: string;
   private readonly abortSignal?: AbortSignal;
@@ -382,7 +382,11 @@ export class CoreSpiritRuntime {
     this.executionTier = options.executionTier === 'reference' ? 'reference' : 'optimized';
     this.layer = options.layer || 'script';
     this.reactiveExecution = options.reactiveExecution !== false;
-    this.options = { symbol: options.symbol || '', timeframe: options.timeframe || 'unknown', sourceId: options.sourceId || 'coreSpirit', maxStepsPerBar: Math.max(1, Math.min(this.resourceGovernor.budget.maxInstructionsPerRevision, Math.floor(options.maxStepsPerBar || 10000))), timezone: options.timezone || 'Asia/Kolkata', stateHistoryLimit: Math.max(512, Math.floor(options.stateHistoryLimit || 2048)) };
+    const sourceId=options.sourceId || 'coreSpirit';
+    this.options = { symbol: options.symbol || '', timeframe: options.timeframe || 'unknown', sourceId,
+      scriptRevision: options.scriptRevision || 'source:'+sourceId,
+      maxStepsPerBar: Math.max(1, Math.min(this.resourceGovernor.budget.maxInstructionsPerRevision, Math.floor(options.maxStepsPerBar || 10000))),
+      timezone: options.timezone || 'Asia/Kolkata', stateHistoryLimit: Math.max(512, Math.floor(options.stateHistoryLimit || 2048)) };
     this.timezone = this.options.timezone;
     this.abortSignal = options.abortSignal;
     this.stateHistoryLimit = this.options.stateHistoryLimit;
@@ -2808,6 +2812,10 @@ export class CoreSpiritRuntime {
           const event={scriptId:this.options.sourceId,time,payload:{
             eventType:'alert',conditionId:outputId||'alert:unknown-callsite',callsiteId:outputId||'alert:unknown-callsite',
             args,message,frequency,barIndex,revision:this.state.barState.revision,execution:semantics,
+            hostContext:{
+              scriptRevision:this.options.scriptRevision,symbol:this.options.symbol,timeframe:this.options.timeframe,
+              executionMode:this.executionContext.mode,createdAt:Date.now(),revision:this.state.barState.revision,
+            },
             ...(this.currentHostEventSequence!==undefined?{sourceSequence:this.currentHostEventSequence}:{}),
           }};
           // Developing-bar alert() is an occurrence, not reversible strategy state.
@@ -2829,6 +2837,10 @@ export class CoreSpiritRuntime {
             eventType:'alertcondition',condition:true,conditionId:outputId||'alertcondition:unknown-callsite',
             callsiteId:outputId||'alertcondition:unknown-callsite',title,message,frequency:'once-per-bar-close',
             barIndex,revision:this.state.barState.revision,execution:semantics,
+            hostContext:{
+              scriptRevision:this.options.scriptRevision,symbol:this.options.symbol,timeframe:this.options.timeframe,
+              executionMode:this.executionContext.mode,createdAt:Date.now(),revision:this.state.barState.revision,
+            },
           }});
         }
       }
