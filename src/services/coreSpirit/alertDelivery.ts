@@ -98,7 +98,8 @@ export class CoreSpiritAlertRuntime{
       throw new Error('Alert event identity or payload is invalid.');
     }
     const identity:CoreSpiritAlertIdentity={programId:input.programId,instrumentId:input.instrumentId,timeframe:input.timeframe,
-      barId:input.barId,eventType:input.eventType,conditionId:input.conditionId,revision:input.revision};
+      barId:input.barId,eventType:input.eventType,conditionId:input.conditionId,revision:input.revision,
+      ...(input.frequency==='all'&&input.sourceSequence!==undefined?{sourceSequence:input.sourceSequence}:{})};
     if(input.id!==coreSpiritAlertEventId(identity))throw new Error('Alert event ID does not match its deterministic identity tuple.');
     if(!['all','once-per-bar','once-per-bar-close'].includes(input.frequency))throw new Error('Unsupported Pine alert frequency.');
     if(input.eventType==='alertcondition'&&input.frequency!=='once-per-bar-close')
