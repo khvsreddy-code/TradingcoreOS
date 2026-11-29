@@ -471,6 +471,7 @@ export class CoreSpiritVelaEngine {
       const runtimeOptions:CoreSpiritWorkerRuntimeOptions={
         symbol:req.market.symbol,
         timeframe:req.market.timeframe,
+        scriptRevision:token.artifact.abi?.sourceHash ?? token.artifact.checksum,
         executionMode:req.mode==='live'?'realtime':'historical',
         executionTarget:'chart',
         layer:'script',
