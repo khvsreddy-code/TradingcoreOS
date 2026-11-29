@@ -524,7 +524,7 @@ export function runStrategySimulation(input:{
         }
         let stop=action.stopPrice,target=action.limitPrice;
         const ruleTickSize=tickSizeFor(action.symbol);
-        const tickSize=action.tickSize??ruleTickSize;
+        const tickSize=ruleTickSize??action.tickSize;
         if(action.profitTicks!=null){
           if(!finitePositive(tickSize)){
             record({eventType:'order_rejected',orderId:action.orderId,signalId:action.signalId,symbol:action.symbol,
@@ -574,6 +574,16 @@ export function runStrategySimulation(input:{
            (target!=null&&(!finitePositive(target)||(direction>0?target<=position.averagePrice:target>=position.averagePrice)))){
           record({eventType:'order_rejected',orderId:action.orderId,signalId:action.signalId,symbol:action.symbol,
             reason:'strategy.exit() stop/limit levels conflict with the modeled position direction.',timestampMs:action.signalTimeMs,barIndex,phase:'bar-close'});continue;
+        }
+        if(tickSize!==undefined&&[stop,target].some(price=>price!=null&&!alignedToTick(price,tickSize))){
+          record({eventType:'order_rejected',orderId:action.orderId,signalId:action.signalId,symbol:action.symbol,
+            reason:'strategy.exit() stop/limit levels must align to the host-supplied instrument tick size.',
+            timestampMs:action.signalTimeMs,barIndex,phase:'bar-close'});continue;
+        }
+        if(hasTrailing&&trailActivation!==undefined&&tickSize!==undefined&&!alignedToTick(trailActivation,tickSize)){
+          record({eventType:'order_rejected',orderId:action.orderId,signalId:action.signalId,symbol:action.symbol,
+            reason:'Trailing activation must align to the host-supplied instrument tick size.',
+            timestampMs:action.signalTimeMs,barIndex,phase:'bar-close'});continue;
         }
         const side:SimulationSide=direction>0?'sell':'buy';
         const intent:SimulationIntent=Object.freeze({orderId:action.orderId,signalId:action.signalId,symbol:action.symbol,side,type:'market',
