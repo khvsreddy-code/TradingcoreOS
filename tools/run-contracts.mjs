@@ -180,6 +180,7 @@ const contracts = [
   ['corespirit-point-in-time-research-features', ['src/services/coreSpirit/researchFeaturesContract.test.mjs', true]],
   ['corespirit-alert-delivery', ['src/services/coreSpirit/alertDeliveryContract.test.mjs', true]],
   ['corespirit-application-alert-service', ['src/services/coreSpirit/coreSpiritAlertServiceContract.test.mjs', true]],
+  ['corespirit-worker-alert-bridge', ['src/coreSpiritWorkerAlertBridgeContract.test.mjs', true]],
   ['corespirit-data-request-temporal-budget', ['src/services/coreSpirit/dataResolverTemporalBudgetContract.test.mjs', true]],
   ['corespirit-shared-secondary-market-data', ['src/services/coreSpirit/sharedSecondaryMarketDataContract.test.mjs', true]],
   ['corespirit-visual-identity-production', ['src/services/coreSpirit/visualIdentityProductionContract.test.mjs', true]],
