@@ -82,7 +82,7 @@ export class SharedSecondaryMarketDataCache {
 
   private requestKey(fetcher: SecondaryFetcher, symbol: string, timeframe: string, range: SecondaryRange): string {
     const normalizedRange = Object.fromEntries(
-      Object.entries(range as Record<string, unknown>)
+      Object.entries(range)
         .filter(([, value]) => value !== undefined)
         .sort(([left], [right]) => left.localeCompare(right)),
     );
