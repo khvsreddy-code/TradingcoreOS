@@ -55,8 +55,8 @@ export function executeCoreSpiritPineMapBuiltin(name:string,args:readonly unknow
     case 'pine.map.contains':{
       const target=mapValue(args[0],name);value=target.has(key(args[1],'map key'));break;
     }
-    case 'pine.map.keys':value=createCoreScriptArray(mapValue(args[0],name).keys());break;
-    case 'pine.map.values':value=createCoreScriptArray(mapValue(args[0],name).values());break;
+    case 'pine.map.keys':value=createCoreScriptArray(Array.from(mapValue(args[0],name).keys()));break;
+    case 'pine.map.values':value=createCoreScriptArray(Array.from(mapValue(args[0],name).values()));break;
     case 'pine.map.size':value=mapValue(args[0],name).size;break;
     case 'pine.map.clear':mapValue(args[0],name).clear();break;
     case 'pine.map.copy':value=new Map(mapValue(args[0],name));break;
