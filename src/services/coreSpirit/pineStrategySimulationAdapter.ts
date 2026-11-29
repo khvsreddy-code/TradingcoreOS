@@ -99,7 +99,7 @@ export function coreSpiritPineStrategyCommandsToSimulationActions(
     if(!eventId)throw new Error('Strategy command output is missing its stable event ID.');
     if(seen.has(eventId))continue;
     seen.add(eventId);
-    const symbol=String(command.symbol??''),signalTimeMs=Number(command.barTimestampMs),barIndex=Number(command.barIndex);
+    const symbol=String(command.symbol??'');let signalTimeMs=Number(command.barTimestampMs);const barIndex=Number(command.barIndex);
     if(!symbol||!Number.isSafeInteger(signalTimeMs)||signalTimeMs<=0||!Number.isSafeInteger(barIndex)||barIndex<0||
        !String(command.programId??'').trim()||!String(command.sourceCallId??'').trim()||!Array.isArray(command.args)){
       throw new Error('Strategy command envelope has invalid program, symbol, bar or call-site identity.');
