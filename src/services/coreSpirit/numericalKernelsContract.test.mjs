@@ -25,6 +25,7 @@ import { CoreSpiritRuntime } from './runtime.ts';
 import { executeCoreSpiritPineArrayBuiltin } from './pineArrayBuiltins.ts';
 import { executeCoreSpiritPineMatrixBuiltin } from './pineMatrixBuiltins.ts';
 import { executeCoreSpiritPineMapBuiltin } from './pineMapBuiltins.ts';
+import { executeCoreSpiritStatsBuiltin } from './statsBuiltins.ts';
 
 const close = (actual, expected, epsilonOrMessage = 1e-9, message) => {
   const epsilon = typeof epsilonOrMessage === 'number' ? epsilonOrMessage : 1e-9;
@@ -442,6 +443,57 @@ assert.equal(matrixMapExecution.state.locals.previousMapValue,10);
 assert.equal(matrixMapExecution.state.locals.mappedValue,20);
 assert.deepEqual(matrixMapExecution.state.locals.mapKeys,['x']);
 assert.equal(matrixMapExecution.state.locals.mapSize,1);
+
+// CoreSpirit stats: deterministic descriptive statistics, pairwise inference,
+// missing observations, finite-value validation and normal-theory distribution helpers.
+const statsValues=[1,2,3,4];
+assert.equal(executeCoreSpiritStatsBuiltin('stats.count',[statsValues]).value,4);
+assert.equal(executeCoreSpiritStatsBuiltin('stats.sum',[statsValues]).value,10);
+assert.equal(executeCoreSpiritStatsBuiltin('stats.mean',[statsValues]).value,2.5);
+assert.equal(executeCoreSpiritStatsBuiltin('stats.median',[statsValues]).value,2.5);
+assert.equal(executeCoreSpiritStatsBuiltin('stats.min',[statsValues]).value,1);
+assert.equal(executeCoreSpiritStatsBuiltin('stats.max',[statsValues]).value,4);
+assert.equal(executeCoreSpiritStatsBuiltin('stats.variance',[statsValues]).value,1.25);
+close(executeCoreSpiritStatsBuiltin('stats.variance',[statsValues,true]).value,5/3);
+close(executeCoreSpiritStatsBuiltin('stats.stdev',[statsValues]).value,Math.sqrt(1.25));
+assert.equal(executeCoreSpiritStatsBuiltin('stats.mad',[statsValues]).value,1);
+assert.equal(executeCoreSpiritStatsBuiltin('stats.percentile',[statsValues,25]).value,1.75);
+assert.equal(executeCoreSpiritStatsBuiltin('stats.quantile',[statsValues,0.25]).value,1.75);
+const statsMissing=[1,null,3,Number.NaN];
+assert.equal(executeCoreSpiritStatsBuiltin('stats.count',[statsMissing]).value,2);
+assert.equal(executeCoreSpiritStatsBuiltin('stats.mean',[statsMissing]).value,2);
+assert.equal(executeCoreSpiritStatsBuiltin('stats.covariance',[[1,2,3],[2,4,6],true]).value,2);
+assert.equal(executeCoreSpiritStatsBuiltin('stats.correlation',[[1,2,3],[2,4,6]]).value,1);
+close(executeCoreSpiritStatsBuiltin('stats.zscore',[statsValues,4]).value,(4-2.5)/Math.sqrt(1.25));
+assert.throws(()=>executeCoreSpiritStatsBuiltin('stats.mean',[[1,Infinity]]),/rejects infinite values/);
+assert.throws(()=>executeCoreSpiritStatsBuiltin('stats.quantile',[statsValues,1.5]),/probability must be in/);
+close(executeCoreSpiritStatsBuiltin('stats.normal_pdf',[0,0,1]).value,1/Math.sqrt(2*Math.PI));
+close(executeCoreSpiritStatsBuiltin('stats.normal_cdf',[0,0,1]).value,0.5);
+close(executeCoreSpiritStatsBuiltin('stats.normal_quantile',[0.975]).value,1.959963986,1e-6);
+const meanInterval=executeCoreSpiritStatsBuiltin('stats.normal_mean_interval',[statsValues,0.95]).value;
+assert.equal(meanInterval.length,2);
+assert.ok(meanInterval[0]<2.5&&meanInterval[1]>2.5);
+assert.equal(executeCoreSpiritStatsBuiltin('stats.normal_mean_interval',[[1]]).value,null);
+for(const member of ['count','sum','mean','median','min','max','variance','stdev','mad','percentile','quantile','covariance','correlation','zscore','skewness','kurtosis','normal_pdf','normal_cdf','normal_quantile','normal_mean_interval']){
+  assert.equal(resolveCoreSpiritLibraryCall('stats',member)?.entry.status,'builtin',
+    'stats.'+member+' must resolve through the canonical library namespace');
+}
+const statsSource=[
+  'let average = stats.mean([1, 2, 3, 4])',
+  'let spread = stats.stdev([1, 2, 3, 4])',
+  'let pearson = stats.correlation([1, 2, 3], [2, 4, 6])',
+  'let probability = stats.normal_cdf(1.96)',
+].join('\\n');
+const statsAst=new CoreSpiritParser(statsSource).parse();
+const statsCompiled=new CoreSpiritCompiler().compile(statsAst,'corespirit-stats-runtime');
+assert.deepEqual(statsCompiled.diagnostics.filter(item=>item.severity==='error'),[],
+  'stats calls must compile through the shared CoreSpirit compiler: '+statsCompiled.diagnostics.map(item=>item.message).join('; '));
+assert.ok(statsCompiled.ir,'stats source must produce canonical typed IR');
+const statsExecution=new CoreSpiritRuntime({sourceId:'corespirit-stats-runtime'}).executeIr(statsCompiled.ir,pineTaBars);
+assert.equal(statsExecution.state.locals.average,2.5);
+close(statsExecution.state.locals.spread,Math.sqrt(1.25));
+assert.equal(statsExecution.state.locals.pearson,1);
+assert.ok(statsExecution.state.locals.probability>0.97);
 
 const pineTaAst=new CoreSpiritParser('let average = ta.sma(close, 3)').parse();
 const pineTaCompile=new CoreSpiritCompiler().compile(pineTaAst,'pine-ta-call-contract',{frontend:'pine-v6'});
