@@ -1099,7 +1099,7 @@ export class CoreSpiritRuntime {
    * identities. If a required external source cannot provide an identity, restore
    * is disabled rather than trusting a potentially stale cache.
    */
-  private externalKernelDataRevision(): string | number {
+  private externalKernelDataRevision(generation = this.kernelDataRevision): string | number {
     const dependencies = this.compiledIr?.tradingNativePlan?.dataDependencies ?? [];
     const external: string[] = [];
     for (const dependency of dependencies) {
@@ -1124,9 +1124,9 @@ export class CoreSpiritRuntime {
         }
       }
     }
-    if (!external.length) return this.kernelDataRevision;
+    if (!external.length) return generation;
     external.sort();
-    return JSON.stringify([this.kernelDataRevision, ...external]);
+    return JSON.stringify([generation, ...external]);
   }
 
   private hasUnversionedExternalKernelInputs(): boolean {
@@ -1152,11 +1152,12 @@ export class CoreSpiritRuntime {
     family: CoreSpiritKernelState['family'],
     key: string,
     nextBarIndex: number,
+    dataGeneration = this.kernelDataRevision,
   ): CoreSpiritKernelSnapshotIdentity {
     return {
       modelVersion:this.kernelModelVersion(),
       ...this.kernelSnapshotConfiguration(family,key),
-      dataRevision:this.externalKernelDataRevision(),
+      dataRevision:this.externalKernelDataRevision(dataGeneration),
       nextBarIndex,
       inputDependencies:this.kernelIdentity(family,key).inputDependencies,
     };
@@ -1169,13 +1170,27 @@ export class CoreSpiritRuntime {
     barIndex: number,
   ): void {
     const identity = this.kernelIdentity(family, key);
+    const expectedIdentity = this.kernelSnapshotIdentity(family,key,barIndex + 1);
+    // A reconnect restores kernel checkpoints before lazy kernels are created.
+    // Rehydrate that state instead of capturing a fresh, empty kernel at the
+    // preceding bar and silently losing warm-up/history.
+    const restored = this.kernelStateSnapshots.restoreAt(
+      { family, state } as CoreSpiritKernelState,
+      identity.nodeId,
+      expectedIdentity.modelVersion,
+      identity.inputDependencies,
+      barIndex,
+      (target, source) => copyCoreSpiritKernelState(target as CoreSpiritKernelState, source as CoreSpiritKernelState),
+      expectedIdentity,
+    );
+    if (restored) return;
     this.kernelStateSnapshots.capture(
       {
         nodeId:identity.nodeId,
         revision:this.state.barState.revision,
         inputDependencies:identity.inputDependencies,
         barIndex,
-        ...this.kernelSnapshotIdentity(family,key,barIndex + 1),
+        ...expectedIdentity,
       },
       { family, state } as CoreSpiritKernelState,
       cloneCoreSpiritKernelState,
@@ -1451,11 +1466,78 @@ export class CoreSpiritRuntime {
       committedCrossState: cloneCrossMap(this.crossState),
       persistentState: this.stateStore.stateSnapshot(),
       intrabarState: this.stateStore.intrabarStateSnapshot(),
+      kernelSnapshots: this.getKernelStateSnapshots(),
+      kernelDataRevision: this.kernelDataRevision,
     };
   }
 
-  restoreCheckpoint(checkpoint: { state: CoreSpiritRuntimeState; history:any[]; crossState:Record<string,{a:number;b:number}>; committedSeriesState:Record<string,number[]>; committedLocalSeries:Record<string,Array<number|boolean|string|null>>; committedCrossState:Record<string,{a:number;b:number}>; persistentState?:Record<string,CoreSpiritStoredValue>; intrabarState?:Record<string,CoreSpiritStoredValue> }): boolean {
+  restoreCheckpoint(checkpoint: {
+    state: CoreSpiritRuntimeState;
+    history:any[];
+    crossState:Record<string,{a:number;b:number}>;
+    committedSeriesState:Record<string,number[]>;
+    committedLocalSeries:Record<string,Array<number|boolean|string|null>>;
+    committedCrossState:Record<string,{a:number;b:number}>;
+    persistentState?:Record<string,CoreSpiritStoredValue>;
+    intrabarState?:Record<string,CoreSpiritStoredValue>;
+    kernelSnapshots?:readonly CoreSpiritKernelSnapshot<CoreSpiritKernelState>[];
+    kernelDataRevision?:number;
+  }): boolean {
     try {
+      if (!checkpoint || !checkpoint.state || !Array.isArray(checkpoint.history) || !this.compiledIr) return false;
+      // A developing candle has an unexported transaction journal. Do not pretend
+      // it is reconnect-safe; resume from confirmed history and fresh ticks instead.
+      if (checkpoint.state.barIndex < -1 ||
+          (checkpoint.state.barIndex >= 0 && !checkpoint.state.barState?.isConfirmed)) return false;
+      const history = checkpoint.history.map((bar:any)=>({ ...bar }));
+      this.validateHistoricalBars(history);
+      const checkpointBarIndex = checkpoint.state.barIndex;
+      const checkpointDataGeneration = checkpoint.kernelDataRevision;
+      if ((checkpoint.kernelSnapshots?.length ?? 0) > 0 &&
+          (!Number.isSafeInteger(checkpointDataGeneration) || checkpointDataGeneration! < 0)) return false;
+      if (checkpointBarIndex >= 0) {
+        const tail = history.at(-1);
+        if (!tail || this.toEpoch(tail.timestamp) !== checkpoint.state.time) return false;
+      }
+
+      // Stage the kernel image independently so malformed metadata cannot
+      // half-replace the live checkpoint store.
+      const stagedKernels = new CoreSpiritKernelSnapshotStore<CoreSpiritKernelState>(4);
+      for (const snapshot of checkpoint.kernelSnapshots ?? []) {
+        if (!snapshot || !snapshot.state || typeof snapshot.nodeId !== 'string') return false;
+        if (snapshot.modelVersion !== this.kernelModelVersion() ||
+            snapshot.dataRevision !== this.externalKernelDataRevision(checkpointDataGeneration ?? this.kernelDataRevision) ||
+            snapshot.barIndex !== checkpointBarIndex) return false;
+        const { state, ...metadata } = snapshot;
+        stagedKernels.capture(metadata, state, cloneCoreSpiritKernelState);
+      }
+
+      // Prove that already-instantiated kernels (notably fused cursors created
+      // by loadIr) have compatible checkpoints before mutating runtime state.
+      const validateKernel = (family:CoreSpiritKernelState['family'], key:string, state:CoreSpiritKernelState['state']):boolean => {
+        const identity = this.kernelIdentity(family,key);
+        const expected = this.kernelSnapshotIdentity(family,key,checkpointBarIndex + 1,checkpointDataGeneration ?? this.kernelDataRevision);
+        const target = cloneCoreSpiritKernelState({ family, state } as CoreSpiritKernelState);
+        return stagedKernels.restoreAt(
+          target, identity.nodeId, expected.modelVersion, identity.inputDependencies,
+          checkpointBarIndex,
+          (destination, source) => copyCoreSpiritKernelState(destination, source),
+          expected,
+        );
+      };
+      if (this.hasUnversionedExternalKernelInputs() &&
+          (this.fusedCursors.size + this.directKernelCursors.size + this.rsiKernels.size +
+           this.atrKernels.size + this.vwapKernels.size + this.vwmaKernels.size +
+           this.betaKernels.size + this.trendStrengthKernels.size) > 0) return false;
+      for (const [key,state] of this.fusedCursors) if (!validateKernel('fused',key,state)) return false;
+      for (const [key,state] of this.directKernelCursors) if (!validateKernel('direct',key,state)) return false;
+      for (const [key,state] of this.rsiKernels) if (!validateKernel('rsi',key,state)) return false;
+      for (const [key,state] of this.atrKernels) if (!validateKernel('atr',key,state)) return false;
+      for (const [key,state] of this.vwapKernels) if (!validateKernel('vwap',key,state)) return false;
+      for (const [key,state] of this.vwmaKernels) if (!validateKernel('vwma',key,state)) return false;
+      for (const [key,state] of this.betaKernels) if (!validateKernel('beta',key,state)) return false;
+      for (const [key,state] of this.trendStrengthKernels) if (!validateKernel('trend',key,state)) return false;
+
       this.seriesRegistry.reset();
       this.seriesRegistry.restoreNumericObject(checkpoint.state.seriesState);
       this.seriesRegistry.restoreValueObject(checkpoint.state.localSeries);
@@ -1464,8 +1546,23 @@ export class CoreSpiritRuntime {
       this.stateStore.bind(this.crossState);
       this.stateStore.restoreStateSnapshot(checkpoint.persistentState ?? {});
       this.stateStore.restoreIntrabarStateSnapshot(checkpoint.intrabarState ?? {});
-      (this as any).history = checkpoint.history.map((x:any)=>({ ...x })).slice(-this.maxHistoryBars);
+      (this as any).history = history.slice(-this.maxHistoryBars);
       this.columnarHistory.replaceRows((this as any).history);
+
+      if (checkpointDataGeneration !== undefined) this.kernelDataRevision = checkpointDataGeneration;
+      this.kernelStateSnapshots.clear();
+      for (const snapshot of stagedKernels.entries()) {
+        const { state, ...metadata } = snapshot;
+        this.kernelStateSnapshots.capture(metadata, state, cloneCoreSpiritKernelState);
+      }
+      this.kernelNodeIdentities.clear();
+      this.currentBarSnapshot = undefined;
+      this.lastTickObservation = undefined;
+      this.lastBarWasRealtime = false;
+      this.realtimeRevision = 0;
+      this.realtimeLifecycle = 'idle';
+      const kernelRestore = this.restoreKernelSnapshotsAtBar(checkpoint.state.barIndex);
+      if (!kernelRestore.complete) return false;
       return true;
     } catch { return false; }
   }
