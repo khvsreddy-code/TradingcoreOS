@@ -23,10 +23,14 @@ const [first, aliased] = await Promise.all([
   cache.fetch(provider, ' NSE:NIFTY50-INDEX ', '5', { to: 1_700_000_060_000, limit: 2 }),
 ]);
 assert.equal(calls, 1, 'equivalent symbol/timeframe spellings share one provider fetch');
-assert.deepEqual(first, aliased);
-first[0].close = -999;
+assert.equal(first, aliased, 'concurrent subscribers receive the same canonical history reference');
+assert.ok(Object.isFrozen(first) && Object.isFrozen(first[0]),
+  'the shared canonical history and each OHLCV row are immutable');
+assert.throws(() => { first[0].close = -999; }, TypeError,
+  'a script cannot mutate market history observed by another script');
 const cachedCopy = await cache.fetch(provider, 'NSE:NIFTY50-INDEX', '5m', { to: 1_700_000_060_000, limit: 2 });
-assert.equal(cachedCopy[0].close, 100, 'a consumer cannot mutate the cached provider snapshot');
+assert.equal(cachedCopy, first, 'short-TTL consumers reuse the same immutable canonical snapshot');
+assert.equal(cachedCopy[0].close, 100); 
 assert.equal(calls, 1, 'a recent completed snapshot is shared within the short cache TTL');
 assert.equal(cache.stats().cachedBars, 2);
 
