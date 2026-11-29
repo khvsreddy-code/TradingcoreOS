@@ -180,6 +180,7 @@ const contracts = [
   ['corespirit-point-in-time-research-features', ['src/services/coreSpirit/researchFeaturesContract.test.mjs', true]],
   ['corespirit-alert-delivery', ['src/services/coreSpirit/alertDeliveryContract.test.mjs', true]],
   ['corespirit-data-request-temporal-budget', ['src/services/coreSpirit/dataResolverTemporalBudgetContract.test.mjs', true]],
+  ['corespirit-shared-secondary-market-data', ['src/services/coreSpirit/sharedSecondaryMarketDataContract.test.mjs', true]],
   ['corespirit-request-security-lower-tf-arrays', ['src/services/coreSpirit/requestSecurityCompatibilityContract.test.mjs', true]],
   ['corespirit-python-module-host', ['src/services/coreSpirit/pythonModuleServiceHostContract.test.mjs', true]],
   ['corespirit-polyglot-remote-hosts', ['src/services/coreSpirit/polyglotServiceHostContract.test.mjs', true]],
