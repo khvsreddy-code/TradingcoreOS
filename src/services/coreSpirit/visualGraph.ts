@@ -190,9 +190,11 @@ export class CoreSpiritVisualSceneGraph {
   }
 
   attach(childId: string, parentId: string): void {
-    this.require(parentId);
-    this.require(childId);
-    this.store.update(childId, { parentId });
+    const child=this.namespace(childId);
+    const parent=this.namespace(parentId);
+    this.require(parent);
+    this.require(child);
+    this.store.update(child, { parentId:parent });
   }
 
   panel(spec: CoreSpiritPanelSpec): CoreSpiritVisualObjectProxy {
@@ -237,19 +239,26 @@ export class CoreSpiritVisualSceneGraph {
   clear(): void { this.store.clear(); }
 
   set(id: string, payload: Readonly<Record<string, unknown>>): void {
-    const current = this.require(id);
-    this.store.update(id, { payload: { ...current.payload, ...payload } });
+    const key=this.namespace(id);
+    const current = this.require(key);
+    this.store.update(key, { payload: { ...current.payload, ...payload } });
   }
-  setMetadata(id: string, metadata: CoreSpiritVisualMetadata): void { this.require(id); this.store.update(id, { metadata }); }
+  setMetadata(id: string, metadata: CoreSpiritVisualMetadata): void {
+    const key=this.namespace(id);
+    this.require(key);
+    this.store.update(key, { metadata });
+  }
   setStyle(id: string, style: Readonly<Record<string, unknown>>): void {
-    const current = this.require(id);
-    this.store.update(id, { style: { ...(current.style ?? {}), ...style } });
+    const key=this.namespace(id);
+    const current = this.require(key);
+    this.store.update(key, { style: { ...(current.style ?? {}), ...style } });
   }
   setInteraction(id: string, interaction: CoreSpiritSceneInteraction): void {
-    const current = this.require(id);
-    this.store.update(id, { interaction, interactive: Boolean(interaction.onClick || interaction.onHover || interaction.onContextMenu) });
+    const key=this.namespace(id);
+    const current = this.require(key);
+    this.store.update(key, { interaction, interactive: Boolean(interaction.onClick || interaction.onHover || interaction.onContextMenu) });
   }
-  remove(id: string): void { this.store.remove(id); }
+  remove(id: string): void { this.store.remove(this.namespace(id)); }
 
   build(identity: CoreSpiritSceneIdentity, revision = 0): CoreSpiritScene {
     const scene = buildCoreSpiritSceneFromNodes(identity, this.store.values(), revision);
@@ -301,8 +310,9 @@ export class CoreSpiritVisualSceneGraph {
     return node;
   }
   private require(id: string): CoreSpiritSceneNode {
-    const node = this.store.get(id);
-    if (!node) throw new Error(`visual '${id}' does not exist`);
+    const key=this.namespace(id);
+    const node = this.store.get(key);
+    if (!node) throw new Error(`visual '${key}' does not exist`);
     return node;
   }
   private namespace(id: string): string { return id.includes(':') ? id : `${this.sourceId}:${id}`; }
