@@ -137,28 +137,32 @@ assert.equal(trailingFill?.details?.tag,'trailing-stop');
 
 const expiryT0=Date.parse('2026-02-02T09:15:00+05:30');
 const expiryT1=Date.parse('2026-02-02T09:20:00+05:30');
+const expiryT2=Date.parse('2026-02-02T09:25:00+05:30');
 const expiryDatasets=[
  {symbol:'NSE:NIFTY',timeframe:'5m',bars:[
   {timestamp:expiryT0,open:20100,high:20120,low:20080,close:20100,volume:100000},
   {timestamp:expiryT1,open:20100,high:20120,low:20080,close:20100,volume:100000},
+  {timestamp:expiryT2,open:20100,high:20120,low:20080,close:20100,volume:100000},
  ]},
  {symbol:'NSE:NIFTY26FEB20000CE',timeframe:'5m',bars:[
   {timestamp:expiryT0,open:100,high:105,low:95,close:100,volume:100000},
   {timestamp:expiryT1,open:100,high:105,low:95,close:102,volume:100000},
+  {timestamp:expiryT2,open:102,high:106,low:99,close:103,volume:100000},
  ]},
  {symbol:'NSE:NIFTY26FEB20200PE',timeframe:'5m',bars:[
   {timestamp:expiryT0,open:150,high:155,low:145,close:150,volume:100000},
   {timestamp:expiryT1,open:150,high:155,low:145,close:148,volume:100000},
+  {timestamp:expiryT2,open:148,high:152,low:145,close:149,volume:100000},
  ]},
 ];
 const expiryRules={
  'NSE:NIFTY26FEB20000CE':{
   lotSize:50,tickSize:0.05,exchange:'NSE',segment:'NFO',instrumentType:'option',
-  optionType:'CE',strikePrice:20000,underlyingSymbol:'NSE:NIFTY',expiryTimestampMs:expiryT1,expirySettlement:'cash',
+  optionType:'CE',strikePrice:20000,underlyingSymbol:'NSE:NIFTY',expiryTimestampMs:expiryT2,expirySettlement:'cash',
  },
  'NSE:NIFTY26FEB20200PE':{
   lotSize:50,tickSize:0.05,exchange:'NSE',segment:'NFO',instrumentType:'option',
-  optionType:'PE',strikePrice:20200,underlyingSymbol:'NSE:NIFTY',expiryTimestampMs:expiryT1,expirySettlement:'cash',
+  optionType:'PE',strikePrice:20200,underlyingSymbol:'NSE:NIFTY',expiryTimestampMs:expiryT2,expirySettlement:'cash',
  },
 };
 const expirySimulation=runStrategySimulation({
