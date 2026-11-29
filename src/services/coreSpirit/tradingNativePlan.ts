@@ -189,6 +189,20 @@ function visit(
       return;
     }
     case 'memberCall': {
+      if(node.target.type==='identifier' && node.target.name==='request' &&
+         (node.member==='security' || node.member==='security_lower_tf')){
+        const symbolArg=node.args[0];
+        const timeframeArg=node.args[1];
+        const field=literalString(node.args[2]) ?? 'close';
+        const symbol=symbolArg ? literalString(symbolArg) : 'current';
+        const timeframe=timeframeArg ? literalString(timeframeArg) : 'chart';
+        if(symbol && timeframe && ['open','high','low','close','volume','time'].includes(field)){
+          const key=`market:${symbol}:${timeframe}`;
+          const dep=dependencies.get(key) ?? {domain:'market',symbol,timeframe,fields:new Set<string>()};
+          dep.fields.add(field);
+          dependencies.set(key,dep);
+        }
+      }
       if((node.member==='timeframe'||node.member==='series') && (node.target.type==='call' && node.target.name==='market')){
         const symbol=literalString(node.target.args[0]) ?? 'current';
         const timeframe=literalString(node.args[0]) ?? 'requested';
