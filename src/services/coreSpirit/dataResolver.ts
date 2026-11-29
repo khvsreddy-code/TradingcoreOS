@@ -36,6 +36,11 @@ export class CoreSpiritDataResolverService {
     };
   }
 
+  private canonicalRequest(request: CoreSpiritDataRequest): CoreSpiritDataRequest {
+    const identity=this.canonicalIdentity(request);
+    return { ...request, symbol:identity.symbol, timeframe:identity.timeframe };
+  }
+
   private requestKey(request: CoreSpiritDataRequest, alignment: CoreSpiritDataAlignment): string {
     const identity = this.canonicalIdentity(request);
     return JSON.stringify([identity.symbol, identity.timeframe, request.field, request.offset ?? 0, alignment]);
@@ -80,7 +85,7 @@ export class CoreSpiritDataResolverService {
     const identity = this.canonicalIdentity(request);
     let hostRevision: string | undefined;
     try {
-      hostRevision = this.resolver?.cacheKey?.(request);
+      hostRevision = this.resolver?.cacheKey?.(this.canonicalRequest(request));
     } catch {
       // A host cache-key failure must not poison another request's result.
       return undefined;
@@ -111,14 +116,15 @@ export class CoreSpiritDataResolverService {
   resolveBatch(requests: CoreSpiritDataRequest[], index: number): CoreSpiritDataSnapshot[] | null {
     const resolver = this.resolver;
     if (!resolver || !Array.isArray(requests) || requests.length === 0) return null;
+    const canonicalRequests=requests.map(request=>this.canonicalRequest(request));
     const context = this.resolutionContext(index, 'last-confirmed');
-    if (requests.some(request => !request?.symbol || !request.timeframe ||
+    if (canonicalRequests.some(request => !request?.symbol || !request.timeframe ||
         !['open', 'high', 'low', 'close', 'volume', 'time'].includes(request.field) ||
         !this.admit(request, 'last-confirmed'))) return null;
     let value: CoreSpiritDataSnapshot[] | Promise<CoreSpiritDataSnapshot[]>;
-    if (resolver.requestBatch) value = resolver.requestBatch(requests, context);
+    if (resolver.requestBatch) value = resolver.requestBatch(canonicalRequests, context);
     else {
-      const snapshots = requests.map(request => resolver.requestAt
+      const snapshots = canonicalRequests.map(request => resolver.requestAt
         ? resolver.requestAt(request, context)
         : resolver.request?.(request));
       if (snapshots.some(snapshot => !snapshot || typeof (snapshot as any).then === 'function')) return null;
@@ -126,8 +132,8 @@ export class CoreSpiritDataResolverService {
     }
     if (value && typeof (value as any).then === 'function') return null;
     const snapshots = value as CoreSpiritDataSnapshot[];
-    if (snapshots.length !== requests.length ||
-        snapshots.some((snapshot, index) => !this.eligible(snapshot, context, requests[index]))) return null;
+    if (!Array.isArray(snapshots) || snapshots.length !== canonicalRequests.length ||
+        snapshots.some((snapshot, index) => !this.eligible(snapshot, context, canonicalRequests[index]))) return null;
     return snapshots;
   }
 
@@ -135,16 +141,16 @@ export class CoreSpiritDataResolverService {
     symbol: string, timeframe: string, field: CoreSpiritDataRequest['field'], index: number,
     offset = 0, alignment: CoreSpiritDataAlignment = 'last-confirmed', maxStalenessMs?: number,
   ): number | null {
-    const resolverAt = this.resolver?.requestAt;
+    const requestAt = this.resolver?.requestAt;
     const resolver = this.resolver?.request;
-    if ((!resolverAt && !resolver) || !symbol || !timeframe || !Number.isSafeInteger(offset) || offset < 0) return null;
-    const request: CoreSpiritDataRequest = { symbol, timeframe, field, offset };
+    if ((!requestAt && !resolver) || !symbol || !timeframe || !Number.isSafeInteger(offset) || offset < 0) return null;
+    const request=this.canonicalRequest({ symbol, timeframe, field, offset });
     if (!this.admit(request, alignment)) return null;
     const context = this.resolutionContext(index, alignment, maxStalenessMs);
     if (alignment === 'developing' && context.executionMode !== 'realtime') return null;
     const key = this.memoKey(request, context, index);
     if (key !== undefined && this.dataMemo.has(key)) return this.dataMemo.get(key) as number | null;
-    const value = resolverAt ? resolverAt(request, context) : resolver!(request);
+    const value = requestAt ? requestAt(request, context) : resolver!(request);
     if (value && typeof (value as any).then === 'function') return null;
     const snapshot = value as CoreSpiritDataSnapshot | undefined;
     if (!this.eligible(snapshot, context, request)) return null;
@@ -161,7 +167,7 @@ export class CoreSpiritDataResolverService {
     const requestContext = this.resolutionContext(index, alignment);
     if (alignment === 'developing' && requestContext.executionMode !== 'realtime') return null;
     const max = Math.max(1, Math.min(16_384, Math.floor(Number(length) || 1)));
-    const request: CoreSpiritDataRequest = { symbol, timeframe, field, offset: 0 };
+    const request=this.canonicalRequest({ symbol, timeframe, field, offset:0 });
     const seriesResolver = this.resolver?.series;
     if (seriesResolver) {
       if (!this.admit(request, alignment)) return null;
@@ -179,10 +185,7 @@ export class CoreSpiritDataResolverService {
     if (!resolverAt && !resolverCurrent) return null;
     const values: number[] = [];
     for (let offset = 0; offset < max; offset += 1) {
-      const itemRequest: CoreSpiritDataRequest = { symbol, timeframe, field, offset };
-      // The scalar fallback is capped by the unique-request budget. Return a
-      // shorter aligned series when the budget is exhausted rather than failing
-      // or allocating a request per unbounded historical bar.
+      const itemRequest=this.canonicalRequest({ symbol:request.symbol, timeframe:request.timeframe, field, offset });
       if (!this.admit(itemRequest, alignment)) break;
       const context = this.resolutionContext(index, alignment);
       const snapshot = resolverAt
