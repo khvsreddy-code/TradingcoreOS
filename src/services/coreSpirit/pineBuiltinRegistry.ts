@@ -176,7 +176,7 @@ export const PINE_V6_BUILTIN_REGISTRY: readonly PineV6BuiltinDefinition[] = Obje
   rolling('pine-ta-sum','sum'),
   supported('ta','rsi','rsi',[numeric('source'),numeric('length','simple')],'series<float>',2,2,'Requires length + 1 source samples for Wilder gain/loss seeding.','Wilder state replaces the developing-bar observation.','O(1) amortized per bar.','pine-ta-rsi'),
   supported('ta','atr','atr',[numeric('length','simple')],'series<float>',1,1,'Requires length true-range samples; first-bar previous close is unavailable.','Wilder state replaces the developing-bar OHLC contribution.','O(1) amortized per bar.','pine-ta-atr'),
-  supported('ta','roc','roc',[numeric('source'),numeric('length','simple')],'series<float>',2,2,'Requires the current value and length bars of history.','Causal historical lookup; no future data.','O(1) per bar.','pine-ta-roc'),
+  supported('ta','roc','roc',[numeric('source'),numeric('length','simple')],'series<float>',2,2,'Requires the current source value and length bars of prior source history; the prior value must be nonzero.','Returns 100 * (source / source[length] - 1); forming-bar revisions replace the current observation and zero denominators return na.','O(1) amortized per bar with a fixed-capacity lag ring.','pine-ta-roc'),
   supported('ta','change','change',[numeric('source'),numeric('length','simple',true,1)],'series<float>',1,2,'Requires the current value and the requested history offset.','Causal historical lookup; no future data.','O(1) per bar.','pine-ta-change'),
   supported('ta','cross','cross',[numeric('source1'),numeric('source2')],'series<bool>',2,2,'Requires one prior value of both series.','Uses prior committed crossing state when a bar is revised.','O(1) per bar.','pine-ta-cross'),
   supported('ta','crossover','crossover',[numeric('source1'),numeric('source2')],'series<bool>',2,2,'Requires one prior value of both series.','Uses prior committed crossing state when a bar is revised.','O(1) per bar.','pine-ta-crossover'),
@@ -273,7 +273,7 @@ export const PINE_V6_BUILTIN_REGISTRY: readonly PineV6BuiltinDefinition[] = Obje
   catalog('ta','accdist',[],'series<float>',0,0,'pine-ta-accdist',['Pine exposes accumulation/distribution as a namespace variable; typed value-member lowering is not implemented.']),
 
   supported('ta','mom','change',[numeric('source'),numeric('length','simple')],'series<float>',2,2,'Requires the current source value and length bars of prior source history.','Developing-bar revisions replace the current lagged observation.','O(1) amortized per bar with a fixed-capacity lag ring.','pine-ta-mom'),
-  supported('ta','roc','roc',[numeric('source'),numeric('length','simple')],'series<float>',2,2,'Requires the current source value and length bars of prior source history; the prior value must be nonzero.','Returns 100 * (source / source[length] - 1); forming-bar revisions replace the current observation and zero denominators return na.','O(1) amortized per bar with a fixed-capacity lag ring.','pine-ta-roc'),
+
   catalog('ta','percentile_linear_interpolation',[numeric('source'),numeric('length','simple'),numeric('percentage','simple')],'series<float>',3,3,'pine-ta-percentile-linear'),
   catalog('ta','percentile_nearest_rank',[numeric('source'),numeric('length','simple'),numeric('percentage','simple')],'series<float>',3,3,'pine-ta-percentile-nearest'),
   catalog('ta','percentrank',[numeric('source'),numeric('length','simple')],'series<float>',2,2,'pine-ta-percentrank'),
