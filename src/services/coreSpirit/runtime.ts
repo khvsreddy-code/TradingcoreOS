@@ -32,6 +32,7 @@ import { CORE_SPIRIT_STDLIB } from './standardLibrary';
 import { executeCoreSpiritPineMathBuiltin } from './pineMathBuiltins';
 import { executeCoreSpiritPineArrayBuiltin } from './pineArrayBuiltins';
 import { executeCoreSpiritStatsBuiltin } from './statsBuiltins';
+import { executeCoreSpiritPineTimeBuiltin } from './pineTimeBuiltins';
 import { executeCoreSpiritPineMatrixBuiltin } from './pineMatrixBuiltins';
 import { executeCoreSpiritPineMapBuiltin } from './pineMapBuiltins';
 import { executeCoreSpiritPineStringBuiltin } from './pineStringBuiltins';
@@ -1660,6 +1661,12 @@ export class CoreSpiritRuntime {
     if(pineMap.handled)return finish(pineMap.value??null);
     const stats=executeCoreSpiritStatsBuiltin(name,args);
     if(stats.handled)return finish(stats.value??null);
+    const time=executeCoreSpiritPineTimeBuiltin(name,args,{
+      timestamp:bar.timestamp,
+      timezone:this.timezone,
+      sessionCalendar:this.sessionCalendar,
+    });
+    if(time.handled)return finish(time.value??null);
     const pineString = executeCoreSpiritPineStringBuiltin(name,args);
     if (pineString.handled) return finish(pineString.value ?? null);
     const pineColor = executeCoreSpiritPineColorBuiltin(name,args);

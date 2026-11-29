@@ -214,6 +214,22 @@ export const CORE_SPIRIT_EXTENSION_LIBRARY: readonly CoreSpiritBuiltin[] = [
   { name:'stats.normal_quantile', minArgs:1, maxArgs:3, returnType:'float', pure:true, category:'extension' },
   { name:'stats.normal_mean_interval', minArgs:1, maxArgs:2, returnType:'array<float>', pure:true, category:'extension' },
 
+  { name:'pine.time.time', minArgs:0, maxArgs:0, returnType:'int', pure:true, category:'extension' },
+  { name:'pine.time.year', minArgs:0, maxArgs:1, returnType:'int', pure:true, category:'extension' },
+  { name:'pine.time.month', minArgs:0, maxArgs:1, returnType:'int', pure:true, category:'extension' },
+  { name:'pine.time.dayofmonth', minArgs:0, maxArgs:1, returnType:'int', pure:true, category:'extension' },
+  { name:'pine.time.dayofweek', minArgs:0, maxArgs:1, returnType:'int', pure:true, category:'extension' },
+  { name:'pine.time.weekofyear', minArgs:0, maxArgs:1, returnType:'int', pure:true, category:'extension' },
+  { name:'pine.time.hour', minArgs:0, maxArgs:1, returnType:'int', pure:true, category:'extension' },
+  { name:'pine.time.minute', minArgs:0, maxArgs:1, returnType:'int', pure:true, category:'extension' },
+  { name:'pine.time.second', minArgs:0, maxArgs:1, returnType:'int', pure:true, category:'extension' },
+  { name:'pine.time.timestamp', minArgs:4, maxArgs:7, returnType:'int', pure:true, category:'extension' },
+  { name:'pine.time.timezone_offset', minArgs:0, maxArgs:1, returnType:'int', pure:true, category:'extension' },
+  { name:'pine.time.market_date', minArgs:0, maxArgs:1, returnType:'string', pure:true, category:'extension' },
+  { name:'pine.time.session_phase', minArgs:0, maxArgs:1, returnType:'string', pure:true, category:'extension' },
+  { name:'pine.time.session_is_open', minArgs:0, maxArgs:1, returnType:'boolean', pure:true, category:'extension' },
+  { name:'pine.time.is_trading_day', minArgs:0, maxArgs:1, returnType:'boolean', pure:true, category:'extension' },
+
   // Typed quant research primitives. Structured values are only combined by
   // explicit operations; there is deliberately no implicit matrix/scalar broadcast.
   { name:'vector', minArgs:1, returnType:'vector<float>', pure:true, category:'extension' },
