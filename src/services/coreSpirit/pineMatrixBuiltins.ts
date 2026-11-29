@@ -90,7 +90,8 @@ function inverseOf(value:CoreSpiritDenseMatrix):CoreSpiritDenseMatrix {
   const a=Array.from({length:n},(_,r)=>Array.from({length:n*2},(_,c)=>
     c<n?value.data[r*n+c]!:(c-n===r?1:0)));
   let scale=0;for(const row of a)for(let c=0;c<n;c++)scale=Math.max(scale,Math.abs(row[c]!));
-  const tolerance=Number.EPSILON*Math.max(1,n)*Math.max(1,scale);
+  if(scale===0)throw new RangeError('matrix.inv cannot invert a singular matrix');
+  const tolerance=Number.EPSILON*Math.max(1,n)*scale;
   for(let col=0;col<n;col++){
     let pivot=col;
     for(let row=col+1;row<n;row++)if(Math.abs(a[row]![col]!)>Math.abs(a[pivot]![col]!))pivot=row;
@@ -150,9 +151,9 @@ export function executeCoreSpiritPineMatrixBuiltin(name:string,args:readonly unk
     }
     case 'pine.matrix.fill':{
       const m=matrix(args[0],name);
-      const fromRow=index(args[2]??0,m.rows,'matrix fill from_row');
+      const fromRow=rangeEnd(args[2]??0,m.rows,'matrix fill from_row');
       const toRow=args[3]===undefined?m.rows:rangeEnd(args[3],m.rows,'matrix fill to_row');
-      const fromColumn=index(args[4]??0,m.columns,'matrix fill from_column');
+      const fromColumn=rangeEnd(args[4]??0,m.columns,'matrix fill from_column');
       const toColumn=args[5]===undefined?m.columns:rangeEnd(args[5],m.columns,'matrix fill to_column');
       if(fromRow>toRow||fromColumn>toColumn)
         throw new RangeError('matrix.fill expects half-open row and column ranges in ascending order');
