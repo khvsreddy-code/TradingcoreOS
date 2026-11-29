@@ -184,4 +184,42 @@ assert.ok(expirySettlements.every(event=>event.fillPrice===100),
  'cash settlement uses CE/PE intrinsic value from the last underlying candle completed at expiry, never a future underlying mark');
 assert.equal(expirySimulation.positions.length,0,'settled option positions are removed from the final position ledger');
 
+
+const lowerBars=[
+ {timestamp:'2026-02-02T09:15:00+05:30',open:100,high:101,low:99,close:100,volume:1000},
+ {timestamp:'2026-02-02T09:16:00+05:30',open:100,high:102,low:99,close:101,volume:1000},
+ {timestamp:'2026-02-02T09:17:00+05:30',open:101,high:103,low:100,close:102,volume:1000},
+ {timestamp:'2026-02-02T09:18:00+05:30',open:102,high:104,low:101,close:103,volume:1000},
+ {timestamp:'2026-02-02T09:19:00+05:30',open:103,high:105,low:102,close:104,volume:1000},
+ {timestamp:'2026-02-02T09:20:00+05:30',open:105,high:106,low:104,close:105,volume:1000},
+ {timestamp:'2026-02-02T09:21:00+05:30',open:105,high:107,low:104,close:106,volume:1000},
+ {timestamp:'2026-02-02T09:22:00+05:30',open:106,high:108,low:105,close:107,volume:1000},
+ {timestamp:'2026-02-02T09:23:00+05:30',open:107,high:109,low:106,close:108,volume:1000},
+ {timestamp:'2026-02-02T09:24:00+05:30',open:108,high:110,low:107,close:109,volume:1000},
+];
+const lowerParentBars=[
+ {timestamp:'2026-02-02T09:15:00+05:30',open:100,high:105,low:99,close:104,volume:5000},
+ {timestamp:'2026-02-02T09:20:00+05:30',open:105,high:110,low:104,close:109,volume:5000},
+];
+const lowerSignalTime=Date.parse(lowerParentBars[0].timestamp)+5*60_000;
+const magnifier=runStrategySimulation({
+ strategyId:'bar-magnifier-first-eligible-lower-bar',sourceProgramChecksum:checksum,datasetId:'magnifier-dataset',
+ datasets:[{symbol:'NSE:TEST',timeframe:'5m',bars:lowerParentBars,
+   intrabarBars:lowerBars,intrabarTimeframe:'1m',intrabarComplete:true}],
+ actions:[{kind:'submit',signalTimeMs:lowerSignalTime,sequence:1,intent:{
+   orderId:'magnifier-entry',signalId:'magnifier-signal',symbol:'NSE:TEST',side:'buy',type:'market',quantity:1,
+ }}],
+ config:{executionDetail:'lower-timeframe',slippageBps:0,spreadBps:0,brokeragePerOrder:0,maxParticipationRate:1,allowShort:true},
+});
+const magnifierFill=magnifier.ledger.find(event=>event.eventType==='fill'&&event.orderId==='magnifier-entry');
+assert.equal(magnifierFill?.timestampMs,lowerSignalTime,
+ 'a parent-bar signal becomes eligible on the first complete lower-timeframe bar at its close boundary');
+assert.equal(magnifierFill?.fillPrice,105,'Bar Magnifier uses the first lower-timeframe opening price, not the parent OHLC open');
+assert.equal(magnifier.assumptions.fillModel,'deterministic-bar-magnifier-v1');
+assert.throws(()=>runStrategySimulation({
+ strategyId:'incomplete-bar-magnifier',sourceProgramChecksum:checksum,datasetId:'magnifier-dataset',
+ datasets:[{symbol:'NSE:TEST',timeframe:'5m',bars:lowerParentBars,intrabarBars:lowerBars,intrabarTimeframe:'1m',intrabarComplete:false}],
+ actions:[],config:{executionDetail:'lower-timeframe'},
+}),/explicitly complete/,'incomplete lower-timeframe input is rejected instead of silently falling back to chart OHLC');
+
 console.log('STRATEGY_SIMULATOR_MARGIN_PYRAMIDING_OCA_OK');
