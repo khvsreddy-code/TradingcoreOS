@@ -60,4 +60,23 @@ const duplicate=coreSpiritPineStrategyCommandsToSimulationActions([
  command('same-event','entry',['Long','long',1],0),
 ],{defaultQuantity:1,datasets});
 assert.equal(duplicate.actions.length,1,'repeated output identity cannot submit a duplicate simulation action');
+
+const magnifierBars=bars.slice(0,2);
+const magnifierIntrabars=Array.from({length:10},(_,index)=>{
+ const timestamp=stamp(0)+index*60_000;
+ const open=100+index;
+ return {timestamp,open,high:open+1,low:open-1,close:open+0.5,volume:1000};
+});
+const magnifierDataset=[{symbol:'NSE:TEST',timeframe:'5m',bars:magnifierBars,
+ intrabarBars:magnifierIntrabars,intrabarTimeframe:'1m',intrabarComplete:true}];
+const magnifierResult=runCoreSpiritPineStrategySimulation({
+ strategyId:'pine-bar-magnifier',sourceProgramChecksum:'c'.repeat(64),datasetId:'magnifier-bars',
+ datasets:magnifierDataset,outputs:[command('magnifier-entry','entry',['Long','long',1],0)],
+ defaultQuantity:1,config:{executionDetail:'lower-timeframe',slippageBps:0,spreadBps:0,brokeragePerOrder:0,maxParticipationRate:1},
+});
+const magnifierAction=magnifierResult.actions[0];
+assert.equal(magnifierAction?.signalTimeMs,stamp(0)+5*60_000,
+ 'Pine chart-bar commands are stamped at the parent bar close before Bar Magnifier execution');
+assert.equal(magnifierResult.simulation.ledger.find(event=>event.eventType==='fill')?.timestampMs,stamp(0)+5*60_000,
+ 'the backtest adapter and simulator agree on the first eligible lower-timeframe fill boundary');
 console.log('CORESPIRIT_PINE_STRATEGY_SIMULATION_ADAPTER_OK');
