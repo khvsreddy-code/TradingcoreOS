@@ -141,6 +141,52 @@ assert.equal(modelCount, 2, 'stale async update callbacks emitted a model beyond
 
 session.stop();
 
+// An actual Vela input change updates the existing execution session and
+// recalculates the dependent output with the new value.
+const inputPrepared = await engine.prepare(`
+indicator "Input Incremental Recalculation"
+    input scale: int = 1 min=1 max=5
+    let scaledValue = close * scale
+    plot(scaledValue)
+`, 'corespirit-input-incremental-contract');
+assert.ok(inputPrepared.inputs.some(input=>input.key==='scale'));
+let inputModelCount=0;
+let inputError;
+const inputModelReady=[];
+const inputSession=engine.execute({
+  prepared:inputPrepared,
+  market:{symbol:'NSE:NIFTY50-INDEX',timeframe:'5'},
+  bars,
+  getBars:()=>bars,
+  mode:'backtest',
+  historyState:'complete',
+},{
+  onModel:()=>{inputModelCount++;inputModelReady[inputModelCount-1]?.();},
+  onScenePatches:()=>undefined,
+  onError:error=>{inputError=error;},
+});
+let initialInputReady;
+const initialInputPromise=new Promise(resolve=>{initialInputReady=resolve;});
+inputModelReady.push(initialInputReady);
+await initialInputPromise;
+assert.equal(inputError,undefined,inputError?.message);
+const defaultInputContext=await inputSession.getContext();
+assert.equal(defaultInputContext.variables.scaledValue,bars.at(-1).close,
+  'the default input value must be used by the compiled calculation');
+
+let updatedInputReady;
+const updatedInputPromise=new Promise(resolve=>{updatedInputReady=resolve;});
+inputModelReady.push(updatedInputReady);
+inputSession.update({scale:3});
+await updatedInputPromise;
+assert.equal(inputError,undefined,inputError?.message);
+const changedInputContext=await inputSession.getContext();
+assert.equal(changedInputContext.variables.scaledValue,bars.at(-1).close*3,
+  'changing a UI input must update the calculation result using the new value');
+assert.equal(inputModelCount,2,
+  'one input edit must produce one new model without replacing the Vela execution session');
+inputSession.stop();
+
 // Stopping while a forced refresh is pending must cancel both the refresh
 // result and the update callback waiting on it.
 const stopPending = [];
