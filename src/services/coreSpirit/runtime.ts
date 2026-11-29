@@ -271,6 +271,8 @@ export class CoreSpiritRuntime {
   private indicatorMemo = new Map<string, unknown>();
   private outputCount = 0;
   private dataMemo = new Map<string, unknown>();
+  /** Batch-only resolver values valid for the current executeBlock call. */
+  private readonly prefetchedDataMemo = new Map<string, unknown>();
   private readonly uniqueRequestContexts = new Set<string>();
   private readonly maxUniqueRequestContexts = 40;
   private readonly uiRuntime = new CoreSpiritUiRuntime();
@@ -1720,6 +1722,18 @@ export class CoreSpiritRuntime {
     return validated;
   }
 
+  private prefetchedDataMemoKey(
+    request: CoreSpiritDataRequest,
+    barIndex: number,
+    alignment: CoreSpiritDataAlignment,
+  ): string {
+    const canonical=this.canonicalDataRequest(request);
+    return JSON.stringify([
+      'prefetched-market-request',barIndex,canonical.symbol,canonical.timeframe,
+      canonical.field,canonical.offset ?? 0,alignment,
+    ]);
+  }
+
   /**
    * Scope memoized MTF values to the exact canonical host dataset revision.
    * A provider correction can therefore invalidate a request at the same bar
@@ -1747,6 +1761,7 @@ export class CoreSpiritRuntime {
   }
 
   private prefetchTradingNativeData(barIndex:number, asOfTimestamp:number): void {
+    this.prefetchedDataMemo.clear();
     const plan=this.compiledIr?.tradingNativePlan;
     const batchResolver=this.dataResolver?.requestBatch;
     if(!plan?.dataDependencies.length || !batchResolver) return;
@@ -1783,8 +1798,10 @@ export class CoreSpiritRuntime {
       const request=requests[i]!;
       const snapshot=this.validateDataRequestSnapshot(snapshots[i],context,request);
       if(!snapshot) continue;
+      const value=snapshot.value ?? null;
+      this.prefetchedDataMemo.set(this.prefetchedDataMemoKey(request,barIndex,'last-confirmed'),value);
       const key=this.dataRequestMemoKey(request,barIndex,'last-confirmed');
-      if(key!==undefined) this.dataMemo.set(key,snapshot.value ?? null);
+      if(key!==undefined) this.dataMemo.set(key,value);
     }
   }
 
@@ -2358,6 +2375,8 @@ export class CoreSpiritRuntime {
               symbol,timeframe,field:field as CoreSpiritDataRequest['field'],offset:0,
             });
             if(!this.admitUniqueRequestContext(request.symbol,request.timeframe,field,alignment)) return finish(null);
+            const prefetchedKey=this.prefetchedDataMemoKey(request,index,alignment);
+            if(this.prefetchedDataMemo.has(prefetchedKey)) return finish(this.prefetchedDataMemo.get(prefetchedKey));
             const memoKey=this.dataRequestMemoKey(request,index,alignment);
             if(memoKey!==undefined && this.dataMemo.has(memoKey)) return finish(this.dataMemo.get(memoKey));
             const ctx: CoreSpiritDataResolutionContext={
@@ -2394,11 +2413,13 @@ export class CoreSpiritRuntime {
       if(!this.admitUniqueRequestContext(request.symbol,request.timeframe,field,alignment)) return finish(null);
       // A developing sample is accepted only from the active realtime execution clock.
       if(alignment==='developing' && this.executionContext.mode!=='realtime') return finish(null);
+      const prefetchedKey=this.prefetchedDataMemoKey(request,index,alignment);
+      if(this.prefetchedDataMemo.has(prefetchedKey)) return finish(this.prefetchedDataMemo.get(prefetchedKey));
+      const key=this.dataRequestMemoKey(request,index,alignment);
+      if(key!==undefined && this.dataMemo.has(key)) return finish(this.dataMemo.get(key));
       const requestAt=this.dataResolver?.requestAt;
       const requestCurrent=this.dataResolver?.request;
       if(!requestAt&&!requestCurrent) return finish(null);
-      const key=this.dataRequestMemoKey(request,index,alignment);
-      if(key!==undefined && this.dataMemo.has(key)) return finish(this.dataMemo.get(key));
       const ctx:CoreSpiritDataResolutionContext={
         asOfTimestamp:this.toEpoch(bar.timestamp),baseSymbol:this.executionContext.symbol,
         baseTimeframe:this.executionContext.timeframe,executionMode:this.executionContext.mode,
