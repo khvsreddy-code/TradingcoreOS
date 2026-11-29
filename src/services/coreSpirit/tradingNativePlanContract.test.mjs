@@ -32,6 +32,27 @@ assert.ok(graphSyntax.ir?.tradingNativePlan.multiTimeframe);
 assert.ok(graphSyntax.ir?.tradingNativePlan.dataGraph.minimumTimeframes.some((item) => item.timeframe === '15m'));
 assert.ok(graphSyntax.ir?.tradingNativePlan.dataGraph.nodes.some((item) => item.timeframe === '1D'));
 
+const securityPlan = compiler.compileSource(`
+let bankHtf = request.security("NSE:NIFTYBANK", "15m", "close");
+let niftyIntrabars = request.security_lower_tf("NSE:NIFTY50", "1m", "low");
+let dailyClose = request("NSE:FINNIFTY", "1D", "close");
+`, 'trading-native-request-security');
+assert.equal(securityPlan.diagnostics.filter((d) => d.severity === 'error').length, 0);
+const securityDependencies=securityPlan.ir?.tradingNativePlan.dataDependencies ?? [];
+assert.deepEqual(
+  securityDependencies.map((dep) => dep.id).sort(),
+  [
+    'market:NSE:FINNIFTY:1D',
+    'market:NSE:NIFTY50:1m',
+    'market:NSE:NIFTYBANK:15m',
+  ],
+  'request.security and request.security_lower_tf must enter the shared secondary candle dependency plan',
+);
+assert.ok(securityDependencies.every(dep => dep.domain==='market' && dep.batchable),
+  'OHLCV request dependencies must be eligible for canonical batch prefetch');
+assert.ok(securityPlan.ir?.tradingNativePlan.multiSymbol && securityPlan.ir?.tradingNativePlan.multiTimeframe,
+  'request-only scripts must advertise multi-symbol and multi-timeframe requirements');
+
 const structures = compiler.compileSource(`
 let ob = market("NSE:NIFTY50").orderbook;
 let fp = market("NSE:NIFTY50").footprint;
