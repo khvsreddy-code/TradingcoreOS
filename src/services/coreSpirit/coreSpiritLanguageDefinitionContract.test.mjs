@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { CoreSpiritParser } from './parser.ts';
 import { parseWithCoreSpiritFrontend } from './frontends.ts';
+import { CoreSpiritIncrementalCompiler } from './incrementalCompiler.ts';
+import { CoreSpiritEditorModel } from './editorModel.ts';
 import { compileCoreSpirit, executeCoreSpirit, parseCoreSpirit, parseCoreSpiritDetailed } from './coreSpiritPipeline.ts';
 import { validateCoreSpiritIr } from './irContract.ts';
 import { CoreSpiritRuntime } from './runtime.ts';
@@ -266,6 +268,16 @@ const invalidEditionFrontend = parseWithCoreSpiritFrontend(
 assert.equal(invalidEditionFrontend.ast,undefined);
 assert.equal(invalidEditionFrontend.diagnostics[0]?.code,'EDITION_UNSUPPORTED',
   'direct frontend consumers must receive edition diagnostics without relying on compileSource');
+const incrementalSwitchCompiled = new CoreSpiritIncrementalCompiler().compile(
+  nativeSwitchSource,
+  'language-native-switch-incremental',
+);
+assert.ok(incrementalSwitchCompiled.ir,'incremental compilation must retain the source edition');
+assert.deepEqual(incrementalSwitchCompiled.diagnostics.filter(item=>item.severity==='error'),[]);
+const switchEditor = new CoreSpiritEditorModel('');
+switchEditor.updateSource(nativeSwitchSource);
+assert.equal(switchEditor.getSnapshot().diagnostics.filter(item=>item.severity==='error').length,0,
+  'editor repaint analysis must strip the edition header without losing parser offsets');
 
 const beginnerSurface = [
   'indicator "Trend Geometry" {',
