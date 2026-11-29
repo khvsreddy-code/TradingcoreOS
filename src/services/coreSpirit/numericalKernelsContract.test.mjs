@@ -343,7 +343,7 @@ executeCoreSpiritPineArrayBuiltin('pine.array.set',[pineArrayCopy,0,99]);
 assert.equal(pineArray[0],1,'array.copy must produce independent mutation identity');
 assert.throws(()=>executeCoreSpiritPineArrayBuiltin('pine.array.get',[pineArray,99]),/outside the array/);
 assert.throws(()=>executeCoreSpiritPineArrayBuiltin('pine.array.from',[1,'two']),/common element type/);
-assert.throws(()=>executeCoreSpiritPineArrayBuiltin('pine.array.new',[16385]),/16,384 element limit/);
+assert.throws(()=>executeCoreSpiritPineArrayBuiltin('pine.array.new',[16385]),/must be an integer between 0 and 16384/);
 for(const member of ['new','from','get','set','push','pop','size','clear','copy','shift','unshift','insert','remove','reverse','sort','sort_indices','slice','includes','indexof','lastindexof','concat','fill','first','last','join','sum','avg','min','max','some','every','binary_search','binary_search_leftmost','binary_search_rightmost']){
   const definition=getPineV6BuiltinDefinition('array',member);
   assert.ok(definition&&pineV6BuiltinIsExecutable(definition),'array.'+member+' must be registered as executable');

@@ -259,7 +259,7 @@ const defaultEditionSwitch = compileCoreSpirit(
   nativeSwitchSource.replace('edition@1.2\n',''),
   'language-native-switch-default-edition',
 );
-assert.ok(defaultEditionSwitch.diagnostics.some(item=>item.message.includes('requires edition@1.2')));
+assert.ok(defaultEditionSwitch.diagnostics.some(item=>item.message.includes('require edition@1.2')));
 assert.equal(defaultEditionSwitch.ir,undefined);
 const invalidEditionFrontend = parseWithCoreSpiritFrontend(
   'corescript',
