@@ -50,7 +50,7 @@ function normalizeSharedSecondaryRows(rows: readonly VelaOhlcv[]): CoreSpiritMar
   return normalized;
 }
 
-function publishCoreSpiritWorkerAlerts(outputs:readonly CoreSpiritObject[]):number{
+export function publishCoreSpiritWorkerAlerts(outputs:readonly CoreSpiritObject[]):number{
   let published=0;
   for(const output of outputs){
     if(output.kind!=='event'||output.name!=='coreSpirit.alert')continue;
