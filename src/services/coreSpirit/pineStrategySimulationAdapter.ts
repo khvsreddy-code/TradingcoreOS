@@ -67,12 +67,25 @@ function isPositive(value:number|undefined):value is number{
   return value!==undefined&&Number.isFinite(value)&&value>0;
 }
 
+function simulationTimeframeDurationMs(value:string):number{
+  const raw=String(value??'').trim();
+  if(/^\\d+$/.test(raw))return Number(raw)*60_000;
+  const match=/^(\\d+)\\s*(s|sec|m|min|h|hr|d|day|w|week)$/i.exec(raw);
+  if(!match)return 0;
+  const amount=Number(match[1]),unit=match[2]!.toLowerCase();
+  if(['s','sec'].includes(unit))return amount*1_000;
+  if(['m','min'].includes(unit))return amount*60_000;
+  if(['h','hr'].includes(unit))return amount*3_600_000;
+  if(['d','day'].includes(unit))return amount*86_400_000;
+  return amount*604_800_000;
+}
+
 /** Convert VM-emitted Pine strategy commands into simulator actions only.
  * No live order-intent, execution gateway or broker adapter is imported here.
  */
 export function coreSpiritPineStrategyCommandsToSimulationActions(
   outputs:readonly unknown[],
-  options:Pick<CoreSpiritPineStrategySimulationInput,'defaultQuantity'|'tickSizeBySymbol'|'instrumentRules'|'datasets'>,
+  options:Pick<CoreSpiritPineStrategySimulationInput,'defaultQuantity'|'tickSizeBySymbol'|'instrumentRules'|'datasets'|'config'>,
 ):Readonly<{actions:readonly SimulationAction[];diagnostics:readonly string[]}>{
   if(!isPositive(options.defaultQuantity))throw new Error('defaultQuantity must be finite and positive.');
   const actions:SimulationAction[]=[],diagnostics:string[]=[],seen=new Set<string>();
@@ -96,6 +109,19 @@ export function coreSpiritPineStrategyCommandsToSimulationActions(
       actions.push({kind:'reject',signalTimeMs,sequence:seq,orderId,signalId,symbol,side,reason});
       diagnostics.push(command.command+': '+reason);
     };
+    if(options.config?.executionDetail==='lower-timeframe'){
+      const sourceDataset=options.datasets.find(dataset=>dataset.symbol.trim().toUpperCase()===symbol.trim().toUpperCase());
+      const baseTimeframe=sourceDataset?.timeframe??command.timeframe;
+      const duration=simulationTimeframeDurationMs(baseTimeframe);
+      if(!sourceDataset||duration<=0){
+        reject('Lower-timeframe execution requires a validated base dataset and supported chart timeframe.');
+        continue;
+      }
+      // Pine's historical calculation is evaluated at the parent candle close;
+      // convert its open-time command stamp to that close boundary so the
+      // Bar Magnifier can execute on the first eligible lower-timeframe bar.
+      signalTimeMs+=duration;
+    }
     const quantity=numberAt(args,2);
     if(command.command==='entry'||command.command==='order'){
       const entryId=stringAt(args,0),direction=stringAt(args,1)?.toLowerCase();
@@ -208,7 +234,11 @@ export type CoreSpiritPineStrategyBacktestInput=Readonly<{
   strategyId?:string;
   runId:string;
   artifact:CoreSpiritExecutableArtifact;
-  dataset:CoreSpiritMarketDataset;
+  dataset:CoreSpiritMarketDataset & Readonly<{
+    intrabarBars?:SimulationDataset['intrabarBars'];
+    intrabarTimeframe?:string;
+    intrabarComplete?:boolean;
+  }>;
   defaultQuantity:number;
   tickSizeBySymbol?:Readonly<Record<string,number>>;
   instrumentRules?:Readonly<Record<string,SimulationInstrumentRule>>;
@@ -239,6 +269,9 @@ export function runCoreSpiritPineStrategyBacktest(
     bars:input.dataset.bars.map(bar=>({
       timestamp:bar.timestamp,open:bar.open,high:bar.high,low:bar.low,close:bar.close,volume:bar.volume,
     })),
+    ...(input.dataset.intrabarBars?{intrabarBars:input.dataset.intrabarBars}:{}),
+    ...(input.dataset.intrabarTimeframe?{intrabarTimeframe:input.dataset.intrabarTimeframe}:{}),
+    ...(input.dataset.intrabarComplete!==undefined?{intrabarComplete:input.dataset.intrabarComplete}:{}),
   }];
   const result=runCoreSpiritPineStrategySimulation({
     strategyId:input.strategyId??input.artifact.sourceId,
