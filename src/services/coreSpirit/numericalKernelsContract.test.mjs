@@ -23,6 +23,8 @@ import { executeCoreSpiritPineColorBuiltin } from './pineColorBuiltins.ts';
 import { CoreSpiritCompiler } from './compiler.ts';
 import { CoreSpiritRuntime } from './runtime.ts';
 import { executeCoreSpiritPineArrayBuiltin } from './pineArrayBuiltins.ts';
+import { executeCoreSpiritPineMatrixBuiltin } from './pineMatrixBuiltins.ts';
+import { executeCoreSpiritPineMapBuiltin } from './pineMapBuiltins.ts';
 
 const close = (actual, expected, epsilonOrMessage = 1e-9, message) => {
   const epsilon = typeof epsilonOrMessage === 'number' ? epsilonOrMessage : 1e-9;
@@ -354,6 +356,92 @@ const pineArrayExecution=new CoreSpiritRuntime({sourceId:'pine-array-runtime-con
 assert.equal(pineArrayExecution.state.locals.firstValue,1);
 assert.equal(pineArrayExecution.state.locals.count,4);
 assert.deepEqual(pineArrayExecution.state.locals.values,[1,2,3,4]);
+
+// Pine matrix adapter: shared dense Float64Array storage, checked shape/index
+// semantics, partial-pivot determinant/inverse, and row/column range filling.
+const pineMatrix=executeCoreSpiritPineMatrixBuiltin('pine.matrix.new',[2,2,0]).value;
+executeCoreSpiritPineMatrixBuiltin('pine.matrix.set',[pineMatrix,0,0,4]);
+executeCoreSpiritPineMatrixBuiltin('pine.matrix.set',[pineMatrix,0,1,7]);
+executeCoreSpiritPineMatrixBuiltin('pine.matrix.set',[pineMatrix,1,0,2]);
+executeCoreSpiritPineMatrixBuiltin('pine.matrix.set',[pineMatrix,1,1,6]);
+assert.equal(executeCoreSpiritPineMatrixBuiltin('pine.matrix.rows',[pineMatrix]).value,2);
+assert.equal(executeCoreSpiritPineMatrixBuiltin('pine.matrix.columns',[pineMatrix]).value,2);
+assert.equal(executeCoreSpiritPineMatrixBuiltin('pine.matrix.get',[pineMatrix,0,1]).value,7);
+close(executeCoreSpiritPineMatrixBuiltin('pine.matrix.det',[pineMatrix]).value,10);
+const pineMatrixInverse=executeCoreSpiritPineMatrixBuiltin('pine.matrix.inv',[pineMatrix]).value;
+close(pineMatrixInverse.data[0],0.6);
+close(pineMatrixInverse.data[1],-0.7);
+close(pineMatrixInverse.data[2],-0.2);
+close(pineMatrixInverse.data[3],0.4);
+const identityMatrix=executeCoreSpiritPineMatrixBuiltin('pine.matrix.mult',[pineMatrix,pineMatrixInverse]).value;
+assert.equal(executeCoreSpiritPineMatrixBuiltin('pine.matrix.is_identity',[identityMatrix]).value,true);
+assert.equal(executeCoreSpiritPineMatrixBuiltin('pine.matrix.trace',[identityMatrix]).value,2);
+const matrixCopy=executeCoreSpiritPineMatrixBuiltin('pine.matrix.copy',[pineMatrix]).value;
+executeCoreSpiritPineMatrixBuiltin('pine.matrix.fill',[matrixCopy,5,0,2,0,1]);
+assert.equal(matrixCopy.data[0],5);
+assert.equal(matrixCopy.data[2],5);
+assert.equal(pineMatrix.data[0],4,'matrix.copy must own independent storage');
+assert.throws(()=>executeCoreSpiritPineMatrixBuiltin('pine.matrix.get',[pineMatrix,2,0]),/must be an integer/);
+assert.throws(()=>executeCoreSpiritPineMatrixBuiltin('pine.matrix.inv',[
+  Object.freeze({kind:'matrix',rows:2,columns:2,data:Float64Array.from([1,2,2,4])}),
+]),/singular matrix/);
+for(const member of ['new','rows','columns','get','set','add','mult','transpose','det','inv','sum','avg','copy','fill','trace','is_diagonal','is_identity','is_symmetric','is_zero','is_equal']){
+  const definition=getPineV6BuiltinDefinition('matrix',member);
+  assert.ok(definition&&pineV6BuiltinIsExecutable(definition),'matrix.'+member+' must be executable');
+  assert.equal(resolveCoreSpiritLibraryCall('matrix',member)?.entry.status,'builtin','matrix.'+member+' must resolve canonically');
+}
+
+// Pine map adapter: primitive keys, insertion-order iteration, previous-value
+// returns, missing-key behavior and independent shallow copies.
+const pineMap=executeCoreSpiritPineMapBuiltin('pine.map.new',[]).value;
+assert.equal(executeCoreSpiritPineMapBuiltin('pine.map.put',[pineMap,'alpha',1]).value,null);
+assert.equal(executeCoreSpiritPineMapBuiltin('pine.map.put',[pineMap,2,'two']).value,null);
+assert.equal(executeCoreSpiritPineMapBuiltin('pine.map.put',[pineMap,'alpha',3]).value,1);
+assert.equal(executeCoreSpiritPineMapBuiltin('pine.map.get',[pineMap,'alpha']).value,3);
+assert.equal(executeCoreSpiritPineMapBuiltin('pine.map.contains',[pineMap,'missing']).value,false);
+assert.equal(executeCoreSpiritPineMapBuiltin('pine.map.size',[pineMap]).value,2);
+assert.deepEqual(executeCoreSpiritPineMapBuiltin('pine.map.keys',[pineMap]).value,['alpha',2]);
+assert.deepEqual(executeCoreSpiritPineMapBuiltin('pine.map.values',[pineMap]).value,[3,'two']);
+const pineMapCopy=executeCoreSpiritPineMapBuiltin('pine.map.copy',[pineMap]).value;
+assert.equal(executeCoreSpiritPineMapBuiltin('pine.map.remove',[pineMapCopy,'alpha']).value,3);
+assert.equal(executeCoreSpiritPineMapBuiltin('pine.map.contains',[pineMap,'alpha']).value,true,
+  'map.copy must preserve independent mutation identity');
+assert.throws(()=>executeCoreSpiritPineMapBuiltin('pine.map.put',[pineMap,{},'bad']),/primitive key/);
+for(const member of ['new','put','get','remove','contains','keys','values','size','clear','copy','put_all']){
+  const definition=getPineV6BuiltinDefinition('map',member);
+  assert.ok(definition&&pineV6BuiltinIsExecutable(definition),'map.'+member+' must be executable');
+  assert.equal(resolveCoreSpiritLibraryCall('map',member)?.entry.status,'builtin','map.'+member+' must resolve canonically');
+}
+
+// Both namespaces compile through the single Pine frontend, emit canonical IR,
+// and execute with observable matrix/map values through the same CoreSpirit VM.
+const matrixMapSource=[
+  'let matrixId = matrix.new(2, 2, 1)',
+  'matrix.set(matrixId, 0, 0, 4)',
+  'let matrixCell = matrix.get(matrixId, 0, 0)',
+  'let matrixDet = matrix.det(matrixId)',
+  'let matrixRows = matrix.rows(matrixId)',
+  'let matrixInverse = matrix.inv(matrixId)',
+  'let mapId = map.new()',
+  'map.put(mapId, "x", 10)',
+  'let previousMapValue = map.put(mapId, "x", 20)',
+  'let mappedValue = map.get(mapId, "x")',
+  'let mapKeys = map.keys(mapId)',
+  'let mapSize = map.size(mapId)',
+].join('\\n');
+const matrixMapAst=new CoreSpiritParser(matrixMapSource).parse();
+const matrixMapCompiled=new CoreSpiritCompiler().compile(matrixMapAst,'pine-matrix-map-runtime',{frontend:'pine-v6'});
+assert.deepEqual(matrixMapCompiled.diagnostics.filter(item=>item.severity==='error'),[],
+  'matrix/map calls must compile through the shared compiler: '+matrixMapCompiled.diagnostics.map(item=>item.message).join('; '));
+assert.ok(matrixMapCompiled.ir,'matrix/map source must produce canonical executable IR');
+const matrixMapExecution=new CoreSpiritRuntime({sourceId:'pine-matrix-map-runtime'}).executeIr(matrixMapCompiled.ir,pineTaBars);
+assert.equal(matrixMapExecution.state.locals.matrixCell,4);
+assert.equal(matrixMapExecution.state.locals.matrixRows,2);
+close(matrixMapExecution.state.locals.matrixDet,3);
+assert.equal(matrixMapExecution.state.locals.previousMapValue,10);
+assert.equal(matrixMapExecution.state.locals.mappedValue,20);
+assert.deepEqual(matrixMapExecution.state.locals.mapKeys,['x']);
+assert.equal(matrixMapExecution.state.locals.mapSize,1);
 
 const pineTaAst=new CoreSpiritParser('let average = ta.sma(close, 3)').parse();
 const pineTaCompile=new CoreSpiritCompiler().compile(pineTaAst,'pine-ta-call-contract',{frontend:'pine-v6'});
