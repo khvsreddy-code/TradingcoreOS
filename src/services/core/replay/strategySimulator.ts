@@ -152,6 +152,8 @@ function normalizeInstrumentRules(input?:Readonly<Record<string,SimulationInstru
       if(!session.timezone||!Number.isInteger(session.openMinute)||!Number.isInteger(session.closeMinute)||
          session.openMinute<0||session.openMinute>=1440||session.closeMinute<=session.openMinute||session.closeMinute>1440)
         throw new Error(symbol+' session window or timezone is invalid.');
+      try{new Intl.DateTimeFormat('en-US',{timeZone:session.timezone});}
+      catch{throw new Error(symbol+' session timezone must be a valid IANA timezone.');}
       if(session.weekdays?.some(day=>!Number.isInteger(day)||day<0||day>6))throw new Error(symbol+' session weekdays must be 0-6.');
       if(session.holidays?.some(day=>!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)))throw new Error(symbol+' session holidays must use YYYY-MM-DD.');
       for(const [date,window] of Object.entries(session.specialSessions??{})){
