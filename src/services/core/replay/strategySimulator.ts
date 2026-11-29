@@ -338,7 +338,7 @@ export function runStrategySimulation(input:{
     return lotFloor(Math.max(0,max),lotSizeFor(intent.symbol));
   };
   const execute=(args:{orderId:string;signalId:string;symbol:string;side:SimulationSide;qty:number;price:number;original:SimulationIntent;current:SimulationIntent;
-    requestedTotal:number;remainingAfter:number;feeState:{fixedFeeCharged:boolean};time:number;barIndex:number;phase:'open'|'intrabar';protective:boolean;partial:boolean;tag?:string}):{opened:number;closed:number}=>{
+    requestedTotal:number;remainingAfter:number;feeState:{fixedFeeCharged:boolean};time:number;barIndex:number;phase:'open'|'intrabar';protective:boolean;partial:boolean;settlement?:boolean;tag?:string}):{opened:number;closed:number}=>{
     const qty=lotFloor(args.qty,lotSizeFor(args.symbol)),notional=qty*args.price;
     const fixed=args.feeState.fixedFeeCharged?0:config.brokeragePerOrder,brokerage=notional*config.brokerageBps/10_000;
     const exchange=notional*config.exchangeFeeBps/10_000,tax=notional*config.taxesBps/10_000,fee=fixed+brokerage+exchange+tax;
@@ -363,7 +363,7 @@ export function runStrategySimulation(input:{
       else if(Math.sign(next)!==Math.sign(old)){opened=Math.abs(next);p.averagePrice=args.price;p.entryFees=Math.max(0,fee-exitFee);p.entryOrderId=args.orderId;p.entrySignalId=args.signalId;p.entryId=args.current.entryId??args.current.tag??args.current.orderId;p.entryCount=0;p.entryTimestampMs=args.time;}
     }
     p.quantity=Math.abs(next)<1e-10?0:next;
-    record({eventType:args.protective?'protective_exit':args.partial?'partial_fill':'fill',orderId:args.orderId,signalId:args.signalId,
+    record({eventType:args.settlement?'expiry_settlement':args.protective?'protective_exit':args.partial?'partial_fill':'fill',orderId:args.orderId,signalId:args.signalId,
       symbol:args.symbol,side:args.side,originalIntent:args.original,currentIntent:args.current,requestedQuantity:args.requestedTotal,filledQuantity:qty,
       remainingQuantity:Math.max(0,args.remainingAfter),fillPrice:rounded(args.price),notional:rounded(notional),fee:rounded(fee),
       costs:Object.freeze({fixedBrokerage:rounded(fixed),brokerage:rounded(brokerage),exchangeFees:rounded(exchange),taxes:rounded(tax)}),
@@ -427,7 +427,7 @@ export function runStrategySimulation(input:{
         limitPrice:undefined,stopPrice:undefined,stopLossPrice:undefined,takeProfitPrice:undefined});
       execute({orderId:id,signalId:b.intent.signalId,symbol:b.symbol,side,qty,price,original:b.intent,current:synthetic,
         requestedTotal:b.remaining,remainingAfter:Math.max(0,b.remaining-qty),feeState:b,time:frame.time,barIndex:frame.index,phase,
-        protective:true,partial:qty<b.remaining,tag:targetExit?'take-profit':'stop-loss'});
+        protective:true,partial:qty<b.remaining,tag:targetExit?'take-profit':b.trailingActive&&b.trailActivation!==undefined?'trailing-stop':'stop-loss'});
       b.remaining=lotFloor(b.remaining-qty,lotSizeFor(b.symbol));liquidity.set(b.symbol,lotFloor(available-qty,lotSizeFor(b.symbol)));
       if(b.ocaGroup){
         for(const [siblingId,sibling] of [...brackets])if(siblingId!==id&&sibling.ocaGroup===b.ocaGroup){
@@ -778,7 +778,42 @@ export function runStrategySimulation(input:{
       details:Object.freeze({cash:rounded(cash),equity:rounded(eq),grossExposure:rounded(ex)})});
   }
 
+  // Cash-settled index options are settled only when the host supplies a
+  // verified CE/PE contract, strike, underlying and expiry timestamp. Missing
+  // underlying data is an auditable rejection, never an assumed zero payoff.
   const last=frames[frames.length-1]!;
+  for(const [symbol,rule] of Object.entries(instrumentRules)){
+    if(rule.instrumentType!=='option'||rule.expirySettlement!=='cash'||rule.expiryTimestampMs===undefined||
+       rule.expiryTimestampMs>last.time||expiredInstruments.has(symbol))continue;
+    expiredInstruments.add(symbol);
+    const position=positions.get(symbol);
+    if(!position||position.quantity===0)continue;
+    const underlying=String(rule.underlyingSymbol??'').trim().toUpperCase();
+    const underlyingMark=marks.get(underlying)??[...marks.entries()].find(([key])=>key.trim().toUpperCase()===underlying)?.[1];
+    if(!Number.isFinite(underlyingMark)){
+      record({eventType:'order_rejected',orderId:'expiry:'+symbol,signalId:'expiry:'+symbol,symbol,
+        reason:'Cash expiry settlement requires a marked underlying at or before the host-supplied expiry timestamp.',
+        timestampMs:rule.expiryTimestampMs,barIndex:last.index,phase:'bar-close'});
+      continue;
+    }
+    const intrinsic=rule.optionType==='CE'
+      ?Math.max(0,Number(underlyingMark)-Number(rule.strikePrice))
+      :Math.max(0,Number(rule.strikePrice)-Number(underlyingMark));
+    const quantity=lotFloor(Math.abs(position.quantity),lotSizeFor(symbol));
+    if(quantity<=0)continue;
+    const side:SimulationSide=position.quantity>0?'sell':'buy';
+    const orderId='expiry-settlement:'+symbol+':'+rule.expiryTimestampMs;
+    const intent:SimulationIntent=Object.freeze({
+      orderId,signalId:'expiry:'+symbol,symbol,side,type:'market',quantity,
+      entryId:position.entryId,tag:'cash-expiry-settlement',
+    });
+    execute({
+      orderId,signalId:intent.signalId,symbol,side,qty:quantity,price:intrinsic,
+      original:intent,current:intent,requestedTotal:quantity,remainingAfter:0,
+      feeState:{fixedFeeCharged:false},time:rule.expiryTimestampMs,barIndex:last.index,
+      phase:'intrabar',protective:false,partial:false,settlement:true,tag:'cash-expiry-settlement',
+    });
+  }
   for(const order of orders.values())if(active(order.status)){
     order.status='expired';record({eventType:'order_expired',orderId:order.intent.orderId,signalId:order.intent.signalId,symbol:order.intent.symbol,
       side:order.intent.side,originalIntent:order.original,currentIntent:order.intent,remainingQuantity:order.remaining,
