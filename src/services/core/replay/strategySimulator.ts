@@ -243,6 +243,9 @@ function timelineOf(
     const validated=validateReplayBars([...d.bars]);
     if(!validated.valid||!validated.normalizedBars.length)throw new Error('Invalid replay dataset '+symbol+': '+validated.errors.join('; '));
     if(d.timeframe.length>32)throw new Error('Timeframe name is too long.');
+    if(executionDetail==='tick'&&validated.normalizedBars.some(bar=>
+      Number(bar.open)!==Number(bar.high)||Number(bar.open)!==Number(bar.low)||Number(bar.open)!==Number(bar.close)))
+      throw new Error('Tick execution requires one-price observations (open=high=low=close); OHLC candles are not valid tick evidence.');
     const session=instrumentRules[normalizedSymbol]?.session;
     const baseDuration=simulationTimeframeDurationMs(d.timeframe);
     if(baseDuration<=0)throw new Error('Unsupported chart timeframe for simulation dataset '+symbol+'.');
