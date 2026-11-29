@@ -90,15 +90,21 @@ assert.equal(bounded.size, 0, 'disposing a visual store releases every retained 
 const graph = new CoreSpiritVisualSceneGraph('graph-source');
 const root = graph.zone({ id:'root', top:110, bottom:100, left:1, right:2 });
 const child = graph.zone({ id:'child', top:90, bottom:80, left:2, right:3 });
-graph.attach(child.id, root.id);
+graph.attach('child', 'root');
 assert.equal(graph.size, 2);
 assert.equal(graph.has('root'), true, 'the public graph API resolves source-local IDs');
 assert.equal(graph.get('root').id, 'graph-source:root');
+graph.setStyle('child', { opacity:0.5 });
+assert.equal(graph.get('child').style.opacity, 0.5,
+  'unqualified public IDs are normalized consistently for retained graph mutations');
 assert.equal(graph.collectGarbage(new Set(['child'])), 1,
   'the actual retained scene graph exposes mark-and-sweep cleanup to its owner');
 assert.equal(graph.size, 1);
 assert.equal(graph.get('child').parentId, undefined,
   'graph collection preserves a live child while detaching its collected parent');
+graph.remove('child');
+assert.equal(graph.size, 0, 'remove accepts source-local IDs and releases retained graph objects');
+graph.zone({ id:'temporary', top:20, bottom:10 });
 graph.clear();
 assert.equal(graph.size, 0, 'disposing the graph clears all retained scene objects');
 
