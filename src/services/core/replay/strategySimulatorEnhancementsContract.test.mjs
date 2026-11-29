@@ -222,4 +222,30 @@ assert.throws(()=>runStrategySimulation({
  actions:[],config:{executionDetail:'lower-timeframe'},
 }),/explicitly complete/,'incomplete lower-timeframe input is rejected instead of silently falling back to chart OHLC');
 
+
+const tickT0=Date.parse('2026-02-02T09:15:00.000Z');
+const tickT1=tickT0+1_000;
+assert.throws(()=>runStrategySimulation({
+ strategyId:'reject-ohlc-as-ticks',sourceProgramChecksum:checksum,datasetId:'tick-data',
+ datasets:[{symbol:'NSE:TEST',timeframe:'1s',bars:[
+  {timestamp:tickT0,open:100,high:101,low:99,close:100,volume:10},
+  {timestamp:tickT1,open:101,high:102,low:100,close:101,volume:10},
+ ]}],
+ actions:[],config:{executionDetail:'tick'},
+}),/one-price observations/,
+ 'OHLC candles cannot be mislabeled as tick-level execution evidence');
+const tickSimulation=runStrategySimulation({
+ strategyId:'one-price-tick-execution',sourceProgramChecksum:checksum,datasetId:'tick-data',
+ datasets:[{symbol:'NSE:TEST',timeframe:'1s',bars:[
+  {timestamp:tickT0,open:100,high:100,low:100,close:100,volume:10},
+  {timestamp:tickT1,open:101,high:101,low:101,close:101,volume:10},
+ ]}],
+ actions:[{kind:'submit',signalTimeMs:tickT0,sequence:1,intent:{
+   orderId:'tick-entry',signalId:'tick-signal',symbol:'NSE:TEST',side:'buy',type:'market',quantity:1,
+ }}],
+ config:{executionDetail:'tick',slippageBps:0,spreadBps:0,brokeragePerOrder:0,maxParticipationRate:1,allowShort:true},
+});
+assert.equal(tickSimulation.ledger.find(event=>event.eventType==='fill')?.timestampMs,tickT1,
+ 'tick mode fills on the next observed one-price tick, not the signal tick');
+
 console.log('STRATEGY_SIMULATOR_MARGIN_PYRAMIDING_OCA_OK');
