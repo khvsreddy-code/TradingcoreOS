@@ -189,6 +189,7 @@ const nativeSwitchSource = [
   '    case 9 => 20;',
   '    default => -1;',
   '  };',
+  '  let previousSelected = selected[1];',
   '}',
 ].join('\n');
 const nativeSwitchParsed = new CoreSpiritParser(nativeSwitchSource.replace('edition@1.2\n',''),{edition:'1.2'}).parseDetailed();
