@@ -107,6 +107,19 @@ type EventInput=Omit<SimulationLedgerEvent,'eventId'|'sequence'|'timestampMs'|'b
 function rounded(n:number):number{return Math.round((n+Number.EPSILON)*1e8)/1e8;}
 function finitePositive(v:unknown):v is number{return typeof v==='number'&&Number.isFinite(v)&&v>0;}
 function lotFloor(q:number,lot:number):number{return Math.max(0,Math.floor((q+1e-10)/lot)*lot);}
+function simulationTimeframeDurationMs(value:string):number{
+  const raw=String(value??'').trim();
+  if(/^\\d+$/.test(raw))return Number(raw)*60_000;
+  const match=/^(\\d+)\\s*(s|sec|m|min|h|hr|d|day|w|week)$/i.exec(raw);
+  if(!match)return 0;
+  const amount=Number(match[1]),unit=match[2]!.toLowerCase();
+  if(['s','sec'].includes(unit))return amount*1_000;
+  if(['m','min'].includes(unit))return amount*60_000;
+  if(['h','hr'].includes(unit))return amount*3_600_000;
+  if(['d','day'].includes(unit))return amount*86_400_000;
+  return amount*604_800_000;
+}
+
 function alignedToTick(price:number,tickSize:number):boolean{
   if(!Number.isFinite(price)||!Number.isFinite(tickSize)||tickSize<=0)return false;
   return Math.abs(price/tickSize-Math.round(price/tickSize))<=1e-7;
@@ -301,6 +314,12 @@ export function runStrategySimulation(input:{
     if(Number(b.open)!==Number(b.high)||Number(b.open)!==Number(b.low)||Number(b.open)!==Number(b.close))throw new Error('Tick mode requires one-price bars; provide actual tick data.');
   }
   const symbols=new Set(input.datasets.map(d=>d.symbol.trim().toUpperCase()));
+  const datasetEndBySymbol=new Map<string,number>();
+  for(const dataset of input.datasets){
+    const lastBar=dataset.bars.at(-1);
+    const duration=simulationTimeframeDurationMs(dataset.timeframe);
+    if(lastBar&&duration>0)datasetEndBySymbol.set(dataset.symbol.trim().toUpperCase(),replayTimestampMs(lastBar.timestamp)+duration);
+  }
   const expiredInstruments=new Set<string>();
   const orders=new Map<string,WorkingOrder>(),positions=new Map<string,Position>(),brackets=new Map<string,Bracket>(),marks=new Map<string,number>();
   const ledger:Array<SimulationLedgerEvent&{ordinal:number}>=[],trades:SimulationClosedTrade[]=[],equityCurve:Array<{timestampMs:number;cash:number;equity:number;grossExposure:number}>=[];
@@ -377,6 +396,8 @@ export function runStrategySimulation(input:{
   };
   const processBrackets=(frame:Frame,liquidity:Map<string,number>,newOnly:boolean):void=>{
     for(const [id,b] of [...brackets]){
+      const expiry=instrumentRules[b.symbol.trim().toUpperCase()]?.expiryTimestampMs;
+      if(expiry!==undefined&&frame.time>=expiry){brackets.delete(id);continue;}
       const bar=frame.bars.get(b.symbol);if(!bar||frame.time<b.activeAt)continue;
       const isNew=b.activeAt===frame.time;if(newOnly!==isNew)continue;
       const pos=positions.get(b.symbol);if(!pos||pos.quantity===0||Math.sign(pos.quantity)!==b.direction){brackets.delete(id);continue;}
@@ -448,7 +469,11 @@ export function runStrategySimulation(input:{
     const state:WorkingOrder={original,intent:original,signalTimeMs,sequence,status:'pending',filled:0,remaining:Number(original.quantity)||0,
       eligibleBars:0,stopTriggered:false,fixedFeeCharged:false,openedPosition:false,reversalAdjusted:false};
     orders.set(original.orderId,state);
-    const error=validateIntent(original,config,lotSizeFor(original.symbol),tickSizeFor(original.symbol))??(!symbols.has(original.symbol.trim().toUpperCase())?'No validated dataset exists for the order symbol.':undefined);
+    const instrumentRule=instrumentRules[original.symbol.trim().toUpperCase()];
+    const expired=instrumentRule?.expiryTimestampMs!==undefined&&signalTimeMs>=instrumentRule.expiryTimestampMs;
+    const error=expired?'Instrument has expired; new orders are not accepted after its host-supplied expiry timestamp.':
+      validateIntent(original,config,lotSizeFor(original.symbol),tickSizeFor(original.symbol))??
+      (!symbols.has(original.symbol.trim().toUpperCase())?'No validated dataset exists for the order symbol.':undefined);
     if(error){state.status='rejected';record({eventType:'order_rejected',orderId:original.orderId,signalId:original.signalId,symbol:original.symbol,
       side:original.side,originalIntent:original,currentIntent:original,requestedQuantity:original.quantity,reason:error,
       timestampMs:signalTimeMs,barIndex,phase:'bar-close'});}
@@ -654,6 +679,14 @@ export function runStrategySimulation(input:{
     const activeOrders=[...orders.values()].filter(o=>active(o.status)&&o.signalTimeMs<frame.time&&frame.bars.has(o.intent.symbol))
       .sort((a,b)=>a.signalTimeMs-b.signalTimeMs||a.sequence-b.sequence||a.intent.orderId.localeCompare(b.intent.orderId));
     for(const order of activeOrders){
+      const expiry=instrumentRules[order.intent.symbol.trim().toUpperCase()]?.expiryTimestampMs;
+      if(expiry!==undefined&&frame.time>=expiry){
+        order.status='expired';
+        record({eventType:'order_expired',orderId:order.intent.orderId,signalId:order.intent.signalId,symbol:order.intent.symbol,
+          side:order.intent.side,originalIntent:order.original,currentIntent:order.intent,remainingQuantity:order.remaining,
+          reason:'Instrument expiry was reached before the working order could fill.',timestampMs:expiry,barIndex:frame.index,phase:'intrabar'});
+        continue;
+      }
       const bar=frame.bars.get(order.intent.symbol)!;order.eligibleBars++;
       const candidate=findCandidate(order,bar,config.intrabarPolicy,frame.time,frame.index,record);
       if(!candidate){
@@ -783,13 +816,19 @@ export function runStrategySimulation(input:{
   // underlying data is an auditable rejection, never an assumed zero payoff.
   const last=frames[frames.length-1]!;
   for(const [symbol,rule] of Object.entries(instrumentRules)){
+    const datasetEnd=datasetEndBySymbol.get(symbol)??Number.NEGATIVE_INFINITY;
     if(rule.instrumentType!=='option'||rule.expirySettlement!=='cash'||rule.expiryTimestampMs===undefined||
-       rule.expiryTimestampMs>last.time||expiredInstruments.has(symbol))continue;
+       rule.expiryTimestampMs>datasetEnd||expiredInstruments.has(symbol))continue;
     expiredInstruments.add(symbol);
     const position=positions.get(symbol);
     if(!position||position.quantity===0)continue;
     const underlying=String(rule.underlyingSymbol??'').trim().toUpperCase();
-    const underlyingMark=marks.get(underlying)??[...marks.entries()].find(([key])=>key.trim().toUpperCase()===underlying)?.[1];
+    const underlyingDataset=input.datasets.find(dataset=>dataset.symbol.trim().toUpperCase()===underlying);
+    const underlyingDuration=underlyingDataset?simulationTimeframeDurationMs(underlyingDataset.timeframe):0;
+    const settlementBar=underlyingDataset?.bars
+      .filter(bar=>replayTimestampMs(bar.timestamp)+underlyingDuration<=rule.expiryTimestampMs!)
+      .at(-1);
+    const underlyingMark=settlementBar?Number(settlementBar.close):undefined;
     if(!Number.isFinite(underlyingMark)){
       record({eventType:'order_rejected',orderId:'expiry:'+symbol,signalId:'expiry:'+symbol,symbol,
         reason:'Cash expiry settlement requires a marked underlying at or before the host-supplied expiry timestamp.',
