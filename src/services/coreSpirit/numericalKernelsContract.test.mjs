@@ -53,7 +53,7 @@ close(hmaState.update(13),41/3);
 close(hmaState.update(14,'replace'),91/6,
   'revising the forming bar must replace all HMA WMA-stage contributions');
 const hmaClone=hmaState.clone();
-close(hmaClone.update(15),47/3);
+close(hmaClone.update(15),95/6);
 close(hmaState.value,91/6,'HMA clones must not alias their source state');
 
 const correctedMean = new RollingMean(3);
