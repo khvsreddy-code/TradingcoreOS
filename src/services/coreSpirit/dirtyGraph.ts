@@ -57,7 +57,7 @@ export interface CoreSpiritDirtyExecutionPlan {
 
 const RECURSIVE_TAIL_CALLS = new Set(['ema', 'rma', 'wilder', 'rsi', 'atr', 'vwap']);
 const FINITE_WINDOW_CALLS = new Set(['sma', 'wma', 'hma', 'cci', 'wpr', 'vwma', 'highest', 'lowest', 'stdev', 'variance', 'median', 'percentile', 'mad', 'beta', 'trendstrength']);
-const ONE_BAR_CHANGE_CALLS = new Set(['change', 'pctchange', 'cross', 'crossover', 'crossunder']);
+const ONE_BAR_CHANGE_CALLS = new Set(['change', 'pctchange', 'roc', 'cross', 'crossover', 'crossunder']);
 
 function normalizedCallName(name: string | undefined): string {
   return String(name || '').split('.').at(-1)?.toLowerCase() || '';

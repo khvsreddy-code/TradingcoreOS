@@ -553,6 +553,31 @@ close(executeCoreSpiritPineMathBuiltin('sigmoid',[0]).value,0.5);
 close(executeCoreSpiritPineMathBuiltin('sigmoid',[1,2]).value,1/(1+Math.exp(-2)));
 assert.throws(()=>executeCoreSpiritPineMathBuiltin('clamp',[1,5,2]),/must not exceed/);
 
+// ta.roc is percentage-scaled and uses the existing lag-ring state, including
+// same-bar replacement and zero-denominator handling.
+const rocBars=[
+ {timestamp:'2026-11-29T09:15:00+05:30',open:8,high:10,low:8,close:10,volume:100},
+ {timestamp:'2026-11-29T09:20:00+05:30',open:9,high:11,low:9,close:12,volume:100},
+ {timestamp:'2026-11-29T09:25:00+05:30',open:10,high:12,low:10,close:15,volume:100},
+];
+const rocCompiled=compilePineTa('roc','let rocValue = ta.roc(close, 2)');
+const rocRuntime=new CoreSpiritRuntime({sourceId:'pine-ta-roc-forming'});
+const rocFirst=rocRuntime.executeIr(rocCompiled.ir,rocBars);
+close(rocFirst.state.locals.rocValue,50);
+const revisedRoc=rocRuntime.executeIr(rocCompiled.ir,[...rocBars.slice(0,-1),{...rocBars[2],close:16}]);
+close(revisedRoc.state.locals.rocValue,60,
+  'ta.roc must revise the current source without appending a second lag sample');
+const zeroRocBars=[
+ {...rocBars[0],close:0},
+ {...rocBars[1],close:12},
+];
+const zeroRoc=compilePineTa('roc','let rocValue = ta.roc(close, 1)');
+const zeroRocResult=new CoreSpiritRuntime({sourceId:'pine-ta-roc-zero'}).executeIr(zeroRoc.ir,zeroRocBars);
+assert.equal(zeroRocResult.state.locals.rocValue,null,'zero prior value must produce na, not infinity');
+const rocDefinition=getPineV6BuiltinDefinition('ta','roc');
+assert.ok(rocDefinition&&pineV6BuiltinIsExecutable(rocDefinition));
+assert.equal(resolveCoreSpiritLibraryCall('ta','roc')?.entry.status,'builtin');
+
 const pineTaAst=new CoreSpiritParser('let average = ta.sma(close, 3)').parse();
 const pineTaCompile=new CoreSpiritCompiler().compile(pineTaAst,'pine-ta-call-contract',{frontend:'pine-v6'});
 assert.deepEqual(pineTaCompile.diagnostics,[],'TA calls must use the same Pine namespace lowering path');
