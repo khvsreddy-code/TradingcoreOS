@@ -5,6 +5,7 @@ import type { CoreSpiritIrProgram } from './ir';
 import { coreSpiritChecksum } from './artifact';
 import { CORE_SPIRIT_COMPILER_VERSION } from './VERSION';
 import type { CoreSpiritComponentRegistryLike } from './coreSpiritComponents';
+import { readCoreScriptEdition } from './languageEdition.js';
 
 export type CoreSpiritIncrementalCompileResult = CoreSpiritCompileResult & Readonly<{
   sourceHash: string;
@@ -59,8 +60,12 @@ export class CoreSpiritIncrementalCompiler {
       this.lastIr = cached.result.ir;
       return { ...cached.result, sourceHash: sourceHashValue, reusedAstNodes: 0, cacheHit: true, parseCacheHit: true, changedNodeIds: [] };
     }
+    const languageEdition=readCoreScriptEdition(source).edition;
     const parsed = this.ast.update(source);
-    const result = this.compiler.compile(parsed.ast, sourceId, { components: options.components });
+    const result = this.compiler.compile(parsed.ast, sourceId, {
+      components: options.components,
+      languageEdition,
+    });
     this.cache.set(hash, { result, ast: parsed.ast, parseDiagnostics: parsed.diagnostics });
     while (this.cache.size > this.maxCacheEntries) this.cache.delete(this.cache.keys().next().value!);
     const changedNodeIds = diffNodeIds(this.lastIr, result.ir);

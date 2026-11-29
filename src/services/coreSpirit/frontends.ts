@@ -40,10 +40,21 @@ export class CoreScriptFrontend implements CoreSpiritLanguageFrontend {
         parsed.ast.programKind=programDeclaration.kind;
         parsed.ast.programTitle=programDeclaration.title;
       }
-      const diagnostics=parsed.diagnostics.map(item => ({
-        severity:'error' as const, code:'SYNTAX_ERROR', message:item.message,
-        start:item.start, end:item.end, line:item.line, column:item.column,
-      }));
+      const diagnostics=[
+        ...edition.diagnostics.map(item=>({
+          severity:'error' as const,
+          code:item.code,
+          message:item.message,
+          start:item.start,
+          end:item.end,
+          line:item.line,
+          column:item.column,
+        })),
+        ...parsed.diagnostics.map(item => ({
+          severity:'error' as const, code:'SYNTAX_ERROR', message:item.message,
+          start:item.start, end:item.end, line:item.line, column:item.column,
+        })),
+      ];
       return {frontend:this.id,normalizedSource,ast:diagnostics.length ? undefined : parsed.ast,diagnostics};
     } catch(error) {
       const failure=error as {message?:string;position?:{offset?:number;line?:number;column?:number}};

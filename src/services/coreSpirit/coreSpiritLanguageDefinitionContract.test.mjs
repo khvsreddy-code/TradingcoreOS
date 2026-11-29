@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { CoreSpiritParser } from './parser.ts';
+import { parseWithCoreSpiritFrontend } from './frontends.ts';
 import { compileCoreSpirit, executeCoreSpirit, parseCoreSpirit, parseCoreSpiritDetailed } from './coreSpiritPipeline.ts';
 import { validateCoreSpiritIr } from './irContract.ts';
 import { CoreSpiritRuntime } from './runtime.ts';
@@ -258,6 +259,13 @@ const defaultEditionSwitch = compileCoreSpirit(
 );
 assert.ok(defaultEditionSwitch.diagnostics.some(item=>item.message.includes('requires edition@1.2')));
 assert.equal(defaultEditionSwitch.ir,undefined);
+const invalidEditionFrontend = parseWithCoreSpiritFrontend(
+  'corescript',
+  'edition@9.9\\nindicator "Unsupported Edition" { let value = 1; }',
+);
+assert.equal(invalidEditionFrontend.ast,undefined);
+assert.equal(invalidEditionFrontend.diagnostics[0]?.code,'EDITION_UNSUPPORTED',
+  'direct frontend consumers must receive edition diagnostics without relying on compileSource');
 
 const beginnerSurface = [
   'indicator "Trend Geometry" {',

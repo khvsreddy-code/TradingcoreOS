@@ -25,11 +25,17 @@ export function parseCoreSpiritStage(source:string):CoreSpiritParseStage {
 
 export function resolveCoreSpiritStage(ast:CoreSpiritAst):CoreSpiritNameResolution { return resolveCoreSpiritNames(ast); }
 export function typeCheckCoreSpiritStage(ast:CoreSpiritAst):CoreSpiritSemanticResult { return analyzeCoreSpirit(ast); }
-export function lowerCoreSpiritStage(ast:CoreSpiritAst, sourceId='coreSpirit'):CoreSpiritCompileResult { return new CoreSpiritCompiler().compile(ast,sourceId); }
+export function lowerCoreSpiritStage(
+  ast:CoreSpiritAst,
+  sourceId='coreSpirit',
+  options:{languageEdition?:'1.0'|'1.2'}={},
+):CoreSpiritCompileResult {
+  return new CoreSpiritCompiler().compile(ast,sourceId,options);
+}
 export function compileCoreSpiritStages(source:string, sourceId='coreSpirit'):CoreSpiritCompileResult {
   const parsed=parseCoreSpiritStage(source);
   if(parsed.diagnostics.length) return { diagnostics:parsed.diagnostics.map(d=>({severity:'error' as const,message:d.message,line:d.line,column:d.column,start:d.start,end:d.end,code:'SYNTAX_ERROR'})) };
-  return lowerCoreSpiritStage(parsed.ast,sourceId);
+  return lowerCoreSpiritStage(parsed.ast,sourceId,{languageEdition:readCoreScriptEdition(source).edition});
 }
 
 export function serializeCoreSpiritAst(ast:CoreSpiritAst):string {
