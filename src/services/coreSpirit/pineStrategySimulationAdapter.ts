@@ -8,6 +8,7 @@ import {
   type SimulationConfig,
   type SimulationDataset,
   type SimulationIntent,
+  type SimulationInstrumentRule,
   type StrategySimulationResult,
 } from '../core/replay/strategySimulator';
 
@@ -36,6 +37,7 @@ export type CoreSpiritPineStrategySimulationInput=Readonly<{
   /** Applied only when strategy.entry/order omit qty; declaration defaults are host supplied. */
   defaultQuantity:number;
   tickSizeBySymbol?:Readonly<Record<string,number>>;
+  instrumentRules?:Readonly<Record<string,SimulationInstrumentRule>>;
   config?:Partial<SimulationConfig>;
 }>;
 export type CoreSpiritPineStrategySimulationResult=Readonly<{
@@ -70,7 +72,7 @@ function isPositive(value:number|undefined):value is number{
  */
 export function coreSpiritPineStrategyCommandsToSimulationActions(
   outputs:readonly unknown[],
-  options:Pick<CoreSpiritPineStrategySimulationInput,'defaultQuantity'|'tickSizeBySymbol'|'datasets'>,
+  options:Pick<CoreSpiritPineStrategySimulationInput,'defaultQuantity'|'tickSizeBySymbol'|'instrumentRules'|'datasets'>,
 ):Readonly<{actions:readonly SimulationAction[];diagnostics:readonly string[]}>{
   if(!isPositive(options.defaultQuantity))throw new Error('defaultQuantity must be finite and positive.');
   const actions:SimulationAction[]=[],diagnostics:string[]=[],seen=new Set<string>();
@@ -122,9 +124,7 @@ export function coreSpiritPineStrategyCommandsToSimulationActions(
       const qty=numberAt(args,2),qtyPercent=numberAt(args,3),profit=numberAt(args,4),limit=numberAt(args,5),
         loss=numberAt(args,6),stop=numberAt(args,7);
       const trailPrice=numberAt(args,8),trailPoints=numberAt(args,9),trailOffset=numberAt(args,10);
-      if([trailPrice,trailPoints,trailOffset].some(value=>value!==undefined)){
-        reject('Trailing-stop parameters are not modeled yet; the command was rejected, not approximated.');continue;
-      }
+      const hasTrailing=[trailPrice,trailPoints,trailOffset].some(value=>value!==undefined);
       if(qty!==undefined&&!isPositive(qty)){reject('strategy.exit() qty must be positive.');continue;}
       if(qty===undefined&&qtyPercent!==undefined&&(!Number.isFinite(qtyPercent)||qtyPercent<=0||qtyPercent>100)){
         reject('strategy.exit() qty_percent must be in (0, 100].');continue;
@@ -132,17 +132,27 @@ export function coreSpiritPineStrategyCommandsToSimulationActions(
       if(profit!==undefined&&!isPositive(profit)||loss!==undefined&&!isPositive(loss)){
         reject('strategy.exit() profit/loss tick distances must be positive.');continue;
       }
-      const tickSize=options.tickSizeBySymbol?.[symbol];
-      if((profit!==undefined||loss!==undefined)&&!isPositive(tickSize)){
-        reject('strategy.exit() profit/loss are tick distances and require a trusted symbol tickSize.');continue;
+      const normalizedSymbol=symbol.trim().toUpperCase();
+      const tickSize=options.tickSizeBySymbol?.[symbol]??options.tickSizeBySymbol?.[normalizedSymbol]??
+        options.instrumentRules?.[normalizedSymbol]?.tickSize;
+      if((profit!==undefined||loss!==undefined||hasTrailing)&&!isPositive(tickSize)){
+        reject('strategy.exit() tick distances/trailing offsets require a trusted host instrument tickSize.');continue;
       }
-      if(stop===undefined&&limit===undefined&&profit===undefined&&loss===undefined){
-        reject('strategy.exit() requires stop/limit/profit/loss; no trailing fallback is assumed.');continue;
+      if(hasTrailing&&(!isPositive(trailOffset)||
+          (trailPrice===undefined&&!isPositive(trailPoints))||
+          (trailPrice!==undefined&&!isPositive(trailPrice))||
+          (trailPoints!==undefined&&!isPositive(trailPoints)))){
+        reject('strategy.exit() trailing exits require a positive trail_offset and trail_price or trail_points.');continue;
+      }
+      if(stop===undefined&&limit===undefined&&profit===undefined&&loss===undefined&&!hasTrailing){
+        reject('strategy.exit() requires stop/limit/profit/loss or a valid trailing-stop specification.');continue;
       }
       actions.push({kind:'exit',signalTimeMs,sequence:seq,orderId,exitId,signalId,symbol,...(fromEntry?{entryId:fromEntry}:{}),
         ...(qty!==undefined?{quantity:qty}:qtyPercent!==undefined?{quantityPercent:qtyPercent}:{}),
         ...(stop!==undefined?{stopPrice:stop}:{}),...(limit!==undefined?{limitPrice:limit}:{}),
         ...(profit!==undefined?{profitTicks:profit}:{}),...(loss!==undefined?{lossTicks:loss}:{}),
+        ...(trailPrice!==undefined?{trailPrice}:{}),...(trailPoints!==undefined?{trailPoints}:{}),
+        ...(trailOffset!==undefined?{trailOffset}:{}),
         ...(tickSize!==undefined?{tickSize}:{}),
         ocaGroup:'pine-exit:'+symbol+':'+(fromEntry??'*'),
         reason:'Pine strategy.exit() stop/limit bracket.'});
@@ -188,7 +198,7 @@ export function runCoreSpiritPineStrategySimulation(
   const converted=coreSpiritPineStrategyCommandsToSimulationActions(input.outputs,input);
   const simulation=runStrategySimulation({
     strategyId:input.strategyId,sourceProgramChecksum:input.sourceProgramChecksum,datasetId:input.datasetId,
-    datasets:input.datasets,actions:converted.actions,config:input.config,
+    datasets:input.datasets,actions:converted.actions,config:input.config,instrumentRules:input.instrumentRules,
   });
   const metrics=simulation.equityCurve.length>=2?calculateCoreSpiritSimulationMetrics(simulation):null;
   return Object.freeze({simulation,actions:converted.actions,diagnostics:converted.diagnostics,metrics});
@@ -201,6 +211,7 @@ export type CoreSpiritPineStrategyBacktestInput=Readonly<{
   dataset:CoreSpiritMarketDataset;
   defaultQuantity:number;
   tickSizeBySymbol?:Readonly<Record<string,number>>;
+  instrumentRules?:Readonly<Record<string,SimulationInstrumentRule>>;
   config?:Partial<SimulationConfig>;
 }>;
 
@@ -233,7 +244,8 @@ export function runCoreSpiritPineStrategyBacktest(
     strategyId:input.strategyId??input.artifact.sourceId,
     sourceProgramChecksum:input.artifact.abi.sourceHash,
     datasetId:input.dataset.id,datasets,outputs:hostRun.outputs,
-    defaultQuantity:input.defaultQuantity,tickSizeBySymbol:input.tickSizeBySymbol,config:input.config,
+    defaultQuantity:input.defaultQuantity,tickSizeBySymbol:input.tickSizeBySymbol,
+    instrumentRules:input.instrumentRules,config:input.config,
   });
   return Object.freeze({...result,diagnostics:Object.freeze([...hostRun.diagnostics,...result.diagnostics]),hostRun});
 }
