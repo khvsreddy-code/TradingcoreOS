@@ -4,6 +4,7 @@
  */
 
 import { coreSpiritChecksum } from './artifact';
+import { CORE_SPIRIT_DEFAULT_SCENE_QUOTA } from './visualScene';
 import type { CoreSpiritSceneNode } from './visualScene';
 
 export type CoreSpiritVisualHandle = Readonly<{
@@ -25,11 +26,24 @@ export type CoreSpiritVisualMutation =
 export class CoreSpiritVisualObjectStore {
   private readonly nodes = new Map<string, CoreSpiritSceneNode>();
 
-  constructor(private readonly sourceId: string) {}
+  constructor(
+    private readonly sourceId: string,
+    private readonly maxNodes = CORE_SPIRIT_DEFAULT_SCENE_QUOTA.maxNodes,
+  ) {
+    if (!Number.isSafeInteger(maxNodes) || maxNodes < 1 ||
+        maxNodes > CORE_SPIRIT_DEFAULT_SCENE_QUOTA.maxNodes) {
+      throw new Error(`visual store maxNodes must be between 1 and ${CORE_SPIRIT_DEFAULT_SCENE_QUOTA.maxNodes}`);
+    }
+  }
+
+  get size(): number { return this.nodes.size; }
+
+  has(id: string): boolean { return this.nodes.has(id); }
 
   create(node: CoreSpiritSceneNode): CoreSpiritVisualHandle {
     if (node.sourceId !== this.sourceId) throw new Error(`visual '${node.id}' belongs to '${node.sourceId}', expected '${this.sourceId}'`);
     if (this.nodes.has(node.id)) throw new Error(`visual '${node.id}' already exists`);
+    if (this.nodes.size >= this.maxNodes) throw new Error(`visual store object quota exceeded (${this.maxNodes})`);
     this.assertNoParentCycle(node.id, node.parentId);
     this.nodes.set(node.id, cloneNode(node));
     return { id: node.id, sourceId: this.sourceId, kind: node.kind };
@@ -41,6 +55,7 @@ export class CoreSpiritVisualObjectStore {
     if (current && current.kind !== node.kind) {
       throw new Error(`visual '${node.id}' cannot change kind from '${current.kind}' to '${node.kind}'`);
     }
+    if (!current && this.nodes.size >= this.maxNodes) throw new Error(`visual store object quota exceeded (${this.maxNodes})`);
     this.assertNoParentCycle(node.id, node.parentId);
     this.nodes.set(node.id, cloneNode(node));
     return { id: node.id, sourceId: this.sourceId, kind: node.kind };
@@ -80,6 +95,30 @@ export class CoreSpiritVisualObjectStore {
       if (child.parentId === id) this.nodes.set(childId, cloneNode({ ...child, parentId: undefined }));
     }
     return true;
+  }
+
+  /**
+   * Mark-and-sweep collection for script-owned visual identities. Callers pass
+   * the IDs still reachable from the latest program state; dead nodes are
+   * removed in one pass and surviving children are detached from swept parents.
+   */
+  collectGarbage(liveIds: ReadonlySet<string>): number {
+    const removed = new Set<string>();
+    for (const id of this.nodes.keys()) {
+      if (!liveIds.has(id)) removed.add(id);
+    }
+    if (!removed.size) return 0;
+    for (const id of removed) this.nodes.delete(id);
+    for (const [childId, child] of this.nodes) {
+      if (child.parentId && removed.has(child.parentId)) {
+        this.nodes.set(childId, cloneNode({ ...child, parentId: undefined }));
+      }
+    }
+    return removed.size;
+  }
+
+  clear(): void {
+    this.nodes.clear();
   }
 
   get(id: string): CoreSpiritSceneNode | undefined {
