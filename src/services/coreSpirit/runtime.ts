@@ -1738,6 +1738,7 @@ export class CoreSpiritRuntime {
       // A failing cache identity is not permission to reuse an old market value.
       return undefined;
     }
+    if(typeof hostRevision!=='string' || !hostRevision.length) return undefined;
     return JSON.stringify([
       'market-request',barIndex,this.toEpoch(this.history[barIndex]?.timestamp ?? ''),
       canonical.symbol,canonical.timeframe,canonical.field,canonical.offset ?? 0,
