@@ -264,14 +264,23 @@ function timelineOf(
       for(let parentIndex=0;parentIndex<validated.normalizedBars.length;parentIndex++){
         const parent=validated.normalizedBars[parentIndex]!;
         const parentStart=replayTimestampMs(parent.timestamp),parentEnd=parentStart+baseDuration;
+        // A daily/weekly candle covers more wall-clock time than its exchange
+        // session. Derive the required child timestamps from the host calendar
+        // instead of incorrectly demanding 24h of intrabars for a day session.
+        const expectedChildTimes:number[]=[];
+        for(let offset=0;offset<baseDuration;offset+=lowerDuration){
+          const expectedTime=parentStart+offset;
+          if(!session||inTradingSession(expectedTime,session))expectedChildTimes.push(expectedTime);
+        }
+        if(!expectedChildTimes.length)throw new Error('Host calendar produced no executable Bar Magnifier intervals for '+symbol+'.');
         let parentCount=0;
         while(childCursor<validatedLower.normalizedBars.length){
           const child=validatedLower.normalizedBars[childCursor]!;
           const childTime=replayTimestampMs(child.timestamp);
           if(childTime<parentStart){childCursor++;continue;}
           if(childTime>=parentEnd)break;
-          const expectedTime=parentStart+parentCount*lowerDuration;
-          if(childTime!==expectedTime)
+          const expectedTime=expectedChildTimes[parentCount];
+          if(expectedTime===undefined||childTime!==expectedTime)
             throw new Error('Complete Bar Magnifier data contains a missing, duplicated or misaligned intrabar for '+symbol+'.');
           if(session&&!inTradingSession(childTime,session))
             throw new Error('Lower-timeframe dataset '+symbol+' contains a candle outside its host-supplied exchange session or on a holiday.');
@@ -281,8 +290,8 @@ function timelineOf(
           frame.set(normalizedSymbol,child);
           parentCount++;assigned++;childCursor++;
         }
-        if(parentCount!==expectedLowerBars)
-          throw new Error('Complete Bar Magnifier data must provide '+expectedLowerBars+' gap-free intrabars for every chart candle in '+symbol+'.');
+        if(parentCount!==expectedChildTimes.length)
+          throw new Error('Complete Bar Magnifier data must provide '+expectedChildTimes.length+' gap-free session intrabars for every chart candle in '+symbol+'.');
       }
       if(assigned!==validatedLower.normalizedBars.length)
         throw new Error('Lower-timeframe candles fall outside the validated chart history for '+symbol+'.');
