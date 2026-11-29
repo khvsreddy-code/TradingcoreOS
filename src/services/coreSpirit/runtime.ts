@@ -30,6 +30,7 @@ import { CoreSpiritOptimizedExecutionVM, type CoreSpiritExecutionCacheVersions }
 import { coreSpiritComponentRegistry } from './coreSpiritComponents';
 import { CORE_SPIRIT_STDLIB } from './standardLibrary';
 import { executeCoreSpiritPineMathBuiltin } from './pineMathBuiltins';
+import { executeCoreSpiritPineArrayBuiltin } from './pineArrayBuiltins';
 import { executeCoreSpiritPineStringBuiltin } from './pineStringBuiltins';
 import { executeCoreSpiritPineColorBuiltin } from './pineColorBuiltins';
 import { coreSpiritIntrabarsForParent } from './requestExecutionEngine';
@@ -1625,7 +1626,7 @@ export class CoreSpiritRuntime {
     const defaultLength = name === 'change' ? 1 : 14;
     const length = Math.max(1,Math.floor(Number(lengthArgument ?? defaultLength)));
     const memoizable = !['__array','__map','__collection_index','__collection_member','__collection_method','array','map','len'].includes(name)
-      && !name.startsWith('pine.str.') && !name.startsWith('pine.color.');
+      && !name.startsWith('pine.str.') && !name.startsWith('pine.color.') && !name.startsWith('pine.array.');
     const memoKey = memoizable
       ? `${name}|${series}|${length}|${index}|${args.map(v => typeof v === 'object' ? String(v) : String(v)).join(',')}`
       : '';
@@ -1646,6 +1647,8 @@ export class CoreSpiritRuntime {
       if(value && typeof value==='object' && 'rows' in value && 'columns' in value) return finish(Number((value as any).rows)*Number((value as any).columns));
       throw new Error('len expects an array, map, string, vector or matrix');
     }
+    const pineArray=executeCoreSpiritPineArrayBuiltin(name,args);
+    if(pineArray.handled)return finish(pineArray.value??null);
     const pineString = executeCoreSpiritPineStringBuiltin(name,args);
     if (pineString.handled) return finish(pineString.value ?? null);
     const pineColor = executeCoreSpiritPineColorBuiltin(name,args);
