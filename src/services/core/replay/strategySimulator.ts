@@ -962,20 +962,24 @@ export function runStrategySimulation(input:{
     ({open:0,intrabar:1,'bar-close':2}[a.phase]-({open:0,intrabar:1,'bar-close':2}[b.phase]))||a.ordinal-b.ordinal)
     .map((event,index)=>{const {ordinal,...rest}=event;return Object.freeze({...rest,sequence:index});});
   const dataIdentity=JSON.stringify({strategyId:input.strategyId,sourceProgramChecksum:input.sourceProgramChecksum,datasetId:input.datasetId,
-    config,instrumentRules,datasets:input.datasets.map(d=>({symbol:d.symbol,timeframe:d.timeframe,bars:d.bars})),actions});
+    config,instrumentRules,datasets:input.datasets.map(d=>({
+      symbol:d.symbol,timeframe:d.timeframe,bars:d.bars,
+      intrabarTimeframe:d.intrabarTimeframe??null,intrabarComplete:d.intrabarComplete??false,
+      intrabarBars:d.intrabarBars??null,
+    })),actions});
   return Object.freeze({
     simulationId:'sim-'+fingerprint(dataIdentity),environment:'simulation',executionAuthority:'simulation-only',
     strategyId:input.strategyId,sourceProgramChecksum:input.sourceProgramChecksum,datasetIds:Object.freeze([input.datasetId]),config,instrumentRules,
     assumptions:Object.freeze({
       hostInstrumentRulesApplied:Object.keys(instrumentRules).length>0,
       instrumentRuleCount:Object.keys(instrumentRules).length,
-      fillModel:'deterministic-ohlcv-v1',
-      signalTiming:'An order cannot fill until a later timeline timestamp than its signal.',
+      fillModel:config.executionDetail==='lower-timeframe'?'deterministic-bar-magnifier-v1':config.executionDetail==='tick'?'deterministic-tick-v1':'deterministic-ohlcv-v1',
+      signalTiming:config.executionDetail==='lower-timeframe'?'Pine parent-bar signals are stamped at the parent close and may fill on the first complete lower-timeframe bar at or after that boundary.':'An order cannot fill until a later timeline timestamp than its signal.',
       marketGapPolicy:'Market and triggered stops use the open when it gaps beyond the trigger.',
       limitGapPolicy:'Limits receive a better open when available and never a worse price than their limit.',
       intrabarPolicy:config.intrabarPolicy,executionDetail:config.executionDetail,
       executionDetailNote:config.executionDetail==='ohlc'?'OHLC cannot reveal intrabar path; ambiguous stop/target events use the configured policy.':
-        config.executionDetail==='lower-timeframe'?'Supply lower-timeframe candles to reduce but not eliminate intrabar ambiguity.':'Tick mode requires one-price bars, representing observed ticks.',
+        config.executionDetail==='lower-timeframe'?'Every chart candle must have explicitly complete, validated lower-timeframe bars; missing intrabars are rejected, not synthesized. Lower bars still retain OHLC path ambiguity.':'Tick mode requires one-price bars, representing observed ticks.';
       partialFillPolicy:'A shared per-symbol bar volume budget limits fills; all fill quantities are lot-aligned.',
       accounting:'Weighted-average-cost; entry and exit fees are allocated proportionally when positions close.',
       costModel:'Configured brokerage, exchange-fee, tax, spread and slippage assumptions; these are estimates, not broker statements.',
