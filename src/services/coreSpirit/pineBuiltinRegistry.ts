@@ -193,7 +193,10 @@ export const PINE_V6_BUILTIN_REGISTRY: readonly PineV6BuiltinDefinition[] = Obje
   supported('math','ceil','ceil',[numeric('number')],'int',1,1,'No history required.','Pure deterministic scalar evaluation.','O(1).','pine-math-ceil'),
   mathUnary('sin'), mathUnary('cos'), mathUnary('tan'),
   mathUnary('asin'), mathUnary('acos'), mathUnary('atan'), mathUnary('log10'),
-  mathUnary('sign'),
+  mathUnary('sign'), mathBinary('atan2'),
+  supported('math','tanh','tanh',[numeric('number')],'float',1,1,'No historical samples required.','Pure deterministic scalar evaluation with IEEE-754 finite-domain behavior.','O(1).','pine-math-tanh'),
+  supported('math','clamp','clamp',[numeric('number'),numeric('minimum'),numeric('maximum')],'float',3,3,'No historical samples required.','Requires minimum <= maximum; clamps inclusively to the requested bounds.','O(1).','pine-math-clamp'),
+  supported('math','sigmoid','sigmoid',[numeric('number'),numeric('gain','simple',true)],'float',1,2,'No historical samples required.','Uses a numerically stable logistic function with optional gain defaulting to 1.','O(1).','pine-math-sigmoid'),
 
   definition('math','round','implemented',[
     overload([numeric('number')],'int',1,1,'No historical samples required.','Pure deterministic scalar evaluation; ties round up.','O(1).','pine-math-round-integer'),

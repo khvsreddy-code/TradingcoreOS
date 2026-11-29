@@ -539,6 +539,20 @@ assert.equal(timeExecution.state.locals.hourValue,9);
 assert.equal(timeExecution.state.locals.marketDate,'2026-11-30');
 assert.equal(timeExecution.state.locals.tradingDay,true);
 
+// Canonical Pine math registry coverage matches the existing pure scalar runtime.
+for(const member of ['atan2','tanh','clamp','sigmoid']){
+  const definition=getPineV6BuiltinDefinition('math',member);
+  assert.ok(definition&&pineV6BuiltinIsExecutable(definition),'math.'+member+' must be registered as executable');
+  assert.equal(resolveCoreSpiritLibraryCall('math',member)?.entry.status,'builtin','math.'+member+' must resolve through canonical namespace');
+}
+close(executeCoreSpiritPineMathBuiltin('atan2',[1,1]).value,Math.PI/4);
+close(executeCoreSpiritPineMathBuiltin('tanh',[0.5]).value,Math.tanh(0.5));
+assert.equal(executeCoreSpiritPineMathBuiltin('clamp',[7,1,5]).value,5);
+assert.equal(executeCoreSpiritPineMathBuiltin('clamp',[-2,1,5]).value,1);
+close(executeCoreSpiritPineMathBuiltin('sigmoid',[0]).value,0.5);
+close(executeCoreSpiritPineMathBuiltin('sigmoid',[1,2]).value,1/(1+Math.exp(-2)));
+assert.throws(()=>executeCoreSpiritPineMathBuiltin('clamp',[1,5,2]),/must not exceed/);
+
 const pineTaAst=new CoreSpiritParser('let average = ta.sma(close, 3)').parse();
 const pineTaCompile=new CoreSpiritCompiler().compile(pineTaAst,'pine-ta-call-contract',{frontend:'pine-v6'});
 assert.deepEqual(pineTaCompile.diagnostics,[],'TA calls must use the same Pine namespace lowering path');
