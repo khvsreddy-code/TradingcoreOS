@@ -26,6 +26,7 @@ import { executeCoreSpiritPineArrayBuiltin } from './pineArrayBuiltins.ts';
 import { executeCoreSpiritPineMatrixBuiltin } from './pineMatrixBuiltins.ts';
 import { executeCoreSpiritPineMapBuiltin } from './pineMapBuiltins.ts';
 import { executeCoreSpiritStatsBuiltin } from './statsBuiltins.ts';
+import { executeCoreSpiritPineTimeBuiltin } from './pineTimeBuiltins.ts';
 
 const close = (actual, expected, epsilonOrMessage = 1e-9, message) => {
   const epsilon = typeof epsilonOrMessage === 'number' ? epsilonOrMessage : 1e-9;
@@ -494,6 +495,49 @@ assert.equal(statsExecution.state.locals.average,2.5);
 close(statsExecution.state.locals.spread,Math.sqrt(1.25));
 assert.equal(statsExecution.state.locals.pearson,1);
 assert.ok(statsExecution.state.locals.probability>0.97);
+
+// Calendar fields are derived from bar time, not the host clock, and use explicit
+// IANA timezone conversion. Exchange sessions reuse the canonical calendar.
+const timeBar='2026-11-30T09:15:00+05:30';
+const timeContext={timestamp:timeBar,timezone:'Asia/Kolkata'};
+assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.time',[],timeContext).value,Date.parse(timeBar));
+assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.year',[],timeContext).value,2026);
+assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.month',[],timeContext).value,11);
+assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.dayofmonth',[],timeContext).value,30);
+assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.dayofweek',[],timeContext).value,2);
+assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.hour',[],timeContext).value,9);
+assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.minute',[],timeContext).value,15);
+assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.timezone_offset',[],timeContext).value,330);
+assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.timezone_offset',['America/New_York'],timeContext).value,-300);
+assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.market_date',[],timeContext).value,'2026-11-30');
+assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.session_is_open',[],timeContext).value,true);
+assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.is_trading_day',[],timeContext).value,true);
+assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.timestamp',['Asia/Kolkata',2026,11,30,9,15,0],timeContext).value,
+  Date.UTC(2026,10,30,3,45,0));
+assert.throws(()=>executeCoreSpiritPineTimeBuiltin('pine.time.timestamp',['Asia/Kolkata',2026,2,30],timeContext),/invalid calendar date/);
+assert.throws(()=>executeCoreSpiritPineTimeBuiltin('pine.time.year',['Invalid/Zone'],timeContext),/Invalid IANA timezone/);
+const sundayContext={timestamp:'2026-11-29T12:00:00+05:30',timezone:'Asia/Kolkata'};
+assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.is_trading_day',[],sundayContext).value,false);
+for(const member of ['time','year','month','dayofmonth','dayofweek','weekofyear','hour','minute','second','timestamp','timezone_offset','market_date','session_phase','session_is_open','is_trading_day']){
+  assert.equal(resolveCoreSpiritLibraryCall('time',member)?.entry.status,'builtin',
+    'time.'+member+' must resolve through the canonical namespace');
+}
+const timeSource=[
+  'let yearValue = time.year()',
+  'let hourValue = time.hour()',
+  'let marketDate = time.market_date()',
+  'let tradingDay = time.is_trading_day()',
+].join('\\n');
+const timeAst=new CoreSpiritParser(timeSource).parse();
+const timeCompiled=new CoreSpiritCompiler().compile(timeAst,'corespirit-time-runtime');
+assert.deepEqual(timeCompiled.diagnostics.filter(item=>item.severity==='error'),[],
+  'time calls must compile through the shared compiler: '+timeCompiled.diagnostics.map(item=>item.message).join('; '));
+const timeExecution=new CoreSpiritRuntime({sourceId:'corespirit-time-runtime',timezone:'Asia/Kolkata'})
+  .executeIr(timeCompiled.ir,[{timestamp:timeBar,open:1,high:2,low:1,close:2,volume:10}]);
+assert.equal(timeExecution.state.locals.yearValue,2026);
+assert.equal(timeExecution.state.locals.hourValue,9);
+assert.equal(timeExecution.state.locals.marketDate,'2026-11-30');
+assert.equal(timeExecution.state.locals.tradingDay,true);
 
 const pineTaAst=new CoreSpiritParser('let average = ta.sma(close, 3)').parse();
 const pineTaCompile=new CoreSpiritCompiler().compile(pineTaAst,'pine-ta-call-contract',{frontend:'pine-v6'});

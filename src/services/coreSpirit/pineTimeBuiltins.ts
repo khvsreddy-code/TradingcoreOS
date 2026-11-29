@@ -46,12 +46,18 @@ function parseParts(epoch:number,timezone:string):Parts {
   const weekday=new Date(Date.UTC(read('year'),read('month')-1,read('day'))).getUTCDay();
   return {year:read('year'),month:read('month'),day:read('day'),hour:read('hour'),minute:read('minute'),second:read('second'),weekday};
 }
+function utcEpoch(year:number,month:number,day:number,hour:number,minute:number,second:number):number {
+  const date=new Date(0);
+  date.setUTCFullYear(year,month-1,day);
+  date.setUTCHours(hour,minute,second,0);
+  return date.getTime();
+}
 function isoWeek(parts:Parts):number {
-  const date=new Date(Date.UTC(parts.year,parts.month-1,parts.day));
+  const date=new Date(utcEpoch(parts.year,parts.month,parts.day,0,0,0));
   const day=date.getUTCDay()||7;
   date.setUTCDate(date.getUTCDate()+4-day);
-  const first=new Date(Date.UTC(date.getUTCFullYear(),0,1));
-  return Math.ceil((((date.getTime()-first.getTime())/86_400_000)+1)/7);
+  const first=utcEpoch(date.getUTCFullYear(),1,1,0,0,0);
+  return Math.ceil((((date.getTime()-first)/86_400_000)+1)/7);
 }
 function localTimestamp(args:readonly unknown[]):number {
   const timezone=String(args[0]??'UTC');
@@ -60,7 +66,7 @@ function localTimestamp(args:readonly unknown[]):number {
   const values=[year,month,day,hour,minute,second];
   if(!values.every(Number.isInteger)||year<1||year>9999||month<1||month>12||day<1||day>31||hour<0||hour>23||minute<0||minute>59||second<0||second>59)
     throw new RangeError('time.timestamp requires valid integer calendar components');
-  const target=Date.UTC(year,month-1,day,hour,minute,second);
+  const target=utcEpoch(year,month,day,hour,minute,second);
   const check=new Date(target);
   if(check.getUTCFullYear()!==year||check.getUTCMonth()!==month-1||check.getUTCDate()!==day)
     throw new RangeError('time.timestamp received an invalid calendar date');
@@ -93,7 +99,7 @@ export function executeCoreSpiritPineTimeBuiltin(
   if(!NAMES.has(name))return Object.freeze({handled:false});
   let value:unknown=null;
   const epoch=epochMillis(context.timestamp);
-  const timezone=String(context.timezone||'Asia/Kolkata');
+  const timezone=String(args[0]??context.timezone??'Asia/Kolkata');
   switch(name){
     case 'pine.time.time':
       value=Number.isFinite(epoch)?Math.trunc(epoch):null;break;
