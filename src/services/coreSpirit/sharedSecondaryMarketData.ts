@@ -34,9 +34,10 @@ function abortError(): Error {
   return error;
 }
 
-function cloneBars(rows: SecondaryBars): SecondaryBars {
+function freezeBars(rows: SecondaryBars): SecondaryBars {
   if (!Array.isArray(rows)) throw new TypeError('Secondary market-data provider must return an array of OHLCV bars.');
-  return rows.map(row => ({ ...row })) as SecondaryBars;
+  const immutable=rows.map(row => Object.freeze({ ...row }));
+  return Object.freeze(immutable) as unknown as SecondaryBars;
 }
 
 /**
@@ -168,7 +169,7 @@ export class SharedSecondaryMarketDataCache {
       }
       created.promise = Promise.resolve(providerResult)
         .then(rows => {
-          const immutableSnapshot = cloneBars(rows);
+          const immutableSnapshot = freezeBars(rows);
           created.settled = true;
           created.lastUsedAt = Date.now();
           const estimatedBytes = immutableSnapshot.length * 64;
@@ -230,11 +231,10 @@ export class SharedSecondaryMarketDataCache {
       entry.promise.then(
         rows => {
           if (!release()) return;
-          try {
-            resolve(cloneBars(rows));
-          } catch (error) {
-            reject(error);
-          }
+          // All script subscribers share the exact same immutable OHLCV
+          // snapshot. The canonical history is copied once per provider fetch,
+          // not once per indicator/session.
+          resolve(rows);
         },
         error => {
           if (release()) reject(error);
