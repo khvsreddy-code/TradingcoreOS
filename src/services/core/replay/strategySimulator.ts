@@ -28,7 +28,15 @@ export type SimulationInstrumentRule=Readonly<{
   expirySettlement?:'cash';
   session?:SimulationSessionRule;
 }>;
-export type SimulationDataset = Readonly<{ symbol:string; timeframe:string; bars:readonly HistoricalCandle[] }>;
+export type SimulationDataset = Readonly<{
+  symbol:string;
+  timeframe:string;
+  bars:readonly HistoricalCandle[];
+  /** Complete lower-timeframe bars used only when executionDetail='lower-timeframe'. */
+  intrabarBars?:readonly HistoricalCandle[];
+  intrabarTimeframe?:string;
+  intrabarComplete?:boolean;
+}>;
 export type SimulationIntent = Readonly<{
   orderId:string; signalId:string; symbol:string; side:SimulationSide; type:SimulationOrderType; quantity:number;
   limitPrice?:number; stopPrice?:number; stopLossPrice?:number|null; takeProfitPrice?:number|null;
@@ -193,7 +201,6 @@ function configOf(input?:Partial<SimulationConfig>):SimulationConfig{
   if(!Number.isFinite(c.marginLongPercent)||c.marginLongPercent<=0||c.marginLongPercent>100||!Number.isFinite(c.marginShortPercent)||c.marginShortPercent<=0||c.marginShortPercent>100)throw new Error('Long and short margin percentages must be in (0, 100].');
   if(!['stop-first','target-first','reject-ambiguous'].includes(c.intrabarPolicy))throw new Error('Invalid intrabar policy.');
   if(!['ohlc','lower-timeframe','tick'].includes(c.executionDetail))throw new Error('Invalid execution-detail mode.');
-  if(c.executionDetail==='lower-timeframe')throw new Error('Lower-timeframe Bar Magnifier data is not wired; refusing to silently fall back to chart OHLC bars.');
   return Object.freeze(c);
 }
 function validateIntent(i:SimulationIntent,c:SimulationConfig,lotSize=c.lotSize,tickSize?:number):string|undefined{
@@ -219,31 +226,89 @@ function validateIntent(i:SimulationIntent,c:SimulationConfig,lotSize=c.lotSize,
   if(i.ocaType!=null&&!i.ocaGroup)return 'ocaType requires an ocaGroup.';
   return undefined;
 }
-function timelineOf(datasets:readonly SimulationDataset[],instrumentRules:Readonly<Record<string,SimulationInstrumentRule>>):Frame[]{
+function timelineOf(
+  datasets:readonly SimulationDataset[],
+  instrumentRules:Readonly<Record<string,SimulationInstrumentRule>>,
+  executionDetail:ExecutionDetail,
+):Frame[]{
   if(!Array.isArray(datasets)||datasets.length<1||datasets.length>64)throw new Error('Simulation requires 1–64 datasets.');
   const symbols=new Set<string>(),times=new Map<number,Map<string,HistoricalCandle>>();
+  let terminalTime=Number.NEGATIVE_INFINITY;
   for(const d of datasets){
     const symbol=String(d.symbol??'').trim(),normalizedSymbol=symbol.toUpperCase();
     if(!symbol||!String(d.timeframe??'').trim()||symbols.has(normalizedSymbol))throw new Error('Each dataset must have a unique normalized symbol and explicit timeframe.');
     symbols.add(normalizedSymbol);
-    const v=validateReplayBars([...d.bars]);
-    if(!v.valid||!v.normalizedBars.length)throw new Error('Invalid replay dataset '+symbol+': '+v.errors.join('; '));
+    const validated=validateReplayBars([...d.bars]);
+    if(!validated.valid||!validated.normalizedBars.length)throw new Error('Invalid replay dataset '+symbol+': '+validated.errors.join('; '));
     if(d.timeframe.length>32)throw new Error('Timeframe name is too long.');
     const session=instrumentRules[normalizedSymbol]?.session;
-    for(const bar of v.normalizedBars){
+    const baseDuration=simulationTimeframeDurationMs(d.timeframe);
+    if(baseDuration<=0)throw new Error('Unsupported chart timeframe for simulation dataset '+symbol+'.');
+    for(const bar of validated.normalizedBars){
       if(session&&!inTradingSession(replayTimestampMs(bar.timestamp),session))
         throw new Error('Dataset '+symbol+' contains a candle outside its host-supplied exchange session or on a holiday.');
-      const time=replayTimestampMs(bar.timestamp);let m=times.get(time);
-      if(!m){m=new Map();times.set(time,m);}
-      if(m.has(normalizedSymbol))throw new Error('Duplicate same-symbol timestamp.');
-      m.set(normalizedSymbol,bar);
+    }
+    terminalTime=Math.max(terminalTime,replayTimestampMs(validated.normalizedBars.at(-1)!.timestamp)+baseDuration);
+
+    if(executionDetail==='lower-timeframe'){
+      if(!Array.isArray(d.intrabarBars)||!d.intrabarBars.length||d.intrabarComplete!==true||!String(d.intrabarTimeframe??'').trim())
+        throw new Error('Lower-timeframe execution requires explicit, complete intrabarBars and an intrabarTimeframe for every dataset.');
+      const lowerDuration=simulationTimeframeDurationMs(d.intrabarTimeframe);
+      if(lowerDuration<=0||lowerDuration>=baseDuration)
+        throw new Error('Bar Magnifier timeframe must be a supported interval smaller than the chart timeframe.');
+      const validatedLower=validateReplayBars([...d.intrabarBars]);
+      if(!validatedLower.valid||!validatedLower.normalizedBars.length)
+        throw new Error('Invalid lower-timeframe dataset '+symbol+': '+validatedLower.errors.join('; '));
+      let childCursor=0,assigned=0;
+      for(let parentIndex=0;parentIndex<validated.normalizedBars.length;parentIndex++){
+        const parent=validated.normalizedBars[parentIndex]!;
+        const parentStart=replayTimestampMs(parent.timestamp),parentEnd=parentStart+baseDuration;
+        let parentCount=0;
+        while(childCursor<validatedLower.normalizedBars.length){
+          const child=validatedLower.normalizedBars[childCursor]!;
+          const childTime=replayTimestampMs(child.timestamp);
+          if(childTime<parentStart){childCursor++;continue;}
+          if(childTime>=parentEnd)break;
+          if(session&&!inTradingSession(childTime,session))
+            throw new Error('Lower-timeframe dataset '+symbol+' contains a candle outside its host-supplied exchange session or on a holiday.');
+          let frame=times.get(childTime);
+          if(!frame){frame=new Map();times.set(childTime,frame);}
+          if(frame.has(normalizedSymbol))throw new Error('Duplicate lower-timeframe same-symbol timestamp.');
+          frame.set(normalizedSymbol,child);
+          parentCount++;assigned++;childCursor++;
+        }
+        if(parentCount===0)
+          throw new Error('Complete Bar Magnifier data must cover every chart candle for '+symbol+'.');
+      }
+      if(assigned!==validatedLower.normalizedBars.length)
+        throw new Error('Lower-timeframe candles fall outside the validated chart history for '+symbol+'.');
+    }else{
+      for(const bar of validated.normalizedBars){
+        const time=replayTimestampMs(bar.timestamp);
+        let frame=times.get(time);
+        if(!frame){frame=new Map();times.set(time,frame);}
+        if(frame.has(normalizedSymbol))throw new Error('Duplicate same-symbol timestamp.');
+        frame.set(normalizedSymbol,bar);
+      }
     }
   }
-  return [...times.entries()].sort((a,b)=>a[0]-b[0]).map(([time,bars],index)=>({time,index,bars}));
+  const frames=[...times.entries()].sort((a,b)=>a[0]-b[0])
+    .map(([time,bars],index)=>({time,index,bars}));
+  if(!frames.length)throw new Error('Simulation execution timeline is empty.');
+  if(executionDetail==='lower-timeframe'&&terminalTime>frames.at(-1)!.time){
+    // A terminal close boundary lets the final parent-bar signal be recorded
+    // and leaves its unfilled order auditable rather than silently discarding it.
+    frames.push({time:terminalTime,index:frames.length,bars:new Map()});
+  }
+  return frames;
 }
-function actionsOf(actions:readonly SimulationAction[],frames:readonly Frame[]):SimulationAction[]{
+function actionsOf(
+  actions:readonly SimulationAction[],
+  frames:readonly Frame[],
+  bounds?:Readonly<{minTime:number;maxTime:number}>,
+):SimulationAction[]{
   if(!Array.isArray(actions)||actions.length>1_000_000)throw new Error('Actions must be a bounded array.');
-  const minTime=frames[0]!.time, maxTime=frames[frames.length-1]!.time, sequences=new Set<string>();
+  const minTime=bounds?.minTime??frames[0]!.time,maxTime=bounds?.maxTime??frames[frames.length-1]!.time,sequences=new Set<string>();
   for(const a of actions){
     if(!a||!Number.isSafeInteger(a.signalTimeMs)||a.signalTimeMs<minTime||a.signalTimeMs>maxTime||!Number.isSafeInteger(a.sequence)||a.sequence<0)throw new Error('Each action needs a timestamp within the dataset and a non-negative sequence.');
     const key=a.signalTimeMs+':'+a.sequence;if(sequences.has(key))throw new Error('Action sequences must be unique at a given timestamp.');sequences.add(key);
@@ -309,7 +374,12 @@ export function runStrategySimulation(input:{
   const config=configOf(input.config),instrumentRules=normalizeInstrumentRules(input.instrumentRules);
   const lotSizeFor=(symbol:string)=>instrumentRules[symbol.trim().toUpperCase()]?.lotSize??config.lotSize;
   const tickSizeFor=(symbol:string)=>instrumentRules[symbol.trim().toUpperCase()]?.tickSize;
-  const frames=timelineOf(input.datasets,instrumentRules),actions=actionsOf(input.actions,frames);
+  const frames=timelineOf(input.datasets,instrumentRules,config.executionDetail);
+  const actionBounds=config.executionDetail==='lower-timeframe'?{
+    minTime:Math.min(...input.datasets.map(dataset=>replayTimestampMs(dataset.bars[0]!.timestamp))),
+    maxTime:Math.max(...input.datasets.map(dataset=>replayTimestampMs(dataset.bars.at(-1)!.timestamp)+simulationTimeframeDurationMs(dataset.timeframe))),
+  }:undefined;
+  const actions=actionsOf(input.actions,frames,actionBounds);
   if(config.executionDetail==='tick')for(const d of input.datasets)for(const b of d.bars){
     if(Number(b.open)!==Number(b.high)||Number(b.open)!==Number(b.low)||Number(b.open)!==Number(b.close))throw new Error('Tick mode requires one-price bars; provide actual tick data.');
   }
@@ -594,7 +664,8 @@ export function runStrategySimulation(input:{
         brackets.delete(bracketId);
         brackets.set(bracketId,{id:bracketId,intent,symbol:position.symbol,direction,remaining:quantity,stop:stop??undefined,
           fixedStop:stop??undefined,target:target??undefined,trailActivation,trailOffset,trailingActive:false,
-          activeAt:frame.time+1,fixedFeeCharged:false,ocaGroup:action.ocaGroup??('pine-exit:'+action.symbol+':'+(action.entryId??position.entryId)),
+          activeAt:config.executionDetail==='lower-timeframe'?frame.time:frame.time+1,
+          fixedFeeCharged:false,ocaGroup:action.ocaGroup??('pine-exit:'+action.symbol+':'+(action.entryId??position.entryId)),
           ocaType:'reduce'});
         record({eventType:'order_submitted',orderId:action.orderId,signalId:action.signalId,symbol:action.symbol,side,
           originalIntent:intent,currentIntent:intent,requestedQuantity:quantity,
@@ -686,9 +757,13 @@ export function runStrategySimulation(input:{
   for(const frame of frames){
     const liquidity=new Map<string,number>();
     for(const [symbol,bar] of frame.bars){marks.set(symbol,Number(bar.open));liquidity.set(symbol,lotFloor(Number(bar.volume)*config.maxParticipationRate,lotSizeFor(symbol)));}
-    processActions(frame,false);
-    processBrackets(frame,liquidity,false);
-    const activeOrders=[...orders.values()].filter(o=>active(o.status)&&o.signalTimeMs<frame.time&&frame.bars.has(o.intent.symbol))
+    const lowerTimeframeMode=config.executionDetail==='lower-timeframe';
+    // In Bar Magnifier mode an action stamped at a parent candle's close is
+    // eligible at the first lower-timeframe bar opening at that boundary.
+    processActions(frame,lowerTimeframeMode);
+    processBrackets(frame,false);
+    const activeOrders=[...orders.values()].filter(o=>active(o.status)&&
+      (lowerTimeframeMode?o.signalTimeMs<=frame.time:o.signalTimeMs<frame.time)&&frame.bars.has(o.intent.symbol))
       .sort((a,b)=>a.signalTimeMs-b.signalTimeMs||a.sequence-b.sequence||a.intent.orderId.localeCompare(b.intent.orderId));
     for(const order of activeOrders){
       const expiry=instrumentRules[order.intent.symbol.trim().toUpperCase()]?.expiryTimestampMs;
