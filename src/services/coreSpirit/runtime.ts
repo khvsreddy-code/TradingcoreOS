@@ -256,7 +256,13 @@ export class CoreSpiritRuntime {
   private loadedProgramId?: string;
   private history: HistoricalCandle[] = [];
   private crossState: Record<string, { a: number; b: number }> = {};
-  private currentBarSnapshot?: { historyLength:number };
+  private currentBarSnapshot?: {
+    historyLength:number;
+    runtimeState:Pick<CoreSpiritRuntimeState,'barIndex'|'time'|'locals'|'barState'>;
+    intrabarState:Record<string,CoreSpiritStoredValue>;
+  };
+  /** Last accepted tick timestamp, scoped to the candle open timestamp. */
+  private lastTickObservation?: { barTimestamp:number; tickTimestamp:number };
   private executionBatchDepth = 0;
   private realtime = false;
   private lastBarWasRealtime = false;
@@ -451,7 +457,7 @@ export class CoreSpiritRuntime {
     this.stateStore.clear();
     this.stateStore.bind(this.crossState);
     this.uniqueRequestContexts.clear();
-    this.currentBarSnapshot = undefined; this.plotOrdinal = 0; this.indicatorMemo.clear(); this.dataMemo.clear(); this.hmmModels.clear(); this.outputCount = 0; this.lastBarWasRealtime = false;
+    this.currentBarSnapshot = undefined; this.lastTickObservation = undefined; this.plotOrdinal = 0; this.indicatorMemo.clear(); this.dataMemo.clear(); this.hmmModels.clear(); this.outputCount = 0; this.lastBarWasRealtime = false;
     this.stateStore.commitRealtimeTransaction();
     this.committedSeriesState=this.seriesRegistry.snapshotNumericObject();
     this.committedLocalSeries=this.seriesRegistry.snapshotValueObject();
@@ -581,14 +587,21 @@ export class CoreSpiritRuntime {
     if (currentTail && this.toEpoch(normalized.timestamp) < this.toEpoch(currentTail.timestamp)) {
       throw new Error('out-of-order bar update rejected; use executeIr() to reconcile historical corrections');
     }
+    const sameBucket = Boolean(currentTail && this.toEpoch(currentTail.timestamp) === this.toEpoch(normalized.timestamp));
+    if (sameBucket && !this.currentBarSnapshot) {
+      throw new Error('cannot revise a committed candle through executeBar(); use executeIr() to reconcile historical corrections');
+    }
+    const executionMode = this.executionContext.mode;
+    const replayConfirmation = profilePhase === 'confirmed' &&
+      (executionMode === 'replay' || executionMode === 'backtest' || executionMode === 'historicalTick');
     const phase: CoreSpiritBarPhase = profilePhase === 'historical' ? 'historical'
+      : replayConfirmation ? 'replay'
       : profilePhase === 'confirmed' ? 'confirmed'
       : profilePhase === 'replay' ? 'replay'
       : profilePhase === 'correction' ? 'correction'
       : 'forming';
-    const executionIsRealtime = phase === 'forming' || phase === 'confirmed';
-    const executionIsConfirmed = phase !== 'forming';
-    const executionMode = this.executionContext.mode;
+    const executionIsRealtime = phase === 'forming' || (phase === 'confirmed' && executionMode === 'realtime');
+    const executionIsConfirmed = profilePhase === 'confirmed' || phase === 'historical' || phase === 'correction';
     this.resourceGovernor.beginRevision(Math.max(0, this.history.length), phase);
     this.currentOutputSemantics = createCoreSpiritOutputSemantics({
       barPhase: phase, executionMode, isRealtime: executionIsRealtime, isConfirmed: executionIsConfirmed,
@@ -600,7 +613,6 @@ export class CoreSpiritRuntime {
     const outputs = this.outputCollector.values();
     this.profiler.recordAllocation(1);
     const last = this.history[this.history.length - 1];
-    const sameBucket = !!last && this.toEpoch(last.timestamp) === this.toEpoch(normalized.timestamp);
     // A same-timestamp candle is incremental only when there is a captured
     // forming-bar snapshot to roll back to. A history replay alone is not one.
     const canIncremental = sameBucket && Boolean(this.currentBarSnapshot);
@@ -643,7 +655,16 @@ export class CoreSpiritRuntime {
     } else {
       this.realtimeRevision = 0;
       if (this.reactiveExecution) { this.reactiveRevision += 1; this.reactiveRecomputed += 1; this.reactiveEffects += 1; }
-      this.currentBarSnapshot = { historyLength: this.history.length };
+      this.currentBarSnapshot = {
+        historyLength: this.history.length,
+        runtimeState: {
+          barIndex:this.state.barIndex,
+          time:this.state.time,
+          locals:{...this.state.locals},
+          barState:{...this.state.barState},
+        },
+        intrabarState:this.stateStore.intrabarStateSnapshot(),
+      };
       this.stateStore.beginRealtimeTransaction();
       this.realtimeEventTransactionId = `${this.options.sourceId}:${this.history.length}:${this.realtimeRevision}`;
       this.eventRouter.beginTransaction(this.realtimeEventTransactionId);
@@ -666,7 +687,7 @@ export class CoreSpiritRuntime {
     this.state.barState = { index:barIndex, time:this.state.time, isFirst:barIndex===0, isLast:false, isRealtime:executionIsRealtime, isConfirmed:executionIsConfirmed, barPhase:phase, revision:this.realtimeRevision, symbol:this.options.symbol, timeframe:this.options.timeframe, mode:this.executionContext.mode };
     this.executionContext.frame = createCoreSpiritExecutionFrame({ timestamp:this.state.time*1000, barIndex, symbol:this.options.symbol, timeframe:this.options.timeframe, timezone:this.timezone, mode:this.executionContext.mode, isRealtime:executionIsRealtime, isConfirmed:executionIsConfirmed, barPhase:phase, isNewBar:this.realtimeRevision===0, revision:this.realtimeRevision, isFirst:barIndex===0, isLast:false, sessionCalendar:this.sessionCalendar });
     this.executionContext.session = this.executionContext.frame.session;
-    this.lastBarWasRealtime = phase === 'forming' || phase === 'replay';
+    this.lastBarWasRealtime = phase === 'forming' || (phase === 'replay' && !executionIsConfirmed);
     if (canIncremental && dirtyPlan) {
       this.realtimeDirtyInstructions.clear();
       for (const instruction of dirtyPlan.instructions) this.realtimeDirtyInstructions.add(instruction);
@@ -689,8 +710,7 @@ export class CoreSpiritRuntime {
     }
     this.profiler.endBar();
     this.executionStateMachine.updateOutputs();
-    if (phase === 'confirmed') this.commitConfirmedRealtimeBarState('confirmed');
-    else if (phase === 'historical' || phase === 'correction') this.commitConfirmedRealtimeBarState(phase);
+    if (profilePhase === 'confirmed' || phase === 'historical' || phase === 'correction') this.commitConfirmedRealtimeBarState(phase);
     return { outputs, state: this.getState({ clone:false }), diagnostics };
   }
 
@@ -708,25 +728,46 @@ export class CoreSpiritRuntime {
 
   executeTick(tick: CoreSpiritTick, baseBar: HistoricalCandle, historicalTick = false): CoreSpiritExecutionResult {
     const price = Number(tick.price);
+    const tickTimestamp = Number(tick.timestamp);
     if (!Number.isFinite(price)) throw new Error('invalid realtime tick price');
-    if(tick.sequence!==undefined&&(!Number.isSafeInteger(tick.sequence)||tick.sequence<0))
+    if (!Number.isFinite(tickTimestamp) || tickTimestamp <= 0 || !Number.isFinite(new Date(tickTimestamp).getTime())) {
+      throw new Error('invalid realtime tick timestamp');
+    }
+    if (tick.sequence !== undefined && (!Number.isSafeInteger(tick.sequence) || tick.sequence < 0)) {
       throw new Error('market tick sequence must be a non-negative safe integer');
-    const previousHostSequence=this.currentHostEventSequence;
+    }
+    if (tick.volume !== undefined && (!Number.isFinite(Number(tick.volume)) || Number(tick.volume) < 0)) {
+      throw new Error('market tick volume must be a non-negative finite number');
+    }
+    this.validateBarData(baseBar);
+    const barTimestamp = candleTimeMillis(baseBar.timestamp);
+    if (!Number.isFinite(barTimestamp) || tickTimestamp < barTimestamp) {
+      throw new Error('market tick timestamp precedes its candle open');
+    }
+    const previousTick = this.lastTickObservation;
+    if (previousTick && previousTick.barTimestamp === barTimestamp && tickTimestamp < previousTick.tickTimestamp) {
+      throw new Error('out-of-order market tick rejected for the active candle');
+    }
+
+    const previousHostSequence = this.currentHostEventSequence;
     try {
-      this.currentHostEventSequence=tick.sequence;
+      this.currentHostEventSequence = tick.sequence;
       const bar: HistoricalCandle = {
-        timestamp: new Date(Number(tick.timestamp)).toISOString(),
+        // Candle identity is the candle open, never the timestamp of an individual trade.
+        timestamp: baseBar.timestamp,
         open: Number(baseBar.open),
         high: Math.max(Number(baseBar.high), price),
         low: Math.min(Number(baseBar.low), price),
         close: price,
         volume: Math.max(0, Number(baseBar.volume || 0) + Number(tick.volume || 0)),
       };
-      // Historical tick replays use the same forming-bar rollback path as live ticks,
-      // but their execution mode is explicitly replay and can never authorize live orders.
-      return this.executeBar(bar, historicalTick ? 'replay' : 'realtime');
+      // Historical tick replays use the same rollback path as live ticks, but remain
+      // unconfirmed until the host explicitly closes the candle.
+      const result = this.executeBar(bar, historicalTick ? 'replay' : 'realtime');
+      this.lastTickObservation = { barTimestamp, tickTimestamp };
+      return result;
     } finally {
-      this.currentHostEventSequence=previousHostSequence;
+      this.currentHostEventSequence = previousHostSequence;
     }
   }
 
@@ -737,6 +778,26 @@ export class CoreSpiritRuntime {
    */
   executeHistoricalTicks(ticks: CoreSpiritTick[], baseBar: HistoricalCandle): CoreSpiritExecutionResult[] {
     const results: CoreSpiritExecutionResult[] = [];
+    this.validateBarData(baseBar);
+    const barTimestamp = candleTimeMillis(baseBar.timestamp);
+    let previousTickTimestamp = barTimestamp;
+    for (const tick of ticks) {
+      const timestamp = Number(tick.timestamp);
+      if (!Number.isFinite(timestamp) || timestamp <= 0 || !Number.isFinite(new Date(timestamp).getTime())) {
+        throw new Error('invalid historical tick timestamp');
+      }
+      if (timestamp < barTimestamp || timestamp < previousTickTimestamp) {
+        throw new Error('historical ticks must be chronological and belong to the supplied candle');
+      }
+      if (!Number.isFinite(Number(tick.price))) throw new Error('invalid historical tick price');
+      if (tick.sequence !== undefined && (!Number.isSafeInteger(tick.sequence) || tick.sequence < 0)) {
+        throw new Error('historical tick sequence must be a non-negative safe integer');
+      }
+      if (tick.volume !== undefined && (!Number.isFinite(Number(tick.volume)) || Number(tick.volume) < 0)) {
+        throw new Error('historical tick volume must be a non-negative finite number');
+      }
+      previousTickTimestamp = timestamp;
+    }
     let workingBar = { ...baseBar };
     this.resourceGovernor.beginExecution();
     this.executionBatchDepth += 1;
@@ -747,7 +808,6 @@ export class CoreSpiritRuntime {
         const price=Number(tick.price);
         workingBar={
           ...workingBar,
-          timestamp:new Date(Number(tick.timestamp)).toISOString(),
           high:Math.max(Number(workingBar.high),price),
           low:Math.min(Number(workingBar.low),price),
           close:price,
@@ -811,6 +871,7 @@ export class CoreSpiritRuntime {
 
   rollbackRealtimeBar(): void {
     if (!this.currentBarSnapshot) return;
+    const snapshot = this.currentBarSnapshot;
     this.executionStateMachine.rollbackRevision();
     this.stateStore.rollbackRealtimeTransaction();
     this.eventRouter.rollbackTransaction(this.realtimeEventTransactionId);
@@ -827,12 +888,32 @@ export class CoreSpiritRuntime {
       finally { this.suppressExternalEffects = previousSuppression; }
       return;
     }
-    this.state.barIndex=this.history.length-1;
-    this.state.time=this.history.length?this.toEpoch(this.history.at(-1)!.timestamp):0;
     this.realtimeRevision=0;
-    this.state.barState={ index:this.state.barIndex,time:this.state.time,isFirst:this.state.barIndex===0,isLast:false,isRealtime:false,isConfirmed:true,barPhase:'historical',revision:0,symbol:this.options.symbol,timeframe:this.options.timeframe,mode:this.executionContext.mode };
-    if(this.state.barIndex>=0){ this.executionContext.frame=createCoreSpiritExecutionFrame({timestamp:this.state.time*1000,barIndex:this.state.barIndex,symbol:this.options.symbol,timeframe:this.options.timeframe,timezone:this.timezone,mode:this.executionContext.mode,isRealtime:false,isConfirmed:true,barPhase:'historical',isNewBar:true,revision:0,isFirst:this.state.barIndex===0,isLast:false,sessionCalendar:this.sessionCalendar}); this.executionContext.session=this.executionContext.frame.session; }
+    this.stateStore.restoreIntrabarStateSnapshot(snapshot.intrabarState);
+    this.state = {
+      ...this.state,
+      barIndex:snapshot.runtimeState.barIndex,
+      time:snapshot.runtimeState.time,
+      locals:{...snapshot.runtimeState.locals},
+      barState:{...snapshot.runtimeState.barState},
+      seriesState:this.seriesRegistry.createNumericCompatibilityView(),
+      localSeries:this.seriesRegistry.createValueCompatibilityView(),
+    };
+    const restoredBar = this.state.barState;
+    if (restoredBar.index >= 0) {
+      this.executionContext.frame = createCoreSpiritExecutionFrame({
+        timestamp:restoredBar.time*1000, barIndex:restoredBar.index,
+        symbol:restoredBar.symbol, timeframe:restoredBar.timeframe, timezone:this.timezone,
+        mode:restoredBar.mode, isRealtime:restoredBar.isRealtime, isConfirmed:restoredBar.isConfirmed,
+        barPhase:restoredBar.barPhase, isNewBar:restoredBar.revision===0, revision:restoredBar.revision,
+        isFirst:restoredBar.isFirst, isLast:restoredBar.isLast, sessionCalendar:this.sessionCalendar,
+      });
+      this.executionContext.session = this.executionContext.frame.session;
+    } else {
+      this.executionContext.frame = undefined;
+    }
     this.currentBarSnapshot=undefined;
+    this.lastTickObservation=undefined;
     this.lastBarWasRealtime=false;
     this.realtimeLifecycle='idle';
     this.lastDirtyPlan=undefined;
@@ -1247,6 +1328,10 @@ export class CoreSpiritRuntime {
     // This is the executable trust boundary. Never infer or execute semantics
     // from AST/source or accept host-generated instructions here.
     this.assertCanonicalExecutableIr(ir);
+    const normalizedBars = bars.map(bar => ({ ...bar }));
+    // Validate the complete timeline before resetting anything. A malformed late
+    // candle must not leave a partially rebuilt runtime or checkpoint.
+    this.validateHistoricalBars(normalizedBars);
     this.resourceGovernor.beginExecution();
     const previousIr = this.compiledIr;
     const previousBars = this.history.map(bar => ({ ...bar }));
@@ -1255,9 +1340,9 @@ export class CoreSpiritRuntime {
     this.outputCollector.beginBar(true);
     const outputs = this.outputCollector.values();
     this.compiledIr = ir; this.updateOptimizedComponentDefinitionSignature(ir); this.installSeriesFusion(ir); this.reset(); this.installDirtyGraph(ir); this.prepareSeriesBindings(ir); this.optimizedExecutionVm.prepare(ir.entry.instructions, this.seriesRegistry, ir.specializedPlan, this.optimizedExecutionCacheVersions());
-    this.executionStateMachine.beginHistoricalLoad(bars.length);
+    this.executionStateMachine.beginHistoricalLoad(normalizedBars.length);
     this.executionStateMachine.beginHistoricalExecution();
-    const historicalCorrectionPlan = this.planHistoricalCorrection(previousIr, previousBars, ir, bars);
+    const historicalCorrectionPlan = this.planHistoricalCorrection(previousIr, previousBars, ir, normalizedBars);
     const priorEffectSuppression = this.suppressExternalEffects;
     const replayMode = this.executionContext.mode === 'replay' || this.executionContext.mode === 'backtest' || this.executionContext.mode === 'historicalTick';
     const historyPhase: CoreSpiritBarPhase = historicalCorrectionPlan ? 'correction' : replayMode ? 'replay' : 'historical';
@@ -1266,7 +1351,7 @@ export class CoreSpiritRuntime {
     if (historicalCorrectionPlan) this.suppressExternalEffects = true;
     this.recoveryStats.lastReplayFrom = 0;
     try {
-    for (let i = 0; i < bars.length; i++) {
+    for (let i = 0; i < normalizedBars.length; i++) {
       this.throwIfAborted();
       this.recoveryStats.barsReplayed += 1;
       this.resourceGovernor.beginRevision(i, historyPhase);
@@ -1282,10 +1367,10 @@ export class CoreSpiritRuntime {
       this.indicatorMemo.clear();
       this.outputCollector.beginBar();
       this.outputCount = 0;
-      const bar = bars[i];
+      const bar = normalizedBars[i];
       this.validateBar(bar); this.state.barIndex = i; this.state.time = this.toEpoch(bar.timestamp); this.state.locals = {};
-      this.state.barState = { index:i, time:this.state.time, isFirst:i===0, isLast:i===bars.length-1, isRealtime:false, isConfirmed:true, barPhase:historyPhase, revision:0, symbol:this.options.symbol, timeframe:this.options.timeframe, mode:this.executionContext.mode };
-      this.executionContext.frame=createCoreSpiritExecutionFrame({timestamp:this.state.time*1000,barIndex:i,symbol:this.options.symbol,timeframe:this.options.timeframe,timezone:this.timezone,mode:this.executionContext.mode,isRealtime:false,isConfirmed:true,barPhase:historyPhase,isNewBar:true,revision:0,isFirst:i===0,isLast:i===bars.length-1,sessionCalendar:this.sessionCalendar});
+      this.state.barState = { index:i, time:this.state.time, isFirst:i===0, isLast:i===normalizedBars.length-1, isRealtime:false, isConfirmed:true, barPhase:historyPhase, revision:0, symbol:this.options.symbol, timeframe:this.options.timeframe, mode:this.executionContext.mode };
+      this.executionContext.frame=createCoreSpiritExecutionFrame({timestamp:this.state.time*1000,barIndex:i,symbol:this.options.symbol,timeframe:this.options.timeframe,timezone:this.timezone,mode:this.executionContext.mode,isRealtime:false,isConfirmed:true,barPhase:historyPhase,isNewBar:true,revision:0,isFirst:i===0,isLast:i===normalizedBars.length-1,sessionCalendar:this.sessionCalendar});
       this.executionContext.session=this.executionContext.frame.session;
       this.executionStateMachine.beginBarRevision(i, 0, historyPhase === 'replay' ? 'replay' : historyPhase === 'correction' ? 'correction' : 'historical');
       this.executionStateMachine.beginScriptExecution();
@@ -2553,14 +2638,31 @@ export class CoreSpiritRuntime {
   private unary(operator:string,value:unknown):unknown { if(operator==='!')return !this.truthy(value);if(operator==='+')return Number(value);return -Number(value); }
   private binary(operator:string,left:unknown,right:unknown):unknown { if(['+','-','*','/','%','<','<=','>','>='].includes(operator)&&(left==null||right==null))return null;switch(operator){case'+':return Number(left)+Number(right);case'-':return Number(left)-Number(right);case'*':return Number(left)*Number(right);case'/':return Number(right)===0?null:Number(left)/Number(right);case'%':return Number(left)%Number(right);case'==':return left===right;case'!=':return left!==right;case'<':return Number(left)<Number(right);case'<=':return Number(left)<=Number(right);case'>':return Number(left)>Number(right);case'>=':return Number(left)>=Number(right);case'and':return this.truthy(left)&&this.truthy(right);case'or':return this.truthy(left)||this.truthy(right);default:return null;} }
   private truthy(value:unknown):boolean{return Boolean(value);}
-  private validateBar(bar: HistoricalCandle): void {
+  private validateBarData(bar: HistoricalCandle): number {
     const values = [bar.open, bar.high, bar.low, bar.close, bar.volume];
     if (!values.every(v => Number.isFinite(Number(v)))) throw new Error('CoreSpirit received a non-finite OHLCV bar');
+    if (Number(bar.volume) < 0) throw new Error('CoreSpirit received an invalid bar: volume < 0');
     if (Number(bar.high) < Number(bar.low)) throw new Error('CoreSpirit received an invalid bar: high < low');
-    const t = this.toEpoch(bar.timestamp);
-    if (!Number.isFinite(t) || t <= 0) throw new Error('CoreSpirit received an invalid bar timestamp');
+    const timestamp = this.toEpoch(bar.timestamp);
+    if (!Number.isFinite(timestamp) || timestamp <= 0) throw new Error('CoreSpirit received an invalid bar timestamp');
+    return timestamp;
+  }
+
+  private validateHistoricalBars(bars: readonly HistoricalCandle[]): void {
+    let previousTimestamp = 0;
+    for (let index = 0; index < bars.length; index += 1) {
+      const timestamp = this.validateBarData(bars[index]!);
+      if (timestamp <= previousTimestamp) {
+        throw new Error(`CoreSpirit historical bars must have strictly increasing timestamps (bar ${index})`);
+      }
+      previousTimestamp = timestamp;
+    }
+  }
+
+  private validateBar(bar: HistoricalCandle): void {
+    const timestamp = this.validateBarData(bar);
     const last = this.history[this.history.length - 1];
-    if (last && t < this.toEpoch(last.timestamp)) throw new Error('CoreSpirit bars must be chronological');
+    if (last && timestamp < this.toEpoch(last.timestamp)) throw new Error('CoreSpirit bars must be chronological');
   }
 
   private workspaceSnapshot() { return { ui:this.uiRuntime.snapshot(), app:this.appRuntime.snapshot(), visuals:this.declarativeVisualState }; }

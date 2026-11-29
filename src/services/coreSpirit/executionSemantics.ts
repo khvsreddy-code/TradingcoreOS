@@ -29,7 +29,7 @@ export function createCoreSpiritOutputSemantics(
   const lookahead = report?.lookahead ?? 'unknown';
   const realtimeSafe = report?.realtimeSafe ?? 'unknown';
   const backtestLiveEquivalent = report?.backtestLiveEquivalent ?? 'unknown';
-  const confirmed = input.barPhase === 'historical' || input.barPhase === 'confirmed' || input.barPhase === 'correction' || input.barPhase === 'replay';
+  const confirmed = input.isConfirmed && (input.barPhase === 'historical' || input.barPhase === 'confirmed' || input.barPhase === 'correction' || input.barPhase === 'replay');
   return Object.freeze({
     version: 1,
     barPhase: input.barPhase,
