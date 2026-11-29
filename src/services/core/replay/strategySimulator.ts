@@ -6,6 +6,28 @@ export type SimulationSide = 'buy' | 'sell';
 export type IntrabarPolicy = 'stop-first' | 'target-first' | 'reject-ambiguous';
 export type ExecutionDetail = 'ohlc' | 'lower-timeframe' | 'tick';
 
+export type SimulationSessionRule=Readonly<{
+  timezone:string;
+  openMinute:number;
+  closeMinute:number;
+  weekdays?:readonly number[];
+  holidays?:readonly string[];
+  /** Per-date override; null means the exchange is closed for that date. */
+  specialSessions?:Readonly<Record<string,Readonly<{openMinute:number;closeMinute:number}>|null>>;
+}>;
+export type SimulationInstrumentRule=Readonly<{
+  lotSize?:number;
+  tickSize?:number;
+  exchange?:string;
+  segment?:string;
+  instrumentType?:'equity'|'index'|'future'|'option';
+  optionType?:'CE'|'PE';
+  strikePrice?:number;
+  underlyingSymbol?:string;
+  expiryTimestampMs?:number;
+  expirySettlement?:'cash';
+  session?:SimulationSessionRule;
+}>;
 export type SimulationDataset = Readonly<{ symbol:string; timeframe:string; bars:readonly HistoricalCandle[] }>;
 export type SimulationIntent = Readonly<{
   orderId:string; signalId:string; symbol:string; side:SimulationSide; type:SimulationOrderType; quantity:number;
@@ -21,7 +43,8 @@ export type SimulationAction =
   | Readonly<{kind:'cancel'; signalTimeMs:number; sequence:number; orderId:string; entryId?:string; reason?:string}>
   | Readonly<{kind:'cancel-all'; signalTimeMs:number; sequence:number; reason?:string}>
   | Readonly<{kind:'exit'; signalTimeMs:number; sequence:number; orderId:string; exitId:string; signalId:string; symbol:string; entryId?:string;
-      quantity?:number; quantityPercent?:number; stopPrice?:number; limitPrice?:number; profitTicks?:number; lossTicks?:number; tickSize?:number;
+      quantity?:number; quantityPercent?:number; stopPrice?:number; limitPrice?:number; profitTicks?:number; lossTicks?:number;
+      trailPrice?:number; trailPoints?:number; trailOffset?:number; tickSize?:number;
       ocaGroup?:string; reason?:string}>
   | Readonly<{kind:'close'; signalTimeMs:number; sequence:number; orderId:string; signalId:string; symbol:string; entryId?:string;
       quantity?:number; quantityPercent?:number; reason?:string}>
@@ -44,7 +67,7 @@ export const DEFAULT_SIMULATION_CONFIG:SimulationConfig=Object.freeze({
 export type SimulationLedgerEvent=Readonly<{
   eventId:string; sequence:number; timestampMs:number; barIndex:number; phase:'open'|'intrabar'|'bar-close';
   eventType:'signal'|'order_submitted'|'order_modified'|'order_cancelled'|'order_rejected'|'order_triggered'|
-    'partial_fill'|'fill'|'protective_exit'|'trade_closed'|'order_expired'|'ambiguous_intrabar'|'mark';
+    'partial_fill'|'fill'|'protective_exit'|'expiry_settlement'|'trade_closed'|'order_expired'|'ambiguous_intrabar'|'mark';
   simulated:true; executionAuthority:'simulation-only'; strategyId:string; sourceProgramChecksum:string;
   signalId?:string; orderId?:string; symbol?:string; side?:SimulationSide;
   originalSignal?:Readonly<{id:string;timestampMs:number;reason:string}>;
@@ -60,7 +83,8 @@ export type SimulationClosedTrade=Readonly<{
 }>;
 export type StrategySimulationResult=Readonly<{
   simulationId:string; environment:'simulation'; executionAuthority:'simulation-only'; strategyId:string;
-  sourceProgramChecksum:string; datasetIds:readonly string[]; config:SimulationConfig; assumptions:Readonly<Record<string,string|number|boolean>>;
+  sourceProgramChecksum:string; datasetIds:readonly string[]; config:SimulationConfig; instrumentRules:Readonly<Record<string,SimulationInstrumentRule>>;
+  assumptions:Readonly<Record<string,string|number|boolean>>;
   ledger:readonly SimulationLedgerEvent[]; closedTrades:readonly SimulationClosedTrade[];
   equityCurve:readonly Readonly<{timestampMs:number;cash:number;equity:number;grossExposure:number}>[];
   positions:readonly Readonly<{symbol:string;quantity:number;averagePrice:number;marketPrice:number|null;marketValue:number|null;unrealizedPnl:number|null;realizedNetPnl:number}>[];
@@ -73,6 +97,7 @@ type WorkingOrder={original:SimulationIntent;intent:SimulationIntent;signalTimeM
   stopTriggered:boolean;fixedFeeCharged:boolean;openedPosition:boolean;reversalAdjusted:boolean};
 type Position={symbol:string;quantity:number;averagePrice:number;entryFees:number;entryOrderId:string;entrySignalId:string;entryId:string;entryCount:number;entryTimestampMs:number;realizedNetPnl:number};
 type Bracket={id:string;intent:SimulationIntent;symbol:string;direction:1|-1;remaining:number;stop?:number;target?:number;
+  fixedStop?:number;trailActivation?:number;trailOffset?:number;bestFavorablePrice?:number;trailingActive?:boolean;
   activeAt:number;fixedFeeCharged:boolean;ocaGroup?:string;ocaType?:'cancel'|'reduce'};
 type Frame={time:number;index:number;bars:Map<string,HistoricalCandle>};
 type Candidate={basePrice:number;phase:'open'|'intrabar';limit?:number;isLimit:boolean};
@@ -82,6 +107,61 @@ type EventInput=Omit<SimulationLedgerEvent,'eventId'|'sequence'|'timestampMs'|'b
 function rounded(n:number):number{return Math.round((n+Number.EPSILON)*1e8)/1e8;}
 function finitePositive(v:unknown):v is number{return typeof v==='number'&&Number.isFinite(v)&&v>0;}
 function lotFloor(q:number,lot:number):number{return Math.max(0,Math.floor((q+1e-10)/lot)*lot);}
+function alignedToTick(price:number,tickSize:number):boolean{
+  if(!Number.isFinite(price)||!Number.isFinite(tickSize)||tickSize<=0)return false;
+  return Math.abs(price/tickSize-Math.round(price/tickSize))<=1e-7;
+}
+function normalizeInstrumentRules(input?:Readonly<Record<string,SimulationInstrumentRule>>):Readonly<Record<string,SimulationInstrumentRule>>{
+  const output:Record<string,SimulationInstrumentRule>={};
+  for(const [rawSymbol,rawRule] of Object.entries(input??{})){
+    const symbol=rawSymbol.trim().toUpperCase();
+    if(!symbol||!rawRule||typeof rawRule!=='object')throw new Error('Instrument rule symbol and rule object are required.');
+    if(output[symbol])throw new Error('Instrument rules contain duplicate normalized symbol '+symbol+'.');
+    const rule={...rawRule};
+    for(const key of ['lotSize','tickSize','strikePrice'] as const){
+      const value=rule[key];
+      if(value!==undefined&&(!Number.isFinite(value)||value<=0))throw new Error(symbol+' '+key+' must be finite and positive.');
+    }
+    if(rule.expiryTimestampMs!==undefined&&!Number.isSafeInteger(rule.expiryTimestampMs))throw new Error(symbol+' expiry timestamp must be an integer epoch-millisecond value.');
+    if(rule.expirySettlement==='cash'&&(!rule.underlyingSymbol||!rule.strikePrice||!rule.optionType||rule.instrumentType!=='option'||rule.expiryTimestampMs===undefined))
+      throw new Error(symbol+' cash-settled options require option type, strike, underlying and expiry.');
+    if(rule.optionType!==undefined&&rule.optionType!=='CE'&&rule.optionType!=='PE')throw new Error(symbol+' option type must be CE or PE.');
+    if(rule.session){
+      const session=rule.session;
+      if(!session.timezone||!Number.isInteger(session.openMinute)||!Number.isInteger(session.closeMinute)||
+         session.openMinute<0||session.openMinute>=1440||session.closeMinute<=session.openMinute||session.closeMinute>1440)
+        throw new Error(symbol+' session window or timezone is invalid.');
+      if(session.weekdays?.some(day=>!Number.isInteger(day)||day<0||day>6))throw new Error(symbol+' session weekdays must be 0-6.');
+      if(session.holidays?.some(day=>!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)))throw new Error(symbol+' session holidays must use YYYY-MM-DD.');
+      for(const [date,window] of Object.entries(session.specialSessions??{})){
+        if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||
+           (window!==null&&(!Number.isInteger(window.openMinute)||!Number.isInteger(window.closeMinute)||
+             window.openMinute<0||window.closeMinute<=window.openMinute||window.closeMinute>1440)))
+          throw new Error(symbol+' contains an invalid special session for '+date+'.');
+      }
+    }
+    output[symbol]=Object.freeze(rule);
+  }
+  return Object.freeze(output);
+}
+function timestampParts(timestampMs:number,timezone:string):{date:string;weekday:number;minute:number}{
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit',
+    weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(timestampMs));
+  const value=(type:string)=>parts.find(part=>part.type===type)?.value??'';
+  const weekdayMap:Record<string,number>={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6};
+  return {date:value('year')+'-'+value('month')+'-'+value('day'),weekday:weekdayMap[value('weekday')]??-1,
+    minute:Number(value('hour'))*60+Number(value('minute'))};
+}
+function inTradingSession(timestampMs:number,session:SimulationSessionRule):boolean{
+  const parts=timestampParts(timestampMs,session.timezone);
+  if(session.holidays?.includes(parts.date))return false;
+  const hasSpecial=Object.prototype.hasOwnProperty.call(session.specialSessions??{},parts.date);
+  const special=hasSpecial?session.specialSessions![parts.date]:undefined;
+  if(special===null)return false;
+  if(!hasSpecial&&session.weekdays&&!session.weekdays.includes(parts.weekday))return false;
+  const open=special?.openMinute??session.openMinute,close=special?.closeMinute??session.closeMinute;
+  return parts.minute>=open&&parts.minute<close;
+}
 function fingerprint(text:string):string{
   let a=0x811c9dc5,b=0x9e3779b9;
   for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);a=Math.imul(a^c,0x01000193);b=Math.imul(b^c,0x85ebca6b);}
@@ -103,11 +183,16 @@ function configOf(input?:Partial<SimulationConfig>):SimulationConfig{
   if(c.executionDetail==='lower-timeframe')throw new Error('Lower-timeframe Bar Magnifier data is not wired; refusing to silently fall back to chart OHLC bars.');
   return Object.freeze(c);
 }
-function validateIntent(i:SimulationIntent,c:SimulationConfig):string|undefined{
+function validateIntent(i:SimulationIntent,c:SimulationConfig,lotSize=c.lotSize,tickSize?:number):string|undefined{
   if(!i||typeof i!=='object')return 'Intent is not an object.';
   if(!String(i.orderId??'').trim()||!String(i.signalId??'').trim()||!String(i.symbol??'').trim())return 'Order ID, signal ID and symbol are required.';
   if(!['buy','sell'].includes(i.side)||!['market','limit','stop','stop-limit'].includes(i.type))return 'Unsupported order side or type.';
-  if(!finitePositive(i.quantity)||Math.abs(i.quantity-lotFloor(i.quantity,c.lotSize))>1e-8)return 'Quantity must be positive and lot-aligned.';
+  if(!finitePositive(i.quantity)||Math.abs(i.quantity-lotFloor(i.quantity,lotSize))>1e-8)return 'Quantity must be positive and lot-aligned.';
+  if(tickSize!==undefined){
+    for(const [name,value] of [['limitPrice',i.limitPrice],['stopPrice',i.stopPrice],['stopLossPrice',i.stopLossPrice],['takeProfitPrice',i.takeProfitPrice]] as const){
+      if(value!=null&&!alignedToTick(value,tickSize))return name+' must align to the host-supplied instrument tick size.';
+    }
+  }
   if((i.type==='limit'||i.type==='stop-limit')&&!finitePositive(i.limitPrice))return 'Limit orders require a positive limitPrice.';
   if((i.type==='stop'||i.type==='stop-limit')&&!finitePositive(i.stopPrice))return 'Stop orders require a positive stopPrice.';
   if(i.type==='stop-limit'&&i.stopPrice!=null&&i.limitPrice!=null&&(i.side==='buy'?i.limitPrice<i.stopPrice:i.limitPrice>i.stopPrice))return 'Stop-limit price must be executable at or beyond the stop in the order direction.';
@@ -121,17 +206,20 @@ function validateIntent(i:SimulationIntent,c:SimulationConfig):string|undefined{
   if(i.ocaType!=null&&!i.ocaGroup)return 'ocaType requires an ocaGroup.';
   return undefined;
 }
-function timelineOf(datasets:readonly SimulationDataset[]):Frame[]{
+function timelineOf(datasets:readonly SimulationDataset[],instrumentRules:Readonly<Record<string,SimulationInstrumentRule>>):Frame[]{
   if(!Array.isArray(datasets)||datasets.length<1||datasets.length>64)throw new Error('Simulation requires 1–64 datasets.');
   const symbols=new Set<string>(),times=new Map<number,Map<string,HistoricalCandle>>();
   for(const d of datasets){
-    const symbol=String(d.symbol??'').trim();
-    if(!symbol||!String(d.timeframe??'').trim()||symbols.has(symbol))throw new Error('Each dataset must have a unique symbol and explicit timeframe.');
-    symbols.add(symbol);
+    const symbol=String(d.symbol??'').trim(),normalizedSymbol=symbol.toUpperCase();
+    if(!symbol||!String(d.timeframe??'').trim()||symbols.has(normalizedSymbol))throw new Error('Each dataset must have a unique normalized symbol and explicit timeframe.');
+    symbols.add(normalizedSymbol);
     const v=validateReplayBars([...d.bars]);
     if(!v.valid||!v.normalizedBars.length)throw new Error('Invalid replay dataset '+symbol+': '+v.errors.join('; '));
     if(d.timeframe.length>32)throw new Error('Timeframe name is too long.');
+    const session=instrumentRules[normalizedSymbol]?.session;
     for(const bar of v.normalizedBars){
+      if(session&&!inTradingSession(replayTimestampMs(bar.timestamp),session))
+        throw new Error('Dataset '+symbol+' contains a candle outside its host-supplied exchange session or on a holiday.');
       const time=replayTimestampMs(bar.timestamp);let m=times.get(time);
       if(!m){m=new Map();times.set(time,m);}
       if(m.has(symbol))throw new Error('Duplicate same-symbol timestamp.');
@@ -201,13 +289,19 @@ function executionPrice(candidate:Candidate,side:SimulationSide,c:SimulationConf
 export function runStrategySimulation(input:{
   strategyId:string;sourceProgramChecksum:string;datasetId:string;datasets:readonly SimulationDataset[];actions:readonly SimulationAction[];
   config?:Partial<SimulationConfig>;
+  /** Exchange/instrument rules are host-supplied and never inferred by the language VM. */
+  instrumentRules?:Readonly<Record<string,SimulationInstrumentRule>>;
 }):StrategySimulationResult{
   if(!String(input.strategyId??'').trim()||! /^[a-f0-9]{64}$/.test(input.sourceProgramChecksum)||!String(input.datasetId??'').trim())throw new Error('Strategy ID, 64-character program checksum and dataset ID are required.');
-  const config=configOf(input.config),frames=timelineOf(input.datasets),actions=actionsOf(input.actions,frames);
+  const config=configOf(input.config),instrumentRules=normalizeInstrumentRules(input.instrumentRules);
+  const lotSizeFor=(symbol:string)=>instrumentRules[symbol.trim().toUpperCase()]?.lotSize??config.lotSize;
+  const tickSizeFor=(symbol:string)=>instrumentRules[symbol.trim().toUpperCase()]?.tickSize;
+  const frames=timelineOf(input.datasets,instrumentRules),actions=actionsOf(input.actions,frames);
   if(config.executionDetail==='tick')for(const d of input.datasets)for(const b of d.bars){
     if(Number(b.open)!==Number(b.high)||Number(b.open)!==Number(b.low)||Number(b.open)!==Number(b.close))throw new Error('Tick mode requires one-price bars; provide actual tick data.');
   }
-  const symbols=new Set(input.datasets.map(d=>d.symbol));
+  const symbols=new Set(input.datasets.map(d=>d.symbol.trim().toUpperCase()));
+  const expiredInstruments=new Set<string>();
   const orders=new Map<string,WorkingOrder>(),positions=new Map<string,Position>(),brackets=new Map<string,Bracket>(),marks=new Map<string,number>();
   const ledger:Array<SimulationLedgerEvent&{ordinal:number}>=[],trades:SimulationClosedTrade[]=[],equityCurve:Array<{timestampMs:number;cash:number;equity:number;grossExposure:number}>=[];
   let eventOrdinal=0,actionCursor=0,cash=config.initialCash,feesPaid=0,realizedNet=0,maxGross=0;
