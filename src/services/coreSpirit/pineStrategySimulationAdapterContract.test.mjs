@@ -25,7 +25,7 @@ const outputs=[
 ];
 const result=runCoreSpiritPineStrategySimulation({
  strategyId:'strategy-backtest-1',sourceProgramChecksum:'a'.repeat(64),datasetId:'bars-v1',
- datasets,outputs,defaultQuantity:1,
+ datasets,outputs,defaultQuantity:1,instrumentRules:{'NSE:TEST':{lotSize:1,tickSize:0.01,exchange:'NSE'}},
  config:{slippageBps:0,spreadBps:0,brokeragePerOrder:0,maxParticipationRate:1,allowShort:false},
 });
 assert.equal(result.simulation.environment,'simulation');
@@ -43,10 +43,12 @@ assert.ok(result.metrics,'multi-bar strategy runs expose performance analytics')
 assert.equal(result.metrics.observations,bars.length);
 
 const trail=coreSpiritPineStrategyCommandsToSimulationActions([
- command('trail-event','exit',['Exit','Long',undefined,undefined,undefined,undefined,undefined,undefined,99,undefined,2],2),
-],{defaultQuantity:1,datasets});
-assert.equal(trail.actions[0]?.kind,'reject','unsupported trailing-stop behavior must fail closed');
-assert.match(trail.diagnostics[0]??'',/Trailing-stop parameters are not modeled/);
+ command('trail-event','exit',['Exit','Long',undefined,undefined,undefined,undefined,undefined,undefined,105,undefined,2],2),
+],{defaultQuantity:1,datasets,tickSizeBySymbol:{'NSE:TEST':1}});
+assert.equal(trail.actions[0]?.kind,'exit','valid trailing-stop parameters are compiled into an auditable simulator action');
+assert.equal(trail.actions[0]?.trailPrice,105);
+assert.equal(trail.actions[0]?.trailOffset,2);
+assert.equal(trail.diagnostics.length,0);
 const immediate=coreSpiritPineStrategyCommandsToSimulationActions([
  command('immediate-event','close',['Long',undefined,1,undefined,undefined,true],2),
 ],{defaultQuantity:1,datasets});
