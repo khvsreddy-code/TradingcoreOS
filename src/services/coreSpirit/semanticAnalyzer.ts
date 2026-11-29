@@ -226,7 +226,7 @@ export function analyzeCoreSpirit(ast:CoreSpiritAst, options:CoreSpiritSemanticO
         if(n.defaultValue) resultTypes.push(infer(n.defaultValue,scope));
         else resultTypes.push('null');
         const concreteResultTypes=resultTypes.filter(type=>type!=='unknown'&&type!=='null');
-        const joinedConcreteResult=concreteResultTypes.reduce(
+        const joinedConcreteResult=concreteResultTypes.reduce<CoreSpiritType>(
           (current,next)=>joinTypes(current,next),
           concreteResultTypes[0] ?? 'unknown',
         );
