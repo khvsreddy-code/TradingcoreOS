@@ -4,7 +4,7 @@
  * Key validation and copy/return contracts live here; the underlying collection
  * representation is the native map already used by the CoreSpirit VM.
  */
-import { CORE_SCRIPT_MAX_COLLECTION_LENGTH } from './coreScriptCollections';
+import { CORE_SCRIPT_MAX_COLLECTION_LENGTH, createCoreScriptArray } from './coreScriptCollections';
 export type PineMapExecution=Readonly<{handled:boolean;value?:unknown}>;
 const NAMES=new Set([
   'pine.map.new','pine.map.put','pine.map.get','pine.map.remove','pine.map.contains',
@@ -55,18 +55,23 @@ export function executeCoreSpiritPineMapBuiltin(name:string,args:readonly unknow
     case 'pine.map.contains':{
       const target=mapValue(args[0],name);value=target.has(key(args[1],'map key'));break;
     }
-    case 'pine.map.keys':value=Array.from(mapValue(args[0],name).keys());break;
-    case 'pine.map.values':value=Array.from(mapValue(args[0],name).values());break;
+    case 'pine.map.keys':value=createCoreScriptArray(mapValue(args[0],name).keys());break;
+    case 'pine.map.values':value=createCoreScriptArray(mapValue(args[0],name).values());break;
     case 'pine.map.size':value=mapValue(args[0],name).size;break;
     case 'pine.map.clear':mapValue(args[0],name).clear();break;
     case 'pine.map.copy':value=new Map(mapValue(args[0],name));break;
     case 'pine.map.put_all':{
       const target=mapValue(args[0],name),source=mapValue(args[1],name);
       let additions=0;
-      for(const k of source.keys())if(!target.has(k))additions++;
+      // Validate the complete source before mutating the target. Invalid values
+      // and size failures are atomic and cannot leave a partially merged map.
+      for(const [k,v] of source){
+        if(!target.has(k))additions++;
+        validateValue(v);
+      }
       if(target.size+additions>CORE_SCRIPT_MAX_COLLECTION_LENGTH)
         throw new RangeError('Pine map exceeds the '+CORE_SCRIPT_MAX_COLLECTION_LENGTH+' entry limit');
-      for(const [k,v] of source){validateValue(v);target.set(k,v);}
+      for(const [k,v] of source)target.set(k,v);
       value=null;break;
     }
   }
