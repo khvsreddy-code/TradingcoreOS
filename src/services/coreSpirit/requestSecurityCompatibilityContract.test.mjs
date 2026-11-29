@@ -57,7 +57,7 @@ const mismatchOutputs=mismatchRuntime.execute(makeCoreSpiritProgram([
   'indicator("Reject mismatched secondary identity") { overlay: false }',
   'let other = request.security("NSE:NIFTY50-INDEX", "15m", "close")',
   'plot(other, "#ffffff", 1, 0, "Must remain missing")',
-].join('\\n'),'request-security-identity-fence'),[
+].join('\n'),'request-security-identity-fence'),[
   {timestamp:'2026-01-01T09:15:00Z',open:100,high:102,low:99,close:101,volume:1000},
 ]);
 const mismatchSeries=mismatchOutputs.filter(x=>x.kind==='series'&&x.style?.title==='Must remain missing');
@@ -84,7 +84,7 @@ const realtimeOutputs=realtimeRuntime.execute(makeCoreSpiritProgram([
   'indicator("Realtime developing HTF") { overlay: false }',
   'let developing = request.security("NSE:NIFTY50-INDEX", "15m", "close", 0, "developing")',
   'plot(developing, "#ffffff", 1, 0, "Developing HTF")',
-].join('\\n'),'request-security-developing-fence'),[
+].join('\n'),'request-security-developing-fence'),[
   {timestamp:'2026-01-01T09:15:00Z',open:100,high:102,low:99,close:101,volume:1000},
 ]);
 const developingSeries=realtimeOutputs.filter(x=>x.kind==='series'&&x.style?.title==='Developing HTF');
@@ -92,6 +92,37 @@ assert.equal(developingSeries.length,1);
 assert.equal(developingSeries[0].value,128,
   'the live VM permits an explicitly requested developing sample when the provider marks it as developing');
 assert.equal(realtimeRequestCount,1);
+
+
+const batchRequests=[];
+const batchOnlyRuntime=new CoreSpiritRuntime({
+  sourceId:'request-security-batch-only',symbol:'NSE:NIFTY50-INDEX',timeframe:'5m',executionMode:'historical',
+  dataResolver:{
+    requestBatch:(requests,context)=>{
+      batchRequests.push(requests.map(request=>({...request})));
+      return requests.map(request=>({
+        value:222,source:'batch-only-fixture',symbol:request.symbol,timeframe:request.timeframe,
+        timestamp:context.asOfTimestamp-900000,closeTimestamp:context.asOfTimestamp-1,
+        state:'confirmed',confirmationPhase:'confirmed',
+      }));
+    },
+  },
+});
+const batchOutputs=batchOnlyRuntime.execute(makeCoreSpiritProgram([
+  'indicator("Batch-only MTF provider") { overlay: false }',
+  'let remote = request.security("NSE:BANKNIFTY-INDEX", "15m", "close")',
+  'plot(remote, "#ffffff", 1, 0, "Batch MTF close")',
+].join('\n'),'request-security-batch-only'),[
+  {timestamp:'2026-01-01T09:15:00Z',open:100,high:102,low:99,close:101,volume:1000},
+  {timestamp:'2026-01-01T09:20:00Z',open:101,high:103,low:100,close:102,volume:1200},
+]);
+const batchSeries=batchOutputs.filter(x=>x.kind==='series'&&x.style?.title==='Batch MTF close');
+assert.equal(batchRequests.length,2,
+  'request.security is preloaded through the compiler dependency plan once per executed bar');
+assert.ok(batchRequests.every(batch=>batch.length===1&&batch[0].symbol==='NSE:BANKNIFTY-INDEX'&&batch[0].timeframe==='15m'));
+assert.equal(batchSeries.length,2);
+assert.ok(batchSeries.every(series=>series.value===222),
+  'a batch-only canonical resolver can feed the VM without per-field resolver methods or unsafe persistent memoization');
 
 console.log('CORESPIRIT_REQUEST_SECURITY_LOWER_TF_ARRAY_CONTRACT_OK');
 assert.equal(coreSpiritTimeframeDurationMs('5m'),300000);
