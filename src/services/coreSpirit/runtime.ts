@@ -746,6 +746,7 @@ export class CoreSpiritRuntime {
     }
     this.profiler.endBar();
     this.executionStateMachine.updateOutputs();
+    if (this.realtimeEventTransactionId) this.eventRouter.commitImmediateEvents(this.realtimeEventTransactionId);
     if (profilePhase === 'confirmed' || phase === 'historical' || phase === 'correction') this.commitConfirmedRealtimeBarState(phase);
     return { outputs:outputs.slice(), state: this.getState({ clone:false }), diagnostics };
   }
