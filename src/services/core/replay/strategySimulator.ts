@@ -1,5 +1,6 @@
 import type { HistoricalCandle } from '../../brokers/BrokerAdapter';
 import { replayTimestampMs, validateReplayBars } from './replayValidator';
+import { coreSpiritTimeframeDurationMs } from '../coreSpirit/requestExecutionEngine';
 
 export type SimulationOrderType = 'market' | 'limit' | 'stop' | 'stop-limit';
 export type SimulationSide = 'buy' | 'sell';
@@ -116,16 +117,7 @@ function rounded(n:number):number{return Math.round((n+Number.EPSILON)*1e8)/1e8;
 function finitePositive(v:unknown):v is number{return typeof v==='number'&&Number.isFinite(v)&&v>0;}
 function lotFloor(q:number,lot:number):number{return Math.max(0,Math.floor((q+1e-10)/lot)*lot);}
 function simulationTimeframeDurationMs(value:string):number{
-  const raw=String(value??'').trim();
-  if(/^\d+$/.test(raw))return Number(raw)*60_000;
-  const match=/^(\d+)\s*(s|sec|m|min|h|hr|d|day|w|week)$/i.exec(raw);
-  if(!match)return 0;
-  const amount=Number(match[1]),unit=match[2]!.toLowerCase();
-  if(['s','sec'].includes(unit))return amount*1_000;
-  if(['m','min'].includes(unit))return amount*60_000;
-  if(['h','hr'].includes(unit))return amount*3_600_000;
-  if(['d','day'].includes(unit))return amount*86_400_000;
-  return amount*604_800_000;
+  return coreSpiritTimeframeDurationMs(value);
 }
 
 function alignedToTick(price:number,tickSize:number):boolean{
