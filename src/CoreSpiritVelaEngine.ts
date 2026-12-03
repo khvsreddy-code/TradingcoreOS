@@ -1,7 +1,6 @@
 import type { EngineCapabilities, ExecutionHandlers, ExecutionRequest, ExecutionSession, PreparedScript } from './services/core/chart/velaNativeChartKernel.ts';
 import { executionBarRange, velaTimeRange, type ExecutionBarRange, type VelaTimeRange } from './architecture/crossPlaneContracts.ts';
 import type { InputValue } from './services/core/chart/velaNativeChartKernel.ts';
-import { loadOrCompileCoreSpiritArtifact } from './services/coreSpirit/artifactCache.ts';
 import { compileCoreSpiritArtifactOffThread } from './services/coreSpirit/coreSpiritCompilerClient.ts';
 import { normalizeCoreSpiritSource as normalizeCoreSpirit } from './services/coreSpirit/syntax.ts';
 import type { CoreSpiritIrProgram } from './services/coreSpirit/ir.ts';
@@ -165,7 +164,7 @@ export class CoreSpiritVelaEngine {
     const handedOff = consumeCoreSpiritPrecompiledArtifact(source);
     const artifact = handedOff && validateExecutableArtifact(handedOff)
       ? handedOff
-      : await loadOrCompileCoreSpiritArtifact(source, instanceId, {
+      : await (await import('./services/coreSpirit/artifactCache.ts')).loadOrCompileCoreSpiritArtifact(source, instanceId, {
           backend:'worker-vm',
           compileInWorker:(input, sourceId, options)=>compileCoreSpiritArtifactOffThread(input,sourceId,options),
         });
