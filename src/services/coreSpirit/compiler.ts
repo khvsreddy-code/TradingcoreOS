@@ -500,6 +500,14 @@ export class CoreSpiritCompiler {
               return dest;
             }
           }
+          if(frontendId==='pine-v6'&&n.target.type==='identifier'&&n.target.name==='barstate'){
+            const definition=getPineV6BuiltinDefinition('barstate',n.member);
+            if(definition?.executionBuiltin==='__pine_barstate_value'&&definition.status==='implemented'){
+              const member=`t${temp++}`;emitInstruction(n,{op:'const',dest:member,value:n.member});
+              const dest=`t${temp++}`;emitInstruction(n,{op:'call',dest,name:'__pine_barstate_value',args:[member],callId:`pine.barstate:${n.member}:${n.span?.start??temp}`});
+              return dest;
+            }
+          }
           const memberTargetType=n.target.type==='identifier'?semantic.symbols.get(n.target.name):undefined;
           if(memberTargetType && /^(array|map|matrix|vector)</.test(String(memberTargetType))){
             const target=expr(n.target); const member=`t${temp++}`;
