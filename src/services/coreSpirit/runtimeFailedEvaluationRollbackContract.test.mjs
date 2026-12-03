@@ -14,7 +14,7 @@ const source = [
   'tickCount := tickCount + 1',
   'plot(committedCount)',
   'plot(tickCount)',
-].join('\\n');
+].join('\n');
 const compiled = new CoreSpiritCompiler().compileSource(source, 'failed-bar-atomicity', { frontend:'pine-v6' });
 assert.ok(compiled.ir, compiled.diagnostics.map(item => item.code + ': ' + item.message).join('\\n'));
 
