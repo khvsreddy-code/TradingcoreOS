@@ -117,8 +117,8 @@ function finitePositive(v:unknown):v is number{return typeof v==='number'&&Numbe
 function lotFloor(q:number,lot:number):number{return Math.max(0,Math.floor((q+1e-10)/lot)*lot);}
 function simulationTimeframeDurationMs(value:string):number{
   const raw=String(value??'').trim();
-  if(/^\\d+$/.test(raw))return Number(raw)*60_000;
-  const match=/^(\\d+)\\s*(s|sec|m|min|h|hr|d|day|w|week)$/i.exec(raw);
+  if(/^\d+$/.test(raw))return Number(raw)*60_000;
+  const match=/^(\d+)\s*(s|sec|m|min|h|hr|d|day|w|week)$/i.exec(raw);
   if(!match)return 0;
   const amount=Number(match[1]),unit=match[2]!.toLowerCase();
   if(['s','sec'].includes(unit))return amount*1_000;
@@ -996,7 +996,7 @@ export function runStrategySimulation(input:{
       limitGapPolicy:'Limits receive a better open when available and never a worse price than their limit.',
       intrabarPolicy:config.intrabarPolicy,executionDetail:config.executionDetail,
       executionDetailNote:config.executionDetail==='ohlc'?'OHLC cannot reveal intrabar path; ambiguous stop/target events use the configured policy.':
-        config.executionDetail==='lower-timeframe'?'Every chart candle must have explicitly complete, validated lower-timeframe bars; missing intrabars are rejected, not synthesized. Lower bars still retain OHLC path ambiguity.':'Tick mode requires one-price bars, representing observed ticks.';
+        config.executionDetail==='lower-timeframe'?'Every chart candle must have explicitly complete, validated lower-timeframe bars; missing intrabars are rejected, not synthesized. Lower bars still retain OHLC path ambiguity.':'Tick mode requires one-price bars, representing observed ticks.',
       partialFillPolicy:'A shared per-symbol bar volume budget limits fills; all fill quantities are lot-aligned.',
       accounting:'Weighted-average-cost; entry and exit fees are allocated proportionally when positions close.',
       costModel:'Configured brokerage, exchange-fee, tax, spread and slippage assumptions; these are estimates, not broker statements.',
