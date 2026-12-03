@@ -144,6 +144,7 @@ const contracts = [
   ['strategy-simulator-live-execution-boundary', ['src/strategySimulatorExecutionBoundaryContract.test.mjs', false]],
   ['corespirit-execution-state-machine', ['src/services/coreSpirit/executionStateMachineContract.test.mjs', true]],
   ['corespirit-failed-evaluation-rollback', ['src/services/coreSpirit/runtimeFailedEvaluationRollbackContract.test.mjs', true]],
+  ['corespirit-state-store-collection-rollback', ['src/services/coreSpirit/stateStoreCollectionRollbackContract.test.mjs', true]],
   ['corespirit-historical-realtime-lifecycle', ['src/services/coreSpirit/historicalRealtimeLifecycleContract.test.mjs', true]],
   ['corespirit-state-checkpoint', ['src/services/coreSpirit/executionStateCheckpointContract.test.mjs', true]],
   ['corespirit-execution-replay-identity', ['src/services/coreSpirit/executionReplayIdentityContract.test.mjs', true]],
