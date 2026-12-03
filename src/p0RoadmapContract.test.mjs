@@ -50,7 +50,7 @@ assert.match(marketGraph,/ctx\?\.maxStalenessMs!=null/, 'the graph resolver must
 assert.match(marketGraph,/state:isConfirmed\?'confirmed':'developing'/, 'graph snapshots must label their confirmation state');
 assert.match(multiSymbolTimeframe,/context\.maxStalenessMs/, 'snapshot validation must enforce the same optional freshness budget');
 assert.match(multiSymbolTimeframe,/if \(markedDeveloping && context\.alignment !== 'developing'\) return null/, 'non-developing requests must reject developing graph samples');
-assert.match(coreSpiritRuntime,/validateSynchronizedSnapshot\(snapshot,ctx\)/, 'CoreScript must validate graph samples before exposing their values');
+assert.match(coreSpiritRuntime,/validateSynchronizedSnapshot\(snapshot,\s*context\)/, 'CoreScript must validate graph samples before exposing their values');
 
 assert.doesNotMatch(provider,/getChartDataPlane\(['"]fyers['"]/);
 assert.match(provider,/activeBrokerId\(\)/);
