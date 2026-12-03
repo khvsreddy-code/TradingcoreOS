@@ -42,3 +42,46 @@ for (const executionTier of ['reference', 'optimized']) {
 }
 
 console.log('CORESPIRIT_FAILED_EVALUATION_ROLLBACK_OK');
+
+// Historical execution uses the same fail-closed contract. A late failure must
+// invalidate the whole pass rather than commit the failed bar and continue.
+const historicalSource = [
+  '//@version=6',
+  'indicator("Failed historical pass atomicity")',
+  'var int committedCount = 0',
+  'committedCount := committedCount + 1',
+  'if bar_index == 2',
+  '    array.get(array.from(1), 5)',
+  'plot(committedCount)',
+].join('\n');
+const historicalCompiled = new CoreSpiritCompiler().compileSource(
+  historicalSource,'failed-historical-pass-atomicity',{frontend:'pine-v6'}
+);
+assert.ok(historicalCompiled.ir,
+  historicalCompiled.diagnostics.map(item=>item.code+': '+item.message).join('\n'));
+
+const historicalBars = [0,1,2,3].map(index=>({
+  timestamp:new Date(Date.parse('2026-12-03T09:15:00.000Z')+index*300_000).toISOString(),
+  open:100+index,high:102+index,low:99+index,close:101+index,volume:100,
+}));
+for (const executionTier of ['reference','optimized']) {
+  const runtime = new CoreSpiritRuntime({
+    sourceId:'failed-historical-pass-'+executionTier,
+    executionTier,
+  });
+  runtime.loadIr(historicalCompiled.ir);
+  const result = runtime.executeIr(historicalCompiled.ir,historicalBars);
+  assert.ok(result.diagnostics.some(message=>message.includes('bar 2')&&/array\.get index is outside/.test(message)),
+    executionTier+': the late historical failure must be attached to its bar');
+  assert.deepEqual(result.outputs,[],
+    executionTier+': an aborted historical pass must not leak plots from earlier bars or the failing bar');
+  assert.equal(result.state.barIndex,-1,
+    executionTier+': failed historical execution must leave a clean initial runtime state');
+  assert.equal(runtime.exportCheckpoint().history.length,0,
+    executionTier+': failed historical execution must not retain partial history');
+  assert.deepEqual(runtime.exportCheckpoint().persistentState,{},
+    executionTier+': failed historical execution must not retain partial persistent state');
+  assert.equal(runtime.getExecutionStateMachineSnapshot().phase,'initialized',
+    executionTier+': failed historical execution must not leave an active lifecycle phase');
+}
+console.log('CORESPIRIT_FAILED_HISTORICAL_PASS_ATOMICITY_OK');
