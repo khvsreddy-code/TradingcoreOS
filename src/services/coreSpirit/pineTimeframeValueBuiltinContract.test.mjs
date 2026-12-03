@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { CoreSpiritCompiler } from './compiler.ts';
+import { CoreSpiritRuntime } from './runtime.ts';
+import { getPineV6BuiltinDefinition, pineV6BuiltinIsExecutable } from './pineBuiltinRegistry.ts';
+
+const members=['period','multiplier','isseconds','isminutes','isintraday','isdaily','isweekly','ismonthly','isdwm'];
+for(const member of members){
+  const definition=getPineV6BuiltinDefinition('timeframe',member);
+  assert.ok(definition,'timeframe.'+member+' must be in the v6 inventory');
+  assert.equal(definition.status,'implemented','timeframe.'+member+' must be host-backed');
+  assert.ok(pineV6BuiltinIsExecutable(definition));
+}
+
+const source=[
+  '//@version=6',
+  'indicator("Pine timeframe values")',
+  'plot(timeframe.multiplier)',
+  'plot(timeframe.period == "5" ? 1 : 0)',
+  'plot(timeframe.isseconds ? 1 : 0)',
+  'plot(timeframe.isminutes ? 1 : 0)',
+  'plot(timeframe.isintraday ? 1 : 0)',
+  'plot(timeframe.isdaily ? 1 : 0)',
+  'plot(timeframe.isweekly ? 1 : 0)',
+  'plot(timeframe.ismonthly ? 1 : 0)',
+  'plot(timeframe.isdwm ? 1 : 0)',
+].join('\n');
+const compiled=new CoreSpiritCompiler().compileSource(source,'pine-timeframe-values',{frontend:'pine-v6'});
+assert.ok(compiled.ir,compiled.diagnostics.map(item=>item.code+': '+item.message).join('\n'));
+const bar={
+  timestamp:'2026-12-03T09:15:00.000Z',
+  open:100,high:101,low:99,close:100,volume:100,
+};
+const values=result=>result.outputs.filter(item=>item.kind==='series').map(item=>Number(item.value));
+
+const fiveMinuteRuntime=new CoreSpiritRuntime({
+  sourceId:'pine-timeframe-values-5m',timeframe:'5m',executionTier:'reference',
+});
+fiveMinuteRuntime.loadIr(compiled.ir);
+const fiveMinute=fiveMinuteRuntime.executeIr(compiled.ir,[bar]);
+assert.deepEqual(values(fiveMinute),[5,1,0,1,1,0,0,0,0],
+  '5m timeframe values must expose minute multiplier, canonical period and intraday classifications');
+
+const dailyRuntime=new CoreSpiritRuntime({
+  sourceId:'pine-timeframe-values-1d',timeframe:'1D',executionTier:'reference',
+});
+dailyRuntime.loadIr(compiled.ir);
+const daily=dailyRuntime.executeIr(compiled.ir,[bar]);
+assert.deepEqual(values(daily),[1,0,0,0,0,1,0,0,1],
+  '1D timeframe values must expose daily/dwm classifications without reporting an intraday period');
+
+const monthlyRuntime=new CoreSpiritRuntime({
+  sourceId:'pine-timeframe-values-1M',timeframe:'1M',executionTier:'reference',
+});
+monthlyRuntime.loadIr(compiled.ir);
+const monthly=monthlyRuntime.executeIr(compiled.ir,[bar]);
+assert.deepEqual(values(monthly),[1,0,0,0,0,0,0,1,1],
+  '1M timeframe values must preserve uppercase month semantics');
+console.log('PINE_TIMEFRAME_VALUE_BUILTINS_OK');
