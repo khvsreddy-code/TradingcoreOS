@@ -13,8 +13,30 @@ for(const builtin of CORE_SPIRIT_BUILTINS.values()){
  const qualified=CORE_SPIRIT_LIBRARY_NAMESPACE_ENTRIES.filter(x=>x.status==='builtin'&&(x.canonicalBuiltin??x.member)===builtin.name).map(x=>x.qualifiedName);
  byName.set(builtin.name,Object.freeze({name:builtin.name,qualifiedNames:Object.freeze(qualified),minArgs:builtin.minArgs,maxArgs:builtin.maxArgs??builtin.minArgs,returnType:String(builtin.returnType),pure:builtin.pure,...(builtin.capability?{capability:builtin.capability}:{}),...(builtin.emitKind?{emitKind:builtin.emitKind}:{}),runtimeRegistered:false,autocompleteVisible:qualified.length>0,source:'standard-library',status:'unresolved'}));
 }
+const namespaceBuiltinCandidates:readonly CoreSpiritBuiltinManifestEntry[]=
+ CORE_SPIRIT_LIBRARY_NAMESPACE_ENTRIES.filter(entry=>entry.status==='builtin').map(entry=>{
+  const canonicalName=entry.canonicalBuiltin??entry.member;
+  const builtin=CORE_SPIRIT_BUILTINS.get(canonicalName);
+  return Object.freeze({
+   name:entry.qualifiedName,
+   qualifiedNames:Object.freeze([entry.qualifiedName]),
+   minArgs:builtin?.minArgs??0,
+   maxArgs:builtin?.maxArgs??builtin?.minArgs??0,
+   returnType:builtin?String(builtin.returnType):'unknown',
+   pure:builtin?.pure??false,
+   ...(builtin?.capability?{capability:builtin.capability}:{}),
+   ...(builtin?.emitKind?{emitKind:builtin.emitKind}:{}),
+   runtimeRegistered:Boolean(builtin),
+   autocompleteVisible:true,
+   source:'namespace' as const,
+   // Namespace discovery is not enough to claim executable dispatch.
+   status:'unresolved' as const,
+  });
+ });
+
 const CORE_SPIRIT_BUILTIN_MANIFEST_CANDIDATES:readonly CoreSpiritBuiltinManifestEntry[]=[
  ...byName.values(),
+ ...namespaceBuiltinCandidates,
  ...CORE_SPIRIT_LIBRARY_NAMESPACE_ENTRIES.filter(x=>x.status==='catalog').map(x=>Object.freeze({name:x.qualifiedName,qualifiedNames:Object.freeze([x.qualifiedName]),minArgs:0,maxArgs:0,returnType:'unknown',pure:false,runtimeRegistered:false,autocompleteVisible:true,source:'namespace' as const,status:'catalog-only' as const})),
  ...PINE_V6_BUILTIN_REGISTRY.map(x=>{
   const runtime=false;
