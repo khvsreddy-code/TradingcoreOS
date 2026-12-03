@@ -221,18 +221,30 @@ export class ChartDataPlane {
     let compatibilityBytes = 0;
     for (const rows of retainedRows) compatibilityBytes += rows.length * 112;
 
+    // Columnar snapshots borrow the canonical MarketDataStore buffers. Count
+    // those buffers once: object-identity checks on subarray views would double
+    // charge the same OHLCV allocation and cause premature registry eviction.
+    const canonicalBuffers = new Set<ArrayBufferLike>();
+    for (const view of Object.values(this.canonicalPlane.market.read())) canonicalBuffers.add(view.buffer);
     const retainedColumns = new Set<object>();
+    const retainedBuffers = new Set<ArrayBufferLike>();
     let columnBytes = 0;
     if (this.state.columns) {
       const columns = this.state.columns as ChartColumnarSnapshot;
       for (const key of ['time', 'open', 'high', 'low', 'close', 'volume', 'source', 'phase', 'confirmed', 'availableAt', 'revision', 'exchangeTime', 'ingestedAt'] as const) {
         const values = columns[key];
-        if (!values || typeof values !== 'object' || retainedColumns.has(values as object)) continue;
+        if (!values || typeof values !== 'object') continue;
+        const view = values as ArrayLike<unknown> & { byteLength?: number; buffer?: ArrayBufferLike };
+        if (view.buffer) {
+          if (canonicalBuffers.has(view.buffer) || retainedBuffers.has(view.buffer)) continue;
+          retainedBuffers.add(view.buffer);
+          // A view may cover only part of its backing allocation.
+          columnBytes += view.buffer.byteLength;
+          continue;
+        }
+        if (retainedColumns.has(values as object)) continue;
         retainedColumns.add(values as object);
-        const view = values as ArrayLike<unknown> & { byteLength?: number };
-        columnBytes += Number.isFinite(view.byteLength)
-          ? Number(view.byteLength)
-          : view.length * (key === 'source' || key === 'phase' ? 16 : 8);
+        columnBytes += view.length * (key === 'source' || key === 'phase' ? 16 : 8);
       }
     }
     return this.canonicalPlane.estimatedBytes + compatibilityBytes + columnBytes;
