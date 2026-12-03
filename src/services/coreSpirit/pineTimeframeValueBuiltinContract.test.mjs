@@ -32,27 +32,29 @@ const bar={
 };
 const values=result=>result.outputs.filter(item=>item.kind==='series').map(item=>Number(item.value));
 
-const fiveMinuteRuntime=new CoreSpiritRuntime({
-  sourceId:'pine-timeframe-values-5m',timeframe:'5m',executionTier:'reference',
-});
-fiveMinuteRuntime.loadIr(compiled.ir);
-const fiveMinute=fiveMinuteRuntime.executeIr(compiled.ir,[bar]);
-assert.deepEqual(values(fiveMinute),[5,1,0,1,1,0,0,0,0],
-  '5m timeframe values must expose minute multiplier, canonical period and intraday classifications');
+for(const executionTier of ['reference','optimized']){
+  const fiveMinuteRuntime=new CoreSpiritRuntime({
+    sourceId:'pine-timeframe-values-5m-'+executionTier,timeframe:'5m',executionTier,
+  });
+  fiveMinuteRuntime.loadIr(compiled.ir);
+  const fiveMinute=fiveMinuteRuntime.executeIr(compiled.ir,[bar]);
+  assert.deepEqual(values(fiveMinute),[5,1,0,1,1,0,0,0,0],
+    executionTier+': 5m timeframe values expose minute multiplier, canonical period and intraday classifications');
 
-const dailyRuntime=new CoreSpiritRuntime({
-  sourceId:'pine-timeframe-values-1d',timeframe:'1D',executionTier:'reference',
-});
-dailyRuntime.loadIr(compiled.ir);
-const daily=dailyRuntime.executeIr(compiled.ir,[bar]);
-assert.deepEqual(values(daily),[1,0,0,0,0,1,0,0,1],
-  '1D timeframe values must expose daily/dwm classifications without reporting an intraday period');
+  const dailyRuntime=new CoreSpiritRuntime({
+    sourceId:'pine-timeframe-values-1d-'+executionTier,timeframe:'1D',executionTier,
+  });
+  dailyRuntime.loadIr(compiled.ir);
+  const daily=dailyRuntime.executeIr(compiled.ir,[bar]);
+  assert.deepEqual(values(daily),[1,0,0,0,0,1,0,0,1],
+    executionTier+': 1D timeframe values expose daily/dwm classifications without reporting an intraday period');
 
-const monthlyRuntime=new CoreSpiritRuntime({
-  sourceId:'pine-timeframe-values-1M',timeframe:'1M',executionTier:'reference',
-});
-monthlyRuntime.loadIr(compiled.ir);
-const monthly=monthlyRuntime.executeIr(compiled.ir,[bar]);
-assert.deepEqual(values(monthly),[1,0,0,0,0,0,0,1,1],
-  '1M timeframe values must preserve uppercase month semantics');
+  const monthlyRuntime=new CoreSpiritRuntime({
+    sourceId:'pine-timeframe-values-1M-'+executionTier,timeframe:'1M',executionTier,
+  });
+  monthlyRuntime.loadIr(compiled.ir);
+  const monthly=monthlyRuntime.executeIr(compiled.ir,[bar]);
+  assert.deepEqual(values(monthly),[1,0,0,0,0,0,0,1,1],
+    executionTier+': 1M timeframe values preserve uppercase month semantics');
+}
 console.log('PINE_TIMEFRAME_VALUE_BUILTINS_OK');
