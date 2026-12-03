@@ -16,9 +16,14 @@ router.beginTransaction('forming-bar:1');
 router.scriptAlert({scriptId:'s1',time:1,payload:{eventType:'alert'}});
 assert.equal(delivered.length,0,'ordinary alerts remain transaction-buffered');
 router.scriptAlertImmediate({scriptId:'s1',time:1,payload:{eventType:'alert',frequency:'all'}});
-assert.equal(delivered.length,1,'developing-bar alert occurrences bypass rollback buffering');
+assert.equal(delivered.length,0,'per-tick alerts wait until the complete evaluation succeeds');
+assert.equal(router.getPendingCount(),2,'ordinary and immediate alert effects are both transaction-scoped');
+router.commitImmediateEvents('forming-bar:1');
+assert.equal(delivered.length,1,'successful forming-bar evaluation flushes per-tick alerts immediately');
 router.rollbackTransaction('forming-bar:1');
-assert.equal(delivered.length,1,'rollback cannot retract an already-observed realtime alert');
+assert.equal(delivered.length,1,'later rollback does not retract an alert from an earlier successful tick');
+router.scriptAlertImmediate({scriptId:'s1',time:2,payload:{eventType:'alert',frequency:'all'}});
+assert.equal(delivered.length,2,'non-transactional host occurrences remain immediate');
 
 class Store{
   records=new Map();
