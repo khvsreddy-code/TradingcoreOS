@@ -647,6 +647,12 @@ export class CoreSpiritRuntime {
       this.realtimeRevision += 1;
       if (this.reactiveExecution) { this.reactiveRevision += 1; this.reactiveRecomputed += 1; this.reactiveEffects += 1; this.reactiveReused += 1; }
       this.stateStore.rollbackRealtimeTransaction();
+      // Re-evaluate every forming-bar revision from its confirmed workspace
+      // baseline. Otherwise UI/app/drawing mutations from an earlier tick can
+      // survive a later tick whose source conditions no longer emit them.
+      this.uiRuntime.restore(this.currentBarSnapshot.uiState);
+      this.appRuntime.restore(this.currentBarSnapshot.appState);
+      this.declarativeVisualState = this.currentBarSnapshot.declarativeVisualState;
       this.eventRouter.rollbackTransaction(this.realtimeEventTransactionId);
       this.stateStore.beginRealtimeTransaction();
       this.realtimeEventTransactionId = `${this.options.sourceId}:${this.history.length}:${this.realtimeRevision}`;
