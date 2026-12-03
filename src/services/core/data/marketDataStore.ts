@@ -285,6 +285,15 @@ export class MarketDataStore {
     this.markDirty(index, index + 1);
   }
 
+  /** Fast identity test for borrowed views; avoids allocating a 13-view snapshot. */
+  ownsBackingBuffer(buffer: ArrayBufferLike): boolean {
+    return buffer === this._time.buffer || buffer === this._open.buffer || buffer === this._high.buffer
+      || buffer === this._low.buffer || buffer === this._close.buffer || buffer === this._volume.buffer
+      || buffer === this._oi.buffer || buffer === this._bid.buffer || buffer === this._ask.buffer
+      || buffer === this._bidVolume.buffer || buffer === this._askVolume.buffer
+      || buffer === this._trades.buffer || buffer === this._session.buffer;
+  }
+
   /** Explicit compatibility boundary. Hot-path renderers should avoid this. */
   get(index: number): MarketDataPoint | undefined {
     if (index < 0 || index >= this._length) return undefined;
