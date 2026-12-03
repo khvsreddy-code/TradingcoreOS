@@ -103,6 +103,13 @@ const visualStateCompiled = new CoreSpiritCompiler().compileSource(
 );
 assert.ok(visualStateCompiled.ir,
   visualStateCompiled.diagnostics.map(item=>item.code+': '+item.message).join('\n'));
+const pineNativeVisualRejected = new CoreSpiritCompiler().compileSource([
+  '//@version=6',
+  'indicator("Pine cannot call native visual API")',
+  'visual.line("line-1", time, close, time, close)',
+].join('\n'),'pine-native-visual-isolation',{frontend:'pine-v6'});
+assert.ok(pineNativeVisualRejected.diagnostics.some(item=>item.code==='PINE_BUILTIN_UNKNOWN'),
+  'the native visual member fix must not leak CoreSpirit-only APIs into the Pine v6 builtin namespace');
 const visualRuntime = new CoreSpiritRuntime({
   sourceId:'failed-visual-state-rollback',
   executionTier:'reference',
