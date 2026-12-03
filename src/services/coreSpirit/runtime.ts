@@ -2553,7 +2553,7 @@ export class CoreSpiritRuntime {
       const parentRows=coreSpiritIntrabarsForParent(rows as CoreSpiritIntrabar[],parentTimestamp,this.executionContext.timeframe);
       // Keep a missing field as NaN at that intrabar's index. Filtering it would
       // shift every later lower-timeframe sample and corrupt temporal alignment.
-      const bounded=parentRows.slice(0,16_384).map(row=>{
+      const bounded=parentRows.map(row=>{
         const value=field==='time'?Number(row.timestamp):Number((row as any)[field]);
         return Number.isFinite(value)?value:Number.NaN;
       });
@@ -2588,7 +2588,11 @@ export class CoreSpiritRuntime {
       if(rows && typeof (rows as any).then==='function') return finish(null);
       this.resourceGovernor.recordResolvedData(rows);
       const resolvedRows=rows as CoreSpiritIntrabar[];
-      const latest=resolvedRows?.at(-1) as any;
+      const parentTimestamp=this.toEpoch(bar.timestamp)*1000;
+      const parentRows=coreSpiritIntrabarsForParent(
+        resolvedRows,parentTimestamp,this.executionContext.timeframe,
+      );
+      const latest=parentRows.at(-1) as any;
       return finish(latest?.[field] ?? null);
     }
     if(name==='scan.emit') {
