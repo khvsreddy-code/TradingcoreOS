@@ -143,6 +143,10 @@ const januaryOpen=Date.parse('2026-01-01T09:15:00.000Z');
 const februaryOpen=Date.parse('2026-02-01T09:15:00.000Z');
 assert.equal(coreSpiritTimeframeEndTimestamp(januaryOpen,'1M'),februaryOpen,
   'calendar monthly parent windows end at the corresponding time next month rather than assuming 30 days');
+const january31Open=Date.parse('2026-01-31T09:15:00.000Z');
+const february28Open=Date.parse('2026-02-28T09:15:00.000Z');
+assert.equal(coreSpiritTimeframeEndTimestamp(january31Open,'1M'),february28Open,
+  'month-end boundaries clamp to the final valid day instead of overflowing into March');
 assert.deepEqual(coreSpiritIntrabarsForParent([
   {timestamp:Date.parse('2026-01-31T09:15:00.000Z'),close:1},
   {timestamp:Date.parse('2026-02-01T09:14:59.000Z'),close:2},
