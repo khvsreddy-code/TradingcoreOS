@@ -734,7 +734,7 @@ export class CoreSpiritRuntime {
     this.profiler.endBar();
     this.executionStateMachine.updateOutputs();
     if (profilePhase === 'confirmed' || phase === 'historical' || phase === 'correction') this.commitConfirmedRealtimeBarState(phase);
-    return { outputs, state: this.getState({ clone:false }), diagnostics };
+    return { outputs:outputs.slice(), state: this.getState({ clone:false }), diagnostics };
   }
 
   /** Execute a host-supplied tick against the current realtime bar. The VM remains socket-free. */
@@ -1430,7 +1430,7 @@ export class CoreSpiritRuntime {
     this.executionStateMachine.commitHistorical();
     if (this.history.length) this.snapshotKernelsForBar(this.history.length - 1);
     if (historicalCorrectionPlan) this.lastDirtyPlan = historicalCorrectionPlan;
-    return { outputs, state: this.getState(), diagnostics };
+    return { outputs:outputs.slice(), state: this.getState(), diagnostics };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       // Historical/replay/backtest execution is one deterministic load pass.
