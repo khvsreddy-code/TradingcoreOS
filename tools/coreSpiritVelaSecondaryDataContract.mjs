@@ -50,7 +50,7 @@ assert.match(graph, /state:isConfirmed\?'confirmed':'developing'/);
 // timestamp, close boundary, confirmation and any supplied staleness budget.
 assert.match(runtime, /phase==='developing'\|\|phase==='realtime'\?'developing':'last-confirmed'/);
 assert.match(runtime, /alignment==='developing' && this\.executionContext\.mode!=='realtime'/);
-assert.match(runtime, /validateSynchronizedSnapshot\(snapshot,ctx\)/);
+assert.match(runtime, /validateSynchronizedSnapshot\(snapshot,\s*context\)/);
 assert.match(synchronization, /context\.maxStalenessMs/);
 assert.match(synchronization, /if \(markedDeveloping && context\.alignment !== 'developing'\) return null/);
 assert.match(synchronization, /resolvedCloseTimestamp > context\.asOfTimestamp/);
