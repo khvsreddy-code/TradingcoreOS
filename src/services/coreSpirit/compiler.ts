@@ -501,9 +501,9 @@ export class CoreSpiritCompiler {
               return dest;
             }
           }
-          if(frontendId==='pine-v6'&&n.target.type==='identifier'&&n.target.name==='barstate'){
-            const definition=getPineV6BuiltinDefinition('barstate',n.member);
-            if(definition?.executionBuiltin==='__pine_barstate_value'&&definition.status==='implemented'){
+          if(frontendId==='pine-v6'&&n.target.type==='identifier'&&['barstate','timeframe'].includes(n.target.name)){
+            const definition=getPineV6BuiltinDefinition(n.target.name,n.member);
+            if(definition?.executionBuiltin&&['__pine_barstate_value','__pine_timeframe_value'].includes(definition.executionBuiltin)&&definition.status==='implemented'){ 
               const member=`t${temp++}`;emitInstruction(n,{op:'const',dest:member,value:n.member});
               const dest=`t${temp++}`;emitInstruction(n,{op:'call',dest,name:'__pine_barstate_value',args:[member],callId:`pine.barstate:${n.member}:${n.span?.start??temp}`});
               return dest;
