@@ -1,7 +1,6 @@
 import type { CoreSpiritMarketBar } from './marketData';
 import type { CoreSpiritHMMArtifactBinding } from './quantMath';
 import { coreSpiritWorkerPool, type CoreSpiritWorkerRunResult, type CoreSpiritWorkerRuntimeOptions } from './coreSpiritWorkerPool';
-import { loadOrCompileCoreSpiritArtifact } from './artifactCache';
 import { compileCoreSpiritArtifactOffThread } from './coreSpiritCompilerClient';
 import type { CoreSpiritExecutableArtifact } from './artifact';
 import { marketDataGraph, type CoreSpiritGraphSnapshot } from '../core/data/marketDataGraph';
@@ -81,7 +80,7 @@ export async function runCoreSpiritInWorker(
   sourceId:string,
   options:CoreSpiritWorkerRunOptions={},
 ):Promise<WorkerResult>{
-  const artifact=await loadOrCompileCoreSpiritArtifact(source,sourceId,{
+  const artifact=await (await import('./artifactCache')).loadOrCompileCoreSpiritArtifact(source,sourceId,{
     backend:'worker-vm',
     compileInWorker:(input,id,compileOptions)=>compileCoreSpiritArtifactOffThread(input,id,{...compileOptions,signal:options.signal}),
   });
