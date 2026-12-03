@@ -88,6 +88,15 @@ const CANONICAL_MAX = 50_000;
 
 export type ChartDataPlaneKey = string;
 
+const CHART_COLUMNAR_KEYS = [
+  'time','open','high','low','close','volume','source','phase','confirmed',
+  'availableAt','revision','exchangeTime','ingestedAt',
+] as const;
+const CHART_COLUMNAR_ESTIMATED_BYTES: Readonly<Record<(typeof CHART_COLUMNAR_KEYS)[number], number>> = Object.freeze({
+  time:8,open:8,high:8,low:8,close:8,volume:8,source:16,phase:16,confirmed:8,
+  availableAt:8,revision:8,exchangeTime:8,ingestedAt:8,
+});
+
 type ChartColumnarSnapshot = Readonly<{
   time: ArrayLike<number>; open: ArrayLike<number>; high: ArrayLike<number>; low: ArrayLike<number>; close: ArrayLike<number>; volume: ArrayLike<number>; timeUnit?: 'milliseconds' | 'seconds';
   source?: ArrayLike<string>; phase?: ArrayLike<string>; confirmed?: ArrayLike<boolean>; availableAt?: ArrayLike<number>; revision?: ArrayLike<number>; exchangeTime?: ArrayLike<number>; ingestedAt?: ArrayLike<number>; timeframe?: string;
@@ -215,36 +224,33 @@ export class ChartDataPlane {
   get consumerCount(): number { return this.state.consumers; }
   get isDisposed(): boolean { return this.disposed; }
   get estimatedBytes(): number {
-    const retainedRows = new Set<HistoricalCandle[]>();
-    if (this.state.candles.length) retainedRows.add(this.state.candles);
-    if (this.state.compatibilityCandles.length) retainedRows.add(this.state.compatibilityCandles);
-    let compatibilityBytes = 0;
-    for (const rows of retainedRows) compatibilityBytes += rows.length * 112;
+    const candleRows = this.state.candles;
+    const compatibilityRows = this.state.compatibilityCandles;
+    const compatibilityBytes = candleRows.length * 112
+      + (compatibilityRows === candleRows ? 0 : compatibilityRows.length * 112);
 
-    // Columnar snapshots borrow the canonical MarketDataStore buffers. Count
-    // those buffers once: object-identity checks on subarray views would double
-    // charge the same OHLCV allocation and cause premature registry eviction.
-    const canonicalBuffers = new Set<ArrayBufferLike>();
-    for (const view of Object.values(this.canonicalPlane.market.read())) canonicalBuffers.add(view.buffer);
-    const retainedColumns = new Set<object>();
-    const retainedBuffers = new Set<ArrayBufferLike>();
+    // Canonical borrowed OHLCV views are already accounted in the shared
+    // CanonicalDataPlane. Check backing-buffer identity directly; do not build
+    // a second MarketDataSnapshot/Object.values/Set on every live tick.
     let columnBytes = 0;
-    if (this.state.columns) {
-      const columns = this.state.columns as ChartColumnarSnapshot;
-      for (const key of ['time', 'open', 'high', 'low', 'close', 'volume', 'source', 'phase', 'confirmed', 'availableAt', 'revision', 'exchangeTime', 'ingestedAt'] as const) {
+    const retainedBuffers = new Set<ArrayBufferLike>();
+    const retainedColumns = new Set<object>();
+    const columns = this.state.columns;
+    if (columns) {
+      const canonicalMarket = this.canonicalPlane.market;
+      for (const key of CHART_COLUMNAR_KEYS) {
         const values = columns[key];
         if (!values || typeof values !== 'object') continue;
         const view = values as ArrayLike<unknown> & { byteLength?: number; buffer?: ArrayBufferLike };
         if (view.buffer) {
-          if (canonicalBuffers.has(view.buffer) || retainedBuffers.has(view.buffer)) continue;
+          if (canonicalMarket.ownsBackingBuffer(view.buffer) || retainedBuffers.has(view.buffer)) continue;
           retainedBuffers.add(view.buffer);
-          // A view may cover only part of its backing allocation.
           columnBytes += view.buffer.byteLength;
           continue;
         }
         if (retainedColumns.has(values as object)) continue;
         retainedColumns.add(values as object);
-        columnBytes += view.length * (key === 'source' || key === 'phase' ? 16 : 8);
+        columnBytes += view.length * CHART_COLUMNAR_ESTIMATED_BYTES[key];
       }
     }
     return this.canonicalPlane.estimatedBytes + compatibilityBytes + columnBytes;
