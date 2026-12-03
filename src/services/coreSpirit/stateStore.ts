@@ -66,6 +66,21 @@ function cloneTransactionalCollection<T>(value: T, clones: WeakMap<object, unkno
 export type CoreSpiritCrossState = Record<string, { a: number; b: number }>;
 export type CoreSpiritPersistentState = Map<string, CoreSpiritStoredValue>;
 
+/** Clone a runtime-local record of CoreScript mutable values without losing aliases. */
+export function cloneCoreSpiritMutableRecord<T extends Record<string, unknown>>(value: T): T {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('CoreSpirit mutable state snapshot must be a record');
+  }
+  const clones = new WeakMap<object, unknown>();
+  const copy: Record<string, unknown> = {};
+  clones.set(value, copy);
+  clones.set(copy, copy);
+  for (const [key, entry] of Object.entries(value)) {
+    copy[key] = cloneTransactionalCollection(entry, clones);
+  }
+  return copy as T;
+}
+
 export class CoreSpiritStateStore {
   readonly series: CoreSpiritSeriesRegistry;
   private crossState: CoreSpiritCrossState = {};
