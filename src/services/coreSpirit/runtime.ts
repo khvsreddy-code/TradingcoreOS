@@ -2550,6 +2550,7 @@ export class CoreSpiritRuntime {
       this.resourceGovernor.recordDataRequest({...request,field:'time'});
       const rows=intrabarsResolver(request.timeframe,request.symbol);
       if(rows&&typeof (rows as any).then==='function') return finish(null);
+      if(!Array.isArray(rows)) return finish(createCoreScriptArray([]));
       const parentRows=coreSpiritIntrabarsForParent(rows as CoreSpiritIntrabar[],parentTimestamp,this.executionContext.timeframe);
       // Keep a missing field as NaN at that intrabar's index. Filtering it would
       // shift every later lower-timeframe sample and corrupt temporal alignment.
@@ -2586,6 +2587,7 @@ export class CoreSpiritRuntime {
       this.resourceGovernor.recordDataRequest({...request,field:'time'});
       const rows=intrabarsResolver(request.timeframe,request.symbol);
       if(rows && typeof (rows as any).then==='function') return finish(null);
+      if(!Array.isArray(rows)) return finish(null);
       this.resourceGovernor.recordResolvedData(rows);
       const resolvedRows=rows as CoreSpiritIntrabar[];
       const parentTimestamp=this.toEpoch(bar.timestamp)*1000;
