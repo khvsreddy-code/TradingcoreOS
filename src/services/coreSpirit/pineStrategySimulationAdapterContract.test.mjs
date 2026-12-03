@@ -79,4 +79,41 @@ assert.equal(magnifierAction?.signalTimeMs,stamp(0)+5*60_000,
  'Pine chart-bar commands are stamped at the parent bar close before Bar Magnifier execution');
 assert.equal(magnifierResult.simulation.ledger.find(event=>event.eventType==='fill')?.timestampMs,stamp(0)+5*60_000,
  'the backtest adapter and simulator agree on the first eligible lower-timeframe fill boundary');
+
+const calendarDataset=[{
+ symbol:'NSE:MONTH',timeframe:'1M',bars:[{
+  timestamp:'2026-01-31T09:15:00.000Z',open:100,high:101,low:99,close:100,volume:100,
+ }],
+}];
+const january31=Date.parse('2026-01-31T09:15:00.000Z');
+const monthlyCommand={
+ kind:'event',id:'monthly-entry-event',time:january31/1000,name:'strategy.entry',
+ metadata:{coreSpiritStrategyCommand:{
+  version:1,command:'entry',programId:'monthly-program',symbol:'NSE:MONTH',timeframe:'1M',
+  barIndex:0,barTimestampMs:january31,revision:0,sourceCallId:'monthly-entry-event',
+  args:['MonthlyLong','long',1],
+ }},
+};
+const monthlyConverted=coreSpiritPineStrategyCommandsToSimulationActions([monthlyCommand],{
+ defaultQuantity:1,datasets:calendarDataset,config:{executionDetail:'lower-timeframe'},
+});
+assert.equal(monthlyConverted.actions[0]?.signalTimeMs,Date.parse('2026-02-28T09:15:00.000Z'),
+ 'monthly Pine strategy commands must be scheduled at the calendar-month close boundary with month-end clamping');
+
+const dailyDataset=[{
+ symbol:'NSE:DAILY',timeframe:'1D',bars:[{
+  timestamp:'2026-12-03T09:15:00.000Z',open:100,high:101,low:99,close:100,volume:100,
+ }],
+}];
+const dailyStamp=Date.parse('2026-12-03T09:15:00.000Z');
+const dailyCommand={...monthlyCommand,id:'daily-entry-event',time:dailyStamp/1000,
+ metadata:{coreSpiritStrategyCommand:{...monthlyCommand.metadata.coreSpiritStrategyCommand,
+  programId:'daily-program',symbol:'NSE:DAILY',timeframe:'1D',barTimestampMs:dailyStamp,sourceCallId:'daily-entry-event',
+ }}};
+const dailyConverted=coreSpiritPineStrategyCommandsToSimulationActions([dailyCommand],{
+ defaultQuantity:1,datasets:dailyDataset,config:{executionDetail:'lower-timeframe'},
+});
+assert.equal(dailyConverted.actions[0]?.signalTimeMs,dailyStamp+86_400_000,
+ 'uppercase Pine daily timeframe suffix must use the shared host timeframe parser');
+
 console.log('CORESPIRIT_PINE_STRATEGY_SIMULATION_ADAPTER_OK');
