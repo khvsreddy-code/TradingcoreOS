@@ -710,8 +710,8 @@ export class CoreSpiritRuntime {
     this.plotOrdinal = 0;
     this.indicatorMemo.clear();
     this.outputCount = 0;
-    this.state.barState = { index:barIndex, time:this.state.time, isFirst:barIndex===0, isLast:false, isRealtime:executionIsRealtime, isConfirmed:executionIsConfirmed, barPhase:phase, revision:this.realtimeRevision, symbol:this.options.symbol, timeframe:this.options.timeframe, mode:this.executionContext.mode };
-    this.executionContext.frame = createCoreSpiritExecutionFrame({ timestamp:this.state.time*1000, barIndex, symbol:this.options.symbol, timeframe:this.options.timeframe, timezone:this.timezone, mode:this.executionContext.mode, isRealtime:executionIsRealtime, isConfirmed:executionIsConfirmed, barPhase:phase, isNewBar:this.realtimeRevision===0, revision:this.realtimeRevision, isFirst:barIndex===0, isLast:false, sessionCalendar:this.sessionCalendar });
+    this.state.barState = { index:barIndex, time:this.state.time, isFirst:barIndex===0, isLast:true, isRealtime:executionIsRealtime, isConfirmed:executionIsConfirmed, barPhase:phase, revision:this.realtimeRevision, symbol:this.options.symbol, timeframe:this.options.timeframe, mode:this.executionContext.mode };
+    this.executionContext.frame = createCoreSpiritExecutionFrame({ timestamp:this.state.time*1000, barIndex, symbol:this.options.symbol, timeframe:this.options.timeframe, timezone:this.timezone, mode:this.executionContext.mode, isRealtime:executionIsRealtime, isConfirmed:executionIsConfirmed, barPhase:phase, isNewBar:this.realtimeRevision===0, revision:this.realtimeRevision, isFirst:barIndex===0, isLast:true, sessionCalendar:this.sessionCalendar });
     this.executionContext.session = this.executionContext.frame.session;
     this.lastBarWasRealtime = phase === 'forming' || (phase === 'replay' && !executionIsConfirmed);
     if (canIncremental && dirtyPlan) {
@@ -1941,7 +1941,7 @@ export class CoreSpiritRuntime {
     const lengthArgument = name === 'atr' ? args[0] : args[1];
     const defaultLength = name === 'change' ? 1 : 14;
     const length = Math.max(1,Math.floor(Number(lengthArgument ?? defaultLength)));
-    const memoizable = !['__array','__map','__collection_index','__collection_member','__collection_method','array','map','len'].includes(name)
+    const memoizable = !['__array','__map','__collection_index','__collection_member','__collection_method','__pine_barstate_value','array','map','len'].includes(name)
       && !name.startsWith('pine.str.') && !name.startsWith('pine.color.')
       && !name.startsWith('pine.array.') && !name.startsWith('pine.matrix.') && !name.startsWith('pine.map.')
       && !name.startsWith('stats.');
@@ -1950,6 +1950,19 @@ export class CoreSpiritRuntime {
       : '';
     if (memoizable && this.indicatorMemo.has(memoKey)) return this.indicatorMemo.get(memoKey);
     const finish = (value: unknown) => { if(memoizable) this.indicatorMemo.set(memoKey, value); return value; };
+    if(name==='__pine_barstate_value'){
+      const member=String(args[0]??'');
+      const state=this.state.barState;
+      switch(member){
+        case 'isfirst':return finish(state.isFirst);
+        case 'islast':return finish(state.isLast);
+        case 'ishistory':return finish(!state.isRealtime);
+        case 'isrealtime':return finish(state.isRealtime);
+        case 'isconfirmed':return finish(state.isConfirmed);
+        case 'isnew':return finish(state.revision===0);
+        default:throw new Error(`Unsupported executable Pine barstate value '${member}'`);
+      }
+    }
     if(name==='__array') return finish(createCoreScriptArray(args));
     if(name==='__map') return finish(createCoreScriptMap(args));
     if(name==='__collection_index') return finish(coreScriptCollectionIndex(args[0],args[1]));
