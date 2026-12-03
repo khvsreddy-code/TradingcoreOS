@@ -100,7 +100,7 @@ const semantic=read('src/services/coreSpirit/semanticAnalyzer.ts');
 assert.match(semantic,/TYPE_REQUEST_ALIGNMENT/,'dynamic or invalid request alignments must fail type checking');
 assert.match(semantic,/allowedAlignments=\['confirmed','historical','developing','realtime'\]/,'request alignment must use a closed set of supported modes');
 assert.match(runtime,/const requestAt=this\.dataResolver\?\.requestAt/,'request should use contextual as-of data resolution when available');
-assert.match(runtime,/const asOfTimestamp=this\.toEpoch\(bar\.timestamp\)/,'request must use the current bar time as its causal boundary');
+assert.match(runtime,/asOfTimestamp\s*:\s*this\.toEpoch\(bar\.timestamp\)/,'request must use the current bar time as its causal boundary');
 const causalitySource=read('src/services/coreSpirit/causalityAnalysis.ts');
 assert.match(causalitySource,/CAUSALITY_UNQUALIFIED_REQUEST/,'implicit request alignment must be visible to compiler diagnostics');
 assert.match(causalitySource,/CAUSALITY_DEVELOPING_REQUEST/,'developing request alignment must be visible to compiler diagnostics');
