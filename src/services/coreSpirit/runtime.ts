@@ -713,7 +713,17 @@ export class CoreSpiritRuntime {
       const message = error instanceof Error ? error.message : String(error);
       diagnostics.push(`bar ${barIndex}: ${message}`);
       this.debugHost.record({ kind:'execution-error', barIndex, message });
+
+      // A failed evaluation is not a partially successful candle. The VM may
+      // already have changed var/series state, stateful kernels, retained
+      // drawings, or buffered strategy/event intents before the exception.
+      // Roll back the entire forming-bar revision before returning diagnostics
+      // (or rethrowing a hard resource-limit failure).
+      this.profiler.endBar();
+      this.rollbackRealtimeBar();
+      this.outputCollector.beginBar(true);
       if (error instanceof CoreSpiritResourceLimitError) throw error;
+      return { outputs:[], state:this.getState({ clone:false }), diagnostics };
     }
     this.profiler.endBar();
     this.executionStateMachine.updateOutputs();
