@@ -349,7 +349,7 @@ for(const member of ['new','from','get','set','push','pop','size','clear','copy'
   assert.ok(definition&&pineV6BuiltinIsExecutable(definition),'array.'+member+' must be registered as executable');
   assert.equal(resolveCoreSpiritLibraryCall('array',member)?.entry.status,'builtin','array.'+member+' must resolve through the namespace registry');
 }
-const pineArrayAst=new CoreSpiritParser('let values = array.from(3, 1, 2)\\narray.push(values, 4)\\narray.sort(values, order.ascending)\\nlet firstValue = array.get(values, 0)\\nlet count = array.size(values)').parse();
+const pineArrayAst=new CoreSpiritParser('let values = array.from(3, 1, 2)\narray.push(values, 4)\narray.sort(values, order.ascending)\nlet firstValue = array.get(values, 0)\nlet count = array.size(values)').parse();
 const pineArrayCompiled=new CoreSpiritCompiler().compile(pineArrayAst,'pine-array-runtime-contract',{frontend:'pine-v6'});
 assert.deepEqual(pineArrayCompiled.diagnostics.filter(item=>item.severity==='error'),[],
   'Pine arrays must compile through the shared compiler: '+pineArrayCompiled.diagnostics.map(item=>item.message).join('; '));
