@@ -2,6 +2,7 @@ import { calculateCoreSpiritSimulationMetrics, type CoreSpiritBacktestMetrics } 
 import { CoreSpiritBacktestExecutionHost, type CoreSpiritHostRunResult } from './executionHost';
 import type { CoreSpiritExecutableArtifact } from './artifact';
 import type { CoreSpiritMarketDataset } from './marketData';
+import { coreSpiritTimeframeEndTimestamp } from './requestExecutionEngine';
 import {
   runStrategySimulation,
   type SimulationAction,
@@ -67,18 +68,7 @@ function isPositive(value:number|undefined):value is number{
   return value!==undefined&&Number.isFinite(value)&&value>0;
 }
 
-function simulationTimeframeDurationMs(value:string):number{
-  const raw=String(value??'').trim();
-  if(/^\d+$/.test(raw))return Number(raw)*60_000;
-  const match=/^(\d+)\s*(s|sec|m|min|h|hr|d|day|w|week)$/i.exec(raw);
-  if(!match)return 0;
-  const amount=Number(match[1]),unit=match[2]!.toLowerCase();
-  if(['s','sec'].includes(unit))return amount*1_000;
-  if(['m','min'].includes(unit))return amount*60_000;
-  if(['h','hr'].includes(unit))return amount*3_600_000;
-  if(['d','day'].includes(unit))return amount*86_400_000;
-  return amount*604_800_000;
-}
+
 
 /** Convert VM-emitted Pine strategy commands into simulator actions only.
  * No live order-intent, execution gateway or broker adapter is imported here.
