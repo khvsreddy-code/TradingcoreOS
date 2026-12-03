@@ -58,3 +58,43 @@ assert.deepEqual(store.getState('arrayA'), [1],
   'exported checkpoints must not expose mutable persistent collection references');
 
 console.log('CORESPIRIT_STATE_STORE_COLLECTION_ROLLBACK_OK');
+
+import { CoreSpiritCompiler } from './compiler.ts';
+import { CoreSpiritRuntime } from './runtime.ts';
+
+const runtimeSource = [
+  '//@version=6',
+  'indicator("Collection rollback semantics")',
+  'var persistentValues = array.from(0)',
+  'varip intrabarValues = array.from(0)',
+  'array.push(persistentValues, close)',
+  'array.push(intrabarValues, close)',
+  'plot(array.size(persistentValues))',
+  'plot(array.size(intrabarValues))',
+].join('\n');
+const compiled = new CoreSpiritCompiler().compileSource(
+  runtimeSource,'collection-rollback-semantics',{frontend:'pine-v6'}
+);
+assert.ok(compiled.ir,compiled.diagnostics.map(item=>item.code+': '+item.message).join('\n'));
+const runtime = new CoreSpiritRuntime({
+  sourceId:'collection-rollback-semantics',
+  executionTier:'reference',
+  executionMode:'realtime',
+});
+runtime.loadIr(compiled.ir);
+const first = runtime.executeBar({
+  timestamp:'2026-12-03T09:15:00.000Z',
+  open:100,high:101,low:99,close:100,volume:10,
+},'realtime');
+const second = runtime.executeBar({
+  timestamp:'2026-12-03T09:15:00.000Z',
+  open:100,high:102,low:99,close:101,volume:11,
+},'realtime');
+const plotValues = result => result.outputs
+  .filter(item=>item.kind==='series')
+  .map(item=>item.value);
+assert.deepEqual(plotValues(first),[2,2]);
+assert.deepEqual(plotValues(second),[2,3],
+  'var collection mutations must roll back on a forming-bar revision while varip arrays retain every tick');
+
+console.log('CORESPIRIT_COLLECTION_ROLLBACK_RUNTIME_SEMANTICS_OK');
