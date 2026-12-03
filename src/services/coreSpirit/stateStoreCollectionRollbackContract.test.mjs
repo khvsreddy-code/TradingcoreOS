@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { CoreSpiritCompiler } from './compiler.ts';
+import { CoreSpiritRuntime } from './runtime.ts';
 import { CoreSpiritStateStore } from './stateStore.ts';
 
 const store = new CoreSpiritStateStore();
@@ -57,11 +59,6 @@ exported.arrayA.push(500);
 assert.deepEqual(store.getState('arrayA'), [1],
   'exported checkpoints must not expose mutable persistent collection references');
 
-console.log('CORESPIRIT_STATE_STORE_COLLECTION_ROLLBACK_OK');
-
-import { CoreSpiritCompiler } from './compiler.ts';
-import { CoreSpiritRuntime } from './runtime.ts';
-
 const runtimeSource = [
   '//@version=6',
   'indicator("Collection rollback semantics")',
@@ -100,4 +97,5 @@ assert.deepEqual(plotValues(first),[2,2],
 assert.deepEqual(plotValues(second),[2,3],
   'var collection mutations must roll back on a forming-bar revision while varip arrays retain every tick');
 
+console.log('CORESPIRIT_STATE_STORE_COLLECTION_ROLLBACK_OK');
 console.log('CORESPIRIT_COLLECTION_ROLLBACK_RUNTIME_SEMANTICS_OK');
