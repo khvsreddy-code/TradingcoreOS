@@ -8,9 +8,10 @@ const worker=read('src/services/coreSpirit/coreSpiritCompiler.worker.ts');
 const client=read('src/services/coreSpirit/coreSpiritCompilerClient.ts');
 const identity=read('src/services/coreSpirit/artifactLookupIdentity.ts');
 const pipeline=read('src/services/coreSpirit/coreSpiritPipeline.ts');
-if(!/loadOrCompileCoreSpiritArtifact\(/.test(engine)||!/backend:'worker-vm'/.test(engine)||!/compileCoreSpiritArtifactOffThread/.test(engine)) {
+if(!/import\('\.\/services\/coreSpirit\/artifactCache\.ts'\)/.test(engine)||!/loadOrCompileCoreSpiritArtifact\(/.test(engine)||!/backend:'worker-vm'/.test(engine)||!/compileCoreSpiritArtifactOffThread/.test(engine)) {
   throw new Error('Vela prepare must resolve the worker-vm executable artifact through the persistent cache and worker compiler');
 }
+if(/import\s*\{[^}]*loadOrCompileCoreSpiritArtifact[^}]*\}\s*from\s*['"]\.\/services\/coreSpirit\/artifactCache/.test(engine)) throw new Error('Vela must not statically bundle the artifact cache into the chart entry chunk');
 if(/compileCoreSpirit\(source,\s*instanceId\)/.test(engine)) throw new Error('Vela prepare must not compile directly on the UI thread');
 if(!/compileInWorker/.test(cache)||!/await compileWorker\(source,sourceId/.test(cache)||!/compileCoreSpiritArtifactOffThread/.test(cache)||!/await import\('\.\/coreSpiritPipeline'\)/.test(cache)) {
   throw new Error('Artifact cache misses must support an async worker compiler and lazy compatibility fallback');
