@@ -37,8 +37,11 @@ type InternalPlane = {
     revision: number;
     historyReady: boolean;
   };
+  estimatedBytes: number;
   canonicalPlane: {
+    estimatedBytes: number;
     market: {
+      estimatedBytes: number;
       append(row: { time: number; open: number; high: number; low: number; close: number; volume: number }): void;
     };
     read(): {
@@ -137,6 +140,23 @@ plane.state.columns = {
   revision: revisions.view,
   timeframe: '5minute',
 };
+
+// The chart snapshot is a view over the canonical typed-array buffers. It must
+// not count those six OHLCV buffers a second time in registry memory pressure.
+const canonicalOnlyColumns = plane.state.columns;
+plane.state.columns = {
+  time: canonical.time,
+  open: canonical.open,
+  high: canonical.high,
+  low: canonical.low,
+  close: canonical.close,
+  volume: canonical.volume,
+  timeUnit: 'seconds',
+};
+const compatibilityBytes = PAGE_HISTORY * 2 * 112;
+assert.equal(plane.estimatedBytes, plane.canonicalPlane.estimatedBytes + compatibilityBytes,
+  'canonical OHLCV views must not be double-counted in chart memory estimates');
+plane.state.columns = canonicalOnlyColumns;
 
 const lastIndex = PAGE_HISTORY - 1;
 const firstExchangeMs = finalTimestamp + 45_000;
