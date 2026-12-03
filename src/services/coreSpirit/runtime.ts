@@ -1952,7 +1952,7 @@ export class CoreSpiritRuntime {
     const finish = (value: unknown) => { if(memoizable) this.indicatorMemo.set(memoKey, value); return value; };
     if(name==='__pine_timeframe_value'){
       const raw=String(this.options.timeframe??'1').trim();
-      const match=/^(\d+)\s*(s|sec|second|seconds|m|min|minute|minutes|h|hr|hour|hours|d|day|days|w|week|weeks|M|month|months)?$/.exec(raw);
+      const match=/^(\d+)\s*(S|s|sec|second|seconds|m|min|minute|minutes|H|h|hr|hour|hours|D|d|day|days|W|w|week|weeks|M|month|months)?$/.exec(raw);
       if(!match)throw new Error(`Cannot resolve Pine timeframe values from unsupported chart timeframe '${raw}'.`);
       const amount=Number(match[1]);
       if(!Number.isSafeInteger(amount)||amount<=0)throw new Error(`Pine timeframe multiplier must be a positive safe integer; received '${raw}'.`);
@@ -1972,7 +1972,7 @@ export class CoreSpiritRuntime {
         case 'period':return finish(period);
         case 'multiplier':return finish(multiplier);
         case 'isseconds':return finish(unit==='second');
-        case 'isminutes':return finish(unit==='minute');
+        case 'isminutes':return finish(unit==='minute'||unit==='hour');
         case 'isintraday':return finish(unit==='second'||unit==='minute'||unit==='hour');
         case 'isdaily':return finish(unit==='day');
         case 'isweekly':return finish(unit==='week');
