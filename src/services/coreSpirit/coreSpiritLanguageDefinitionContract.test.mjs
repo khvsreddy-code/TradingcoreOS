@@ -263,7 +263,7 @@ assert.ok(defaultEditionSwitch.diagnostics.some(item=>item.message.includes('req
 assert.equal(defaultEditionSwitch.ir,undefined);
 const invalidEditionFrontend = parseWithCoreSpiritFrontend(
   'corescript',
-  'edition@9.9\\nindicator "Unsupported Edition" { let value = 1; }',
+  'edition@9.9\nindicator "Unsupported Edition" { let value = 1; }',
 );
 assert.equal(invalidEditionFrontend.ast,undefined);
 assert.equal(invalidEditionFrontend.diagnostics[0]?.code,'EDITION_UNSUPPORTED',
