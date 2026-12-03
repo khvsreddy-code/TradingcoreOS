@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {CoreSpiritRuntime} from './runtime.ts';
 import {makeCoreSpiritProgram} from './coreSpiritPipeline.ts';
-import {coreSpiritIntrabarsForParent,coreSpiritTimeframeDurationMs,classifyRequestRepaint,classifyMarketDataFreshness} from './requestExecutionEngine.ts';
+import {coreSpiritIntrabarsForParent,coreSpiritTimeframeDurationMs,coreSpiritTimeframeEndTimestamp,classifyRequestRepaint,classifyMarketDataFreshness} from './requestExecutionEngine.ts';
 const source=[
   'indicator("Pine request surface") {',
   '  overlay: false',
@@ -136,6 +136,23 @@ console.log('CORESPIRIT_REQUEST_SECURITY_LOWER_TF_ARRAY_CONTRACT_OK');
 assert.equal(coreSpiritTimeframeDurationMs('5m'),300000);
 assert.equal(coreSpiritTimeframeDurationMs('1'),60000);
 assert.deepEqual(coreSpiritIntrabarsForParent([{timestamp:1000,close:1},{timestamp:2000,close:2},{timestamp:301000,close:3}],1000,'5m').map(x=>x.close),[1,2]);
+assert.equal(coreSpiritTimeframeDurationMs('15S'),15_000,'canonical uppercase seconds suffix is supported');
+assert.equal(coreSpiritTimeframeDurationMs('1D'),86_400_000,'canonical uppercase daily suffix is supported');
+assert.equal(coreSpiritTimeframeDurationMs('1W'),604_800_000,'canonical uppercase weekly suffix is supported');
+const januaryOpen=Date.parse('2026-01-01T09:15:00.000Z');
+const februaryOpen=Date.parse('2026-02-01T09:15:00.000Z');
+assert.equal(coreSpiritTimeframeEndTimestamp(januaryOpen,'1M'),februaryOpen,
+  'calendar monthly parent windows end at the corresponding time next month rather than assuming 30 days');
+assert.deepEqual(coreSpiritIntrabarsForParent([
+  {timestamp:Date.parse('2026-01-31T09:15:00.000Z'),close:1},
+  {timestamp:Date.parse('2026-02-01T09:14:59.000Z'),close:2},
+  {timestamp:Date.parse('2026-02-01T09:15:00.000Z'),close:3},
+],januaryOpen,'1M').map(row=>row.close),[1,2],
+  'monthly lower-timeframe requests keep the exclusive calendar close boundary');
+assert.throws(()=>coreSpiritIntrabarsForParent([
+  {timestamp:1000,close:1},{timestamp:2000,close:2},{timestamp:3000,close:3},
+],1000,'5m',2),/exceeded 2 intrabars/,
+  'lower-timeframe overflow must fail closed rather than return a truncated prefix');
 assert.equal(classifyRequestRepaint({lookahead:'off',confirmed:true,realtime:false,available:true,gaps:'off'}),'non-repainting-confirmed');
 assert.equal(classifyRequestRepaint({lookahead:'on',confirmed:false,realtime:false,available:true,gaps:'off'}),'historical-lookahead-risk');
 assert.equal(classifyRequestRepaint({lookahead:'off',confirmed:false,realtime:true,available:true,gaps:'on'}),'realtime-developing');
