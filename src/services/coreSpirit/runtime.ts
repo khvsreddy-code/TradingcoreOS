@@ -1394,19 +1394,19 @@ export class CoreSpiritRuntime {
     const diagnostics: string[] = [];
     this.outputCollector.beginBar(true);
     const outputs = this.outputCollector.values();
+    const priorEffectSuppression = this.suppressExternalEffects;
+    let failedBarIndex = -1;
+    try {
     this.compiledIr = ir; this.updateOptimizedComponentDefinitionSignature(ir); this.installSeriesFusion(ir); this.reset(); this.installDirtyGraph(ir); this.prepareSeriesBindings(ir); this.optimizedExecutionVm.prepare(ir.entry.instructions, this.seriesRegistry, ir.specializedPlan, this.optimizedExecutionCacheVersions());
     this.executionStateMachine.beginHistoricalLoad(normalizedBars.length);
     this.executionStateMachine.beginHistoricalExecution();
     const historicalCorrectionPlan = this.planHistoricalCorrection(previousIr, previousBars, ir, normalizedBars);
-    const priorEffectSuppression = this.suppressExternalEffects;
     const replayMode = this.executionContext.mode === 'replay' || this.executionContext.mode === 'backtest' || this.executionContext.mode === 'historicalTick';
     const historyPhase: CoreSpiritBarPhase = historicalCorrectionPlan ? 'correction' : replayMode ? 'replay' : 'historical';
     // Corrections rebuild semantic state without firing the same order intents,
     // alerts, webhooks, or host events a second time.
     if (historicalCorrectionPlan) this.suppressExternalEffects = true;
     this.recoveryStats.lastReplayFrom = 0;
-    let failedBarIndex = -1;
-    try {
     for (let i = 0; i < normalizedBars.length; i++) {
       failedBarIndex = i;
       this.throwIfAborted();
