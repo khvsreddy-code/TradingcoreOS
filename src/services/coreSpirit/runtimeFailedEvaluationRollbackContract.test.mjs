@@ -121,3 +121,45 @@ assert.deepEqual(visualRuntime.getWorkspaceState(),{
 },'failed realtime bars must roll back UI controls, app widgets and retained visual specifications');
 
 console.log('CORESPIRIT_FAILED_VISUAL_STATE_ROLLBACK_OK');
+
+const conditionalVisualSource = [
+  '//@version=6',
+  'indicator("Forming visual revision rollback")',
+  'if close > 100',
+  '    let panel = ui.panel("Conditional UI")',
+  '    panel.number("ATR", 14)',
+  '    let workspace = app.create("Conditional App")',
+  '    app.chart("conditional")',
+  '    visual.line("conditional-line", time, close, time, close)',
+  'plot(close)',
+].join('\n');
+const conditionalVisualCompiled = new CoreSpiritCompiler().compileSource(
+  conditionalVisualSource,'forming-visual-revision-rollback',{frontend:'pine-v6'}
+);
+assert.ok(conditionalVisualCompiled.ir,
+  conditionalVisualCompiled.diagnostics.map(item=>item.code+': '+item.message).join('\n'));
+const conditionalVisualRuntime = new CoreSpiritRuntime({
+  sourceId:'forming-visual-revision-rollback',
+  executionTier:'reference',
+});
+conditionalVisualRuntime.loadIr(conditionalVisualCompiled.ir);
+const firstVisualRevision = conditionalVisualRuntime.executeBar({
+  timestamp:'2026-12-03T09:15:00.000Z',
+  open:100,high:102,low:99,close:101,volume:100,
+},'realtime');
+assert.equal(firstVisualRevision.diagnostics.length,0);
+assert.equal(conditionalVisualRuntime.getWorkspaceState().ui.panels.length,1);
+assert.equal(conditionalVisualRuntime.getWorkspaceState().app?.title,'Conditional App');
+assert.equal(conditionalVisualRuntime.getWorkspaceState().visuals.specs.length,1);
+const secondVisualRevision = conditionalVisualRuntime.executeBar({
+  timestamp:'2026-12-03T09:15:00.000Z',
+  open:100,high:102,low:98,close:99,volume:110,
+},'realtime');
+assert.equal(secondVisualRevision.diagnostics.length,0);
+assert.deepEqual(conditionalVisualRuntime.getWorkspaceState(),{
+  ui:{version:1,revision:0,panels:[]},
+  app:null,
+  visuals:{version:1,revision:0,specs:[]},
+},'a later forming revision must remove UI/app/drawing objects no longer emitted by the source');
+
+console.log('CORESPIRIT_FORMING_VISUAL_REVISION_ROLLBACK_OK');
