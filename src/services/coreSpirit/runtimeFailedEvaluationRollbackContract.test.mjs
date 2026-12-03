@@ -168,7 +168,7 @@ console.log('CORESPIRIT_FORMING_VISUAL_REVISION_ROLLBACK_OK');
 const alertFailureSource = [
   '//@version=6',
   'indicator("Failed alert emission")',
-  'alert("must-not-leak", alert.freq_all)',
+  'alert("must-not-leak", alert.freq_once_per_bar)',
   'plot(1)',
   'plot(2)',
 ].join('\n');
@@ -197,7 +197,7 @@ assert.equal(leakedAlerts.length,0,
 const successfulAlertSource = [
   '//@version=6',
   'indicator("Successful alert emission")',
-  'alert("committed-tick", alert.freq_all)',
+  'alert("committed-tick", alert.freq_once_per_bar)',
   'plot(close)',
 ].join('\n');
 const successfulAlertCompiled = new CoreSpiritCompiler().compileSource(
@@ -219,6 +219,6 @@ const successfulAlertResult = successfulAlertRuntime.executeBar({
 },'realtime');
 assert.equal(successfulAlertResult.diagnostics.length,0);
 assert.equal(successfulAlerts.length,1,
-  'a successful forming-bar evaluation must still dispatch alert.freq_all immediately after it completes');
+  'a successful forming-bar evaluation must still dispatch alert.freq_once_per_bar immediately after it completes');
 
 console.log('CORESPIRIT_FAILED_ALERT_SIDE_EFFECT_ROLLBACK_OK');
