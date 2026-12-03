@@ -146,6 +146,7 @@ const contracts = [
   ['corespirit-failed-evaluation-rollback', ['src/services/coreSpirit/runtimeFailedEvaluationRollbackContract.test.mjs', true]],
   ['corespirit-state-store-collection-rollback', ['src/services/coreSpirit/stateStoreCollectionRollbackContract.test.mjs', true]],
   ['pine-barstate-value-builtin', ['src/services/coreSpirit/pineBarstateValueBuiltinContract.test.mjs', true]],
+  ['pine-timeframe-value-builtin', ['src/services/coreSpirit/pineTimeframeValueBuiltinContract.test.mjs', true]],
   ['corespirit-historical-realtime-lifecycle', ['src/services/coreSpirit/historicalRealtimeLifecycleContract.test.mjs', true]],
   ['corespirit-state-checkpoint', ['src/services/coreSpirit/executionStateCheckpointContract.test.mjs', true]],
   ['corespirit-execution-replay-identity', ['src/services/coreSpirit/executionReplayIdentityContract.test.mjs', true]],
