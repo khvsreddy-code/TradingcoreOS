@@ -86,6 +86,7 @@ const first = runtime.executeBar({
   timestamp:'2026-12-03T09:15:00.000Z',
   open:100,high:101,low:99,close:100,volume:10,
 },'realtime');
+const firstSnapshot = plotValues(first);
 const second = runtime.executeBar({
   timestamp:'2026-12-03T09:15:00.000Z',
   open:100,high:102,low:99,close:101,volume:11,
@@ -93,7 +94,9 @@ const second = runtime.executeBar({
 const plotValues = result => result.outputs
   .filter(item=>item.kind==='series')
   .map(item=>item.value);
-assert.deepEqual(plotValues(first),[2,2]);
+assert.deepEqual(firstSnapshot,[2,2]);
+assert.deepEqual(plotValues(first),[2,2],
+  'a previously returned bar result must remain stable after a later tick');
 assert.deepEqual(plotValues(second),[2,3],
   'var collection mutations must roll back on a forming-bar revision while varip arrays retain every tick');
 
