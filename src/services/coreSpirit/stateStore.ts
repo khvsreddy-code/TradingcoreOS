@@ -1,5 +1,68 @@
 import { CoreSpiritSeriesRegistry, type CoreSpiritSeriesId, type CoreSpiritStoredValue } from './seriesRegistry';
 
+type TransactionalCollection = unknown[] | Map<unknown, unknown> | Set<unknown> | Readonly<Record<string, unknown>>;
+
+function isTransactionalCollection(value: unknown): value is TransactionalCollection {
+  if (Array.isArray(value) || value instanceof Map || value instanceof Set) return true;
+  if (!value || typeof value !== 'object') return false;
+  const record = value as Record<string, unknown>;
+  return (record.kind === 'matrix' || record.kind === 'vector' || record.kind === 'tensor') &&
+    ArrayBuffer.isView(record.data);
+}
+
+/**
+ * Copy only mutable CoreScript collection values, not arbitrary host objects.
+ * A shared transaction WeakMap preserves aliasing across distinct persistent
+ * variables and nested array/map values.
+ */
+function cloneTransactionalCollection<T>(value: T, clones: WeakMap<object, unknown>): T {
+  if (!isTransactionalCollection(value)) return value;
+  const source = value as object;
+  const existing = clones.get(source);
+  if (existing !== undefined) return existing as T;
+
+  if (Array.isArray(value)) {
+    const copy: unknown[] = new Array(value.length);
+    clones.set(source, copy);
+    clones.set(copy, copy);
+    for (let index = 0; index < value.length; index += 1) {
+      if (index in value) copy[index] = cloneTransactionalCollection(value[index], clones);
+    }
+    return copy as T;
+  }
+
+  if (value instanceof Map) {
+    const copy = new Map<unknown, unknown>();
+    clones.set(source, copy);
+    clones.set(copy, copy);
+    for (const [key, entry] of value) {
+      copy.set(key, cloneTransactionalCollection(entry, clones));
+    }
+    return copy as T;
+  }
+
+  if (value instanceof Set) {
+    const copy = new Set<unknown>();
+    clones.set(source, copy);
+    clones.set(copy, copy);
+    for (const entry of value) copy.add(cloneTransactionalCollection(entry, clones));
+    return copy as T;
+  }
+
+  const record = value as Record<string, unknown>;
+  const copy: Record<string, unknown> = { ...record };
+  clones.set(source, copy);
+  clones.set(copy, copy);
+  for (const key of Object.keys(record)) {
+    if (key === 'data' && record[key] instanceof Float64Array) {
+      copy[key] = (record[key] as Float64Array).slice();
+    } else {
+      copy[key] = cloneTransactionalCollection(record[key], clones);
+    }
+  }
+  return Object.freeze(copy) as T;
+}
+
 export type CoreSpiritCrossState = Record<string, { a: number; b: number }>;
 export type CoreSpiritPersistentState = Map<string, CoreSpiritStoredValue>;
 
@@ -10,6 +73,7 @@ export class CoreSpiritStateStore {
   /** varip-equivalent storage: deliberately excluded from realtime rollback journals. */
   private readonly intrabarState: CoreSpiritPersistentState = new Map();
   private persistentJournal?: Map<string, CoreSpiritStoredValue | undefined>;
+  private transactionClones = new WeakMap<object, unknown>();
 
   constructor(registry = new CoreSpiritSeriesRegistry()) {
     this.series = registry;
@@ -24,17 +88,20 @@ export class CoreSpiritStateStore {
     this.intrabarState.clear();
     this.persistentJournal?.clear();
     this.persistentJournal = undefined;
+    this.transactionClones = new WeakMap();
   }
 
   beginRealtimeTransaction(): void {
     this.series.begin();
     this.persistentJournal = new Map();
+    this.transactionClones = new WeakMap();
   }
 
   commitRealtimeTransaction(): void {
     this.series.commit();
     this.persistentJournal?.clear();
     this.persistentJournal = undefined;
+    this.transactionClones = new WeakMap();
     this.seriesCrossJournal?.clear();
   }
 
@@ -55,6 +122,7 @@ export class CoreSpiritStateStore {
       this.persistentJournal.clear();
     }
     this.commit();
+    this.transactionClones = new WeakMap();
   }
 
   hasRealtimeTransaction(): boolean {
@@ -74,7 +142,13 @@ export class CoreSpiritStateStore {
   }
 
   getState(key: string): CoreSpiritStoredValue {
-    return this.persistentState.get(key) ?? null;
+    const current = this.persistentState.get(key) ?? null;
+    if (!this.persistentJournal || !isTransactionalCollection(current)) return current;
+    const previous = current as CoreSpiritStoredValue;
+    if (!this.persistentJournal.has(key)) this.persistentJournal.set(key, previous);
+    const writable = cloneTransactionalCollection(current, this.transactionClones) as CoreSpiritStoredValue;
+    this.persistentState.set(key, writable);
+    return writable;
   }
 
   setState(key: string, value: CoreSpiritStoredValue, initializeIfAbsent = false): void {
@@ -95,28 +169,34 @@ export class CoreSpiritStateStore {
   }
 
   intrabarStateSnapshot(): Record<string, CoreSpiritStoredValue> {
-    return Object.fromEntries(this.intrabarState.entries());
+    const clones = new WeakMap<object, unknown>();
+    return Object.fromEntries([...this.intrabarState.entries()].map(([key, value]) =>
+      [key, cloneTransactionalCollection(value, clones)]));
   }
 
   restoreIntrabarStateSnapshot(snapshot: Readonly<Record<string, CoreSpiritStoredValue>>): void {
     this.intrabarState.clear();
+    const clones = new WeakMap<object, unknown>();
     for (const [key, value] of Object.entries(snapshot)) {
       if (!key) throw new Error('Intrabar state snapshot contains an empty key.');
-      this.intrabarState.set(key, value);
+      this.intrabarState.set(key, cloneTransactionalCollection(value, clones));
     }
   }
 
   stateSnapshot(): Record<string, CoreSpiritStoredValue> {
-    return Object.fromEntries(this.persistentState.entries());
+    const clones = new WeakMap<object, unknown>();
+    return Object.fromEntries([...this.persistentState.entries()].map(([key, value]) =>
+      [key, cloneTransactionalCollection(value, clones)]));
   }
 
   restoreStateSnapshot(snapshot: Readonly<Record<string, CoreSpiritStoredValue>>): void {
     this.persistentState.clear();
     this.persistentJournal?.clear();
     this.persistentJournal = undefined;
+    const clones = new WeakMap<object, unknown>();
     for (const [key, value] of Object.entries(snapshot)) {
       if (!key) throw new Error('Persistent state snapshot contains an empty key.');
-      this.persistentState.set(key, value);
+      this.persistentState.set(key, cloneTransactionalCollection(value, clones));
     }
   }
 
@@ -135,5 +215,6 @@ export class CoreSpiritStateStore {
     this.series.commit();
     this.persistentJournal?.clear();
     this.persistentJournal = undefined;
+    this.transactionClones = new WeakMap();
   }
 }
