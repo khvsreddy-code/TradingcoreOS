@@ -30,10 +30,12 @@ class ChartMarketStore {
   private entries = new Map<ChartMarketKey, Entry>();
   private listeners = new Map<ChartMarketKey, Set<Listener>>();
   private reactListeners = new Map<ChartMarketKey, Set<Listener>>();
+  private trimPasses = 0;
 
   publish(key: ChartMarketKey, tick: NormalizedMarketTick): void {
     chartPerformanceTelemetry.recordPacket(key);
     let entry = this.entries.get(key);
+    const created = !entry;
     if (!entry) {
       entry = {
         tick,
@@ -56,12 +58,14 @@ class ChartMarketStore {
     this.listeners.get(key)?.forEach(listener => listener());
     if (this.reactListeners.get(key)?.size) chartPerformanceTelemetry.recordReactNotificationRequest(key);
     this.scheduleReactNotification(key, entry);
-    this.trim();
+    // Registry maintenance is an admission/lifecycle operation, not market-tick work.
+    if (created) this.trim();
   }
 
   /** Publish transport lifecycle separately from tick revisions. Status edges are never inferred from quote silence. */
   publishStatus(key: ChartMarketKey, status: MarketFeedStatus): void {
     let entry = this.entries.get(key);
+    const created = !entry;
     if (!entry) {
       entry = {
         revision: 0,
@@ -88,7 +92,7 @@ class ChartMarketStore {
     this.listeners.get(key)?.forEach(listener => listener());
     if (this.reactListeners.get(key)?.size) chartPerformanceTelemetry.recordReactNotificationRequest(key);
     this.scheduleReactNotification(key, entry);
-    this.trim();
+    if (created) this.trim();
   }
 
   clear(key?: ChartMarketKey): void {
@@ -153,6 +157,7 @@ class ChartMarketStore {
   }
 
   trim(now = Date.now()): number {
+    this.trimPasses += 1;
     const candidates = [...this.entries.entries()]
       .filter(([key]) => (this.listeners.get(key)?.size ?? 0) === 0 && (this.reactListeners.get(key)?.size ?? 0) === 0)
       .sort((a, b) => a[1].lastUsedAt - b[1].lastUsedAt);
@@ -165,20 +170,19 @@ class ChartMarketStore {
     return removed;
   }
 
-  stats(): Readonly<{ entries: number; activeEntries: number; estimatedBytes: number; maxEntries: number }> {
+  stats(): Readonly<{ entries: number; activeEntries: number; estimatedBytes: number; maxEntries: number; trimPasses: number }> {
     let activeEntries = 0;
     let estimatedBytes = 0;
     for (const [key, entry] of this.entries) {
       if ((this.listeners.get(key)?.size ?? 0) > 0 || (this.reactListeners.get(key)?.size ?? 0) > 0) activeEntries += 1;
       estimatedBytes += entry.tickRing.estimatedBytes;
     }
-    return Object.freeze({ entries: this.entries.size, activeEntries, estimatedBytes, maxEntries: MAX_CHART_MARKET_STORE_ENTRIES });
+    return Object.freeze({ entries: this.entries.size, activeEntries, estimatedBytes, maxEntries: MAX_CHART_MARKET_STORE_ENTRIES, trimPasses: this.trimPasses });
   }
 
-  private touchEntry(key: ChartMarketKey, entry: Entry): void {
+  private touchEntry(_key: ChartMarketKey, entry: Entry): void {
+    // trim() sorts by this timestamp; mutating Map insertion order on every read/tick is redundant.
     entry.lastUsedAt = Date.now();
-    this.entries.delete(key);
-    this.entries.set(key, entry);
   }
 
   private addListener(registry: Map<ChartMarketKey, Set<Listener>>, key: ChartMarketKey, listener: Listener): () => void {
