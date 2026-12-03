@@ -41,7 +41,7 @@ import { coreSpiritIntrabarsForParent } from './requestExecutionEngine';
 import { CORE_SPIRIT_COMPILER_VERSION, CORE_SPIRIT_OPTIMIZER_ABI, CORE_SPIRIT_RUNTIME_VERSION } from './VERSION';
 import type { CoreSpiritValueStore } from './executionValueStore';
 import type { CoreSpiritExecutionTier } from './executionTier';
-import { CoreSpiritStateStore } from './stateStore';
+import { CoreSpiritStateStore, cloneCoreSpiritMutableRecord } from './stateStore';
 import { CoreSpiritOutputCollector } from './outputCollector';
 import { CoreSpiritEventRouter } from './eventRouter';
 import { CoreSpiritCapabilityHost } from './capabilityHost';
@@ -261,6 +261,9 @@ export class CoreSpiritRuntime {
     historyLength:number;
     runtimeState:Pick<CoreSpiritRuntimeState,'barIndex'|'time'|'locals'|'barState'>;
     intrabarState:Record<string,CoreSpiritStoredValue>;
+    uiState:CoreSpiritUiState;
+    appState:CoreSpiritVisualAppState;
+    declarativeVisualState:CoreSpiritDeclarativeVisualState;
   };
   /** Last accepted tick timestamp, scoped to the candle open timestamp. */
   private lastTickObservation?: { barTimestamp:number; tickTimestamp:number };
@@ -673,10 +676,14 @@ export class CoreSpiritRuntime {
         runtimeState: {
           barIndex:this.state.barIndex,
           time:this.state.time,
-          locals:{...this.state.locals},
+          locals:cloneCoreSpiritMutableRecord(this.state.locals),
           barState:{...this.state.barState},
         },
         intrabarState:this.stateStore.intrabarStateSnapshot(),
+        uiState:this.uiRuntime.snapshot(),
+        appState:this.appRuntime.snapshot(),
+        // Declarative visual states are immutable copy-on-write values.
+        declarativeVisualState:this.declarativeVisualState,
       };
       this.stateStore.beginRealtimeTransaction();
       this.realtimeEventTransactionId = `${this.options.sourceId}:${this.history.length}:${this.realtimeRevision}`;
@@ -913,11 +920,14 @@ export class CoreSpiritRuntime {
     }
     this.realtimeRevision=0;
     this.stateStore.restoreIntrabarStateSnapshot(snapshot.intrabarState);
+    this.uiRuntime.restore(snapshot.uiState);
+    this.appRuntime.restore(snapshot.appState);
+    this.declarativeVisualState = snapshot.declarativeVisualState;
     this.state = {
       ...this.state,
       barIndex:snapshot.runtimeState.barIndex,
       time:snapshot.runtimeState.time,
-      locals:{...snapshot.runtimeState.locals},
+      locals:cloneCoreSpiritMutableRecord(snapshot.runtimeState.locals),
       barState:{...snapshot.runtimeState.barState},
       seriesState:this.seriesRegistry.createNumericCompatibilityView(),
       localSeries:this.seriesRegistry.createValueCompatibilityView(),
