@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { CoreSpiritCompiler } from './compiler.ts';
 import { CoreSpiritRuntime } from './runtime.ts';
+import { CoreEventBus } from '../core/event/eventBus.ts';
 
 // Force a deterministic VM failure after the script has mutated persistent and
 // intrabar state and emitted one retained output. This models a later builtin,
@@ -163,3 +164,61 @@ assert.deepEqual(conditionalVisualRuntime.getWorkspaceState(),{
 },'a later forming revision must remove UI/app/drawing objects no longer emitted by the source');
 
 console.log('CORESPIRIT_FORMING_VISUAL_REVISION_ROLLBACK_OK');
+
+const alertFailureSource = [
+  '//@version=6',
+  'indicator("Failed alert emission")',
+  'alert("must-not-leak", alert.freq_all)',
+  'plot(1)',
+  'plot(2)',
+].join('\n');
+const alertFailureCompiled = new CoreSpiritCompiler().compileSource(
+  alertFailureSource,'failed-alert-emission',{frontend:'pine-v6'}
+);
+assert.ok(alertFailureCompiled.ir,
+  alertFailureCompiled.diagnostics.map(item=>item.code+': '+item.message).join('\n'));
+const alertBus = new CoreEventBus();
+const leakedAlerts = [];
+alertBus.on('script.alert',event=>leakedAlerts.push(event));
+const alertRuntime = new CoreSpiritRuntime({
+  sourceId:'failed-alert-emission',
+  executionTier:'reference',
+  maxOutputsPerBar:1,
+},alertBus);
+alertRuntime.loadIr(alertFailureCompiled.ir);
+const failedAlertResult = alertRuntime.executeBar({
+  timestamp:'2026-12-03T09:15:00.000Z',
+  open:100,high:102,low:99,close:101,volume:100,
+},'realtime');
+assert.ok(failedAlertResult.diagnostics.some(message=>message.includes('output limit exceeded')));
+assert.equal(leakedAlerts.length,0,
+  'an alert queued before a later VM error must not escape the failed bar evaluation');
+
+const successfulAlertSource = [
+  '//@version=6',
+  'indicator("Successful alert emission")',
+  'alert("committed-tick", alert.freq_all)',
+  'plot(close)',
+].join('\n');
+const successfulAlertCompiled = new CoreSpiritCompiler().compileSource(
+  successfulAlertSource,'successful-alert-emission',{frontend:'pine-v6'}
+);
+assert.ok(successfulAlertCompiled.ir,
+  successfulAlertCompiled.diagnostics.map(item=>item.code+': '+item.message).join('\n'));
+const successfulAlertBus = new CoreEventBus();
+const successfulAlerts = [];
+successfulAlertBus.on('script.alert',event=>successfulAlerts.push(event));
+const successfulAlertRuntime = new CoreSpiritRuntime({
+  sourceId:'successful-alert-emission',
+  executionTier:'reference',
+},successfulAlertBus);
+successfulAlertRuntime.loadIr(successfulAlertCompiled.ir);
+const successfulAlertResult = successfulAlertRuntime.executeBar({
+  timestamp:'2026-12-03T09:15:00.000Z',
+  open:100,high:102,low:99,close:101,volume:100,
+},'realtime');
+assert.equal(successfulAlertResult.diagnostics.length,0);
+assert.equal(successfulAlerts.length,1,
+  'a successful forming-bar evaluation must still dispatch alert.freq_all immediately after it completes');
+
+console.log('CORESPIRIT_FAILED_ALERT_SIDE_EFFECT_ROLLBACK_OK');
