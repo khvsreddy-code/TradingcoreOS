@@ -457,6 +457,12 @@ export class CoreSpiritRuntime {
     this.reactiveRevision = 0; this.reactiveRecomputed = 0; this.reactiveReused = 0; this.reactiveEffects = 0;
     this.realtimeRevision = 0; this.eventRouter.rollbackTransaction(); this.realtimeEventTransactionId = undefined; this.debugHost.reset(); this.realtimeLifecycle='idle';
     this.state = { barIndex: -1, time: 0, locals: {}, seriesState: this.seriesRegistry.createNumericCompatibilityView(), localSeries: this.seriesRegistry.createValueCompatibilityView(), barState: { index:-1, time:0, isFirst:true, isLast:false, isRealtime:false, isConfirmed:true, barPhase:'historical', revision:0, symbol:this.options.symbol, timeframe:this.options.timeframe, mode:this.executionContext.mode }, workspaceState: this.workspaceSnapshot() };
+    this.executionContext.frame = undefined;
+    this.executionContext.session = undefined;
+    this.currentOutputSemantics = undefined;
+    this.outputCollector.beginBar(true);
+    this.outputCollector.setExecutionSemantics(undefined);
+    this.prefetchedDataMemo.clear();
     this.history = []; this.columnarHistory.clear(); this.crossState = {}; this.lastDirtyPlan=undefined; this.realtimeDirtyInstructions.clear(); this.viewportMemo.clear();
     this.seriesRegistry.reset();
     // A full execution/history replay must discard `var` and persistent state too;
@@ -1382,8 +1388,10 @@ export class CoreSpiritRuntime {
     // alerts, webhooks, or host events a second time.
     if (historicalCorrectionPlan) this.suppressExternalEffects = true;
     this.recoveryStats.lastReplayFrom = 0;
+    let failedBarIndex = -1;
     try {
     for (let i = 0; i < normalizedBars.length; i++) {
+      failedBarIndex = i;
       this.throwIfAborted();
       this.recoveryStats.barsReplayed += 1;
       this.resourceGovernor.beginRevision(i, historyPhase);
@@ -1413,8 +1421,7 @@ export class CoreSpiritRuntime {
       catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         diagnostics.push(`bar ${i}: ${message}`);
-        this.debugHost.record({ kind:'execution-error', barIndex:i, message });
-        if (error instanceof CoreSpiritResourceLimitError) throw error;
+        throw error;
       }
       finally { this.profiler.endBar(); }
       this.executionStateMachine.updateOutputs();
@@ -1424,6 +1431,18 @@ export class CoreSpiritRuntime {
     if (this.history.length) this.snapshotKernelsForBar(this.history.length - 1);
     if (historicalCorrectionPlan) this.lastDirtyPlan = historicalCorrectionPlan;
     return { outputs, state: this.getState(), diagnostics };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // Historical/replay/backtest execution is one deterministic load pass.
+      // A failed bar invalidates the complete pass: returning earlier plots or
+      // the partially mutated state would make a failed program look successful.
+      if (!diagnostics.length || !diagnostics.at(-1)?.includes(message)) {
+        diagnostics.push(`${failedBarIndex >= 0 ? `bar ${failedBarIndex}: ` : ''}${message}`);
+      }
+      this.reset();
+      this.debugHost.record({ kind:'execution-error', barIndex:failedBarIndex, message });
+      if (error instanceof CoreSpiritResourceLimitError) throw error;
+      return { outputs:[], state:this.getState({ clone:false }), diagnostics };
     } finally {
       this.suppressExternalEffects = priorEffectSuppression;
     }
