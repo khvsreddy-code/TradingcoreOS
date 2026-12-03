@@ -156,6 +156,21 @@ plane.state.columns = {
 const compatibilityBytes = PAGE_HISTORY * 2 * 112;
 assert.equal(plane.estimatedBytes, plane.canonicalPlane.estimatedBytes + compatibilityBytes,
   'canonical OHLCV views must not be double-counted in chart memory estimates');
+
+const sharedOpenHigh = new Float64Array(PAGE_HISTORY * 2);
+const providerColumns = {
+  time:new Float64Array(PAGE_HISTORY),
+  open:new Float64Array(sharedOpenHigh.buffer,0,PAGE_HISTORY),
+  high:new Float64Array(sharedOpenHigh.buffer,PAGE_HISTORY * Float64Array.BYTES_PER_ELEMENT,PAGE_HISTORY),
+  low:new Float64Array(PAGE_HISTORY),
+  close:new Float64Array(PAGE_HISTORY),
+  volume:new Float64Array(PAGE_HISTORY),
+  timeUnit:'seconds' as const,
+};
+plane.state.columns = providerColumns;
+assert.equal(plane.estimatedBytes,
+  plane.canonicalPlane.estimatedBytes + compatibilityBytes + PAGE_HISTORY * 6 * Float64Array.BYTES_PER_ELEMENT,
+  'external provider OHLCV buffers must be counted, while shared subarray views count their backing allocation once');
 plane.state.columns = canonicalOnlyColumns;
 
 const lastIndex = PAGE_HISTORY - 1;
