@@ -1952,9 +1952,10 @@ export class CoreSpiritRuntime {
     const finish = (value: unknown) => { if(memoizable) this.indicatorMemo.set(memoKey, value); return value; };
     if(name==='__pine_timeframe_value'){
       const raw=String(this.options.timeframe??'1').trim();
-      const match=/^(\\d+)\\s*(s|sec|second|seconds|m|min|minute|minutes|h|hr|hour|hours|d|day|days|w|week|weeks|M|month|months)?$/.exec(raw);
+      const match=/^(\d+)\s*(s|sec|second|seconds|m|min|minute|minutes|h|hr|hour|hours|d|day|days|w|week|weeks|M|month|months)?$/.exec(raw);
       if(!match)throw new Error(`Cannot resolve Pine timeframe values from unsupported chart timeframe '${raw}'.`);
       const amount=Number(match[1]);
+      if(!Number.isSafeInteger(amount)||amount<=0)throw new Error(`Pine timeframe multiplier must be a positive safe integer; received '${raw}'.`);
       const suffix=match[2]??'m';
       const lower=suffix.toLowerCase();
       const unit=suffix==='M'||lower==='month'||lower==='months'?'month':
