@@ -513,7 +513,14 @@ export function analyzeCoreSpirit(ast:CoreSpiritAst, options:CoreSpiritSemanticO
           if(argTypes[0] && !String(argTypes[0]).startsWith('vector<')) report(n.args[0]!, 'Vector dot expects a vector operand','TYPE_VECTOR_OPERAND');
           return 'number';
         }
-        if (n.target.type === 'identifier' && isCoreSpiritLibraryNamespace(n.target.name)) {
+        // CoreSpirit's native member registry owns APIs such as visual.line,
+        // which share a root namespace name with the standard-library catalogue.
+        // Resolve those native members first; Pine v6 remains fenced to its own
+        // official builtin registry and cannot call CoreSpirit-only members.
+        const registeredCoreMember = n.target.type === 'identifier' && options.frontend !== 'pine-v6'
+          ? getCoreSpiritMemberContract(n.target.name,n.member)
+          : undefined;
+        if (n.target.type === 'identifier' && isCoreSpiritLibraryNamespace(n.target.name) && !registeredCoreMember) {
           // Pine v6 and CoreScript share the canonical AST/runtime, but their
           // namespace contracts are not interchangeable. Enforce the Pine
           // registry only for Pine source so CoreScript extensions keep their
@@ -560,9 +567,9 @@ export function analyzeCoreSpirit(ast:CoreSpiritAst, options:CoreSpiritSemanticO
           if (n.target.name === 'background' && !canUseCapability(options.layer || 'script','visuals')) report(n, `CoreSpirit layer '${options.layer || 'script'}' cannot render background`, 'CAPABILITY_VISUALS');
           if (builtin) return builtin.returnType as CoreSpiritType;
         }
-        let contract;
-        if(n.target.type==='identifier') contract=getCoreSpiritMemberContract(n.target.name==='panel' ? 'panel' : n.target.name,n.member);
-        else if(n.target.type==='member') contract=getCoreSpiritMemberContract(n.target.member==='panel' ? 'ui' : 'panel',n.member);
+        let contract = registeredCoreMember;
+        if(!contract && n.target.type==='identifier') contract=getCoreSpiritMemberContract(n.target.name==='panel' ? 'panel' : n.target.name,n.member);
+        else if(!contract && n.target.type==='member') contract=getCoreSpiritMemberContract(n.target.member==='panel' ? 'ui' : 'panel',n.member);
         if(contract) {
           n.args.forEach((x,index)=>{ if(contract?.actionArgIndices?.includes(index) && x.type==='identifier' && !scope.has(x.name)) return; infer(x,scope); });
           return contract.returnType as CoreSpiritType;
