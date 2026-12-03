@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { CoreSpiritParser } from './parser.ts';
 import { parseWithCoreSpiritFrontend } from './frontends.ts';
 import { CoreSpiritIncrementalCompiler } from './incrementalCompiler.ts';
@@ -21,9 +23,30 @@ import {
   CORE_SPIRIT_PROGRAM_EXECUTION_LAYERS,
   getCoreSpiritLanguageFeature,
   validateCoreSpiritLanguageDefinition,
+  CORE_SPIRIT_LANGUAGE_REQUIREMENTS,
+  validateCoreSpiritLanguageRequirements,
 } from './coreSpiritLanguageDefinition.ts';
 
 assert.deepEqual(validateCoreSpiritLanguageDefinition(), []);
+assert.deepEqual(validateCoreSpiritLanguageRequirements(), []);
+assert.ok(CORE_SPIRIT_LANGUAGE_REQUIREMENTS.length >= 14,
+  'the native language specification must cover the complete required domain surface');
+assert.equal(new Set(CORE_SPIRIT_LANGUAGE_REQUIREMENTS.map(item=>item.id)).size,CORE_SPIRIT_LANGUAGE_REQUIREMENTS.length);
+for (const requirement of CORE_SPIRIT_LANGUAGE_REQUIREMENTS) {
+  assert.ok(requirement.normativeBehavior.trim(),requirement.id+' needs normative behavior');
+  assert.ok(requirement.implementationFiles.length,requirement.id+' needs implementation inventory');
+  assert.ok(requirement.referenceTests.length,requirement.id+' needs reference tests');
+  assert.ok(requirement.runtimeTests.length,requirement.id+' needs runtime tests');
+  assert.ok(requirement.documentation.includes('docs/CORESPIRIT_LANGUAGE_SPEC.md'),requirement.id+' needs specification documentation');
+  assert.ok(requirement.requiredEvidence.length,requirement.id+' needs an evidence policy');
+  for (const file of [...requirement.implementationFiles,...requirement.referenceTests,...requirement.runtimeTests,...requirement.documentation]) {
+    assert.ok(existsSync(resolve(process.cwd(),file)),requirement.id+' references missing source/evidence: '+file);
+  }
+  assert.ok(['not_implemented','catalog_only','implemented_unverified','partially_conformant','conformant','host_limited','deprecated'].includes(requirement.status),
+    requirement.id+' has an invalid conformance status');
+}
+assert.ok(CORE_SPIRIT_LANGUAGE_REQUIREMENTS.some(item=>item.id==='visual-output-and-drawings'&&item.normativeBehavior.includes('Vela alone owns')),
+  'the language specification must preserve Vela as the sole drawing/rendering lifecycle owner');
 assert.equal(CORE_SPIRIT_LANGUAGE_DEFINITION.name, 'CoreSpirit');
 assert.equal(CORE_SPIRIT_LANGUAGE_DEFINITION.publicLanguage, 'CoreSpirit');
 assert.equal(CORE_SPIRIT_V1_SURFACE.publicLanguage,CORE_SPIRIT_LANGUAGE_DEFINITION.publicLanguage);
