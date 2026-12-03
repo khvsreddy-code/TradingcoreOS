@@ -56,7 +56,13 @@ export function coreSpiritTimeframeEndTimestamp(parentOpen:number,value:string):
  }
  const end=new Date(parentOpen);
  if(!Number.isFinite(end.getTime()))return Number.NaN;
+ const originalDay=end.getUTCDate();
+ // Moving January 31 directly to February would overflow into March. Move
+ // through day 1 and clamp to the last valid day of the target calendar month.
+ end.setUTCDate(1);
  end.setUTCMonth(end.getUTCMonth()+parsed.amount);
+ const lastTargetDay=new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth()+1,0)).getUTCDate();
+ end.setUTCDate(Math.min(originalDay,lastTargetDay));
  const result=end.getTime();
  return Number.isFinite(result)&&result>parentOpen?result:Number.NaN;
 }
