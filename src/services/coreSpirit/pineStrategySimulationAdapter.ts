@@ -69,8 +69,8 @@ function isPositive(value:number|undefined):value is number{
 
 function simulationTimeframeDurationMs(value:string):number{
   const raw=String(value??'').trim();
-  if(/^\\d+$/.test(raw))return Number(raw)*60_000;
-  const match=/^(\\d+)\\s*(s|sec|m|min|h|hr|d|day|w|week)$/i.exec(raw);
+  if(/^\d+$/.test(raw))return Number(raw)*60_000;
+  const match=/^(\d+)\s*(s|sec|m|min|h|hr|d|day|w|week)$/i.exec(raw);
   if(!match)return 0;
   const amount=Number(match[1]),unit=match[2]!.toLowerCase();
   if(['s','sec'].includes(unit))return amount*1_000;
