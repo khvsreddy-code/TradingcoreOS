@@ -146,7 +146,7 @@ export const PINE_V6_BUILTIN_NAMESPACE_INVENTORY: readonly PineV6NamespaceInvent
   { namespace:'color', coverage:'partial', description:'Color construction, channel extraction, transparency and gradient operations; named constant values remain catalog-only.', referenceUrl:reference },
   { namespace:'input', coverage:'catalog-only', description:'Settings declarations, constraints, grouping and input-qualified values.', referenceUrl:reference },
   { namespace:'request', coverage:'host-dependent', description:'Cross-symbol/timeframe, intrabar, financial and economic data requests.', referenceUrl:reference },
-  { namespace:'timeframe', coverage:'catalog-only', description:'Chart timeframe metadata and conversion helpers.', referenceUrl:reference },
+  { namespace:'timeframe', coverage:'partial', description:'Host-backed chart timeframe period, multiplier and intraday/daily/weekly/monthly classification values; string conversion helpers and main-period metadata remain incomplete.', referenceUrl:reference },
   { namespace:'time', coverage:'partial', description:'Bar timestamps, timezone calendar extraction, local timestamp construction and NSE/US session state are executable; time.close and interval overloads remain limited.', referenceUrl:reference },
   { namespace:'syminfo', coverage:'catalog-only', description:'Symbol, exchange, tick-size, currency and contract metadata.', referenceUrl:reference },
   { namespace:'chart', coverage:'catalog-only', description:'Chart type, visible-range, scale and point metadata.', referenceUrl:reference },
