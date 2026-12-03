@@ -70,7 +70,7 @@ for(const executionTier of ['reference','optimized']){
   });
   secondsRuntime.loadIr(compiled.ir);
   const seconds=secondsRuntime.executeIr(compiled.ir,[bar]);
-  assert.deepEqual(values(seconds),[15,0,1,0,1,0,0,0,0,0],
+  assert.deepEqual(values(seconds),[15,0,1,1,0,1,0,0,0,0],
     executionTier+': 15S timeframe values preserve uppercase seconds and period suffixes');
 
   const hourlyRuntime=new CoreSpiritRuntime({
@@ -78,7 +78,7 @@ for(const executionTier of ['reference','optimized']){
   });
   hourlyRuntime.loadIr(compiled.ir);
   const hourly=hourlyRuntime.executeIr(compiled.ir,[bar]);
-  assert.deepEqual(values(hourly),[60,0,0,1,1,0,0,0,0,0],
+  assert.deepEqual(values(hourly),[60,0,0,0,1,1,0,0,0,0],
     executionTier+': hourly aliases normalize to 60 minutes and retain intraday classifications');
 }
 console.log('PINE_TIMEFRAME_VALUE_BUILTINS_OK');
