@@ -87,7 +87,7 @@ assert.equal(await runtime.enqueue(all12),true);
 assert.equal(await runtime.enqueue(all12),false);
 assert.equal(await runtime.enqueue(allRuntimeEventSameTickRevision),false,
   'a repeated market tick is deduplicated even when runtime revision changed');
-const all13={...all12,sourceSequence:13};
+const all13={...all12,sourceSequence:13,id:coreSpiritAlertEventId({...all12,sourceSequence:13})};
 assert.equal(await runtime.enqueue(all13),true,'freq_all accepts a new host sequence on the same bar');
 assert.equal(await runtime.enqueue({...condition,confirmed:false}),false,'once-per-bar-close must wait for confirmation');
 const allNoSequence={...action,frequency:'all',sourceSequence:undefined};
