@@ -89,6 +89,13 @@ export function aiPredictionFromResult(
     throw new Error('AI model must return a non-empty prediction tensor');
   }
   const confidence = requireUnitInterval(result.confidence, 'confidence');
+  const probabilityMetadataKeys = [mapping.longProbabilityMetadataKey, mapping.shortProbabilityMetadataKey, mapping.flatProbabilityMetadataKey].filter((key): key is string => Boolean(key));
+  if (probabilityMetadataKeys.length !== 0 && probabilityMetadataKeys.length !== 3) {
+    throw new Error('AI class-probability mapping must provide LONG, SHORT and FLAT together');
+  }
+  if (probabilityMetadataKeys.length === 3 && probabilityMetadataKeys.some(key => result.metadata[key] === undefined || result.metadata[key] === null)) {
+    throw new Error('AI class-probability mapping must provide LONG, SHORT and FLAT values');
+  }
   const probabilities = {
     ...(mapping.longProbabilityMetadataKey ? { LONG: requireUnitInterval(result.metadata[mapping.longProbabilityMetadataKey], mapping.longProbabilityMetadataKey) } : {}),
     ...(mapping.shortProbabilityMetadataKey ? { SHORT: requireUnitInterval(result.metadata[mapping.shortProbabilityMetadataKey], mapping.shortProbabilityMetadataKey) } : {}),
