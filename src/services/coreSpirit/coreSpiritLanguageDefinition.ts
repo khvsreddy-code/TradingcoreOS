@@ -344,3 +344,219 @@ export function validateCoreSpiritLanguageDefinition(): string[] {
   if (CORE_SPIRIT_LANGUAGE_DEFINITION.programKinds.join(',') !== 'indicator,automation,prediction,strategy') errors.push('The four primary CoreSpirit program kinds changed without a language-version review.');
   return errors;
 }
+
+
+export type CoreSpiritLanguageConformanceStatus =
+  | 'not_implemented'
+  | 'catalog_only'
+  | 'implemented_unverified'
+  | 'partially_conformant'
+  | 'conformant'
+  | 'host_limited'
+  | 'deprecated';
+
+export type CoreSpiritLanguageRequirement = Readonly<{
+  id: string;
+  domain: string;
+  normativeBehavior: string;
+  implementationFiles: readonly string[];
+  referenceTests: readonly string[];
+  runtimeTests: readonly string[];
+  documentation: readonly string[];
+  requiredEvidence: readonly ('compile'|'reference-vm'|'optimized-vm'|'historical'|'realtime'|'replay'|'reload'|'benchmark'|'host') [];
+  status: CoreSpiritLanguageConformanceStatus;
+  knownGaps: readonly string[];
+}>;
+
+/**
+ * One neutral, machine-readable coverage map for the native CoreSpirit language.
+ * Pine v6 is used as a public feature-inventory baseline only; this registry
+ * describes CoreSpirit's own AST, IR, VM and host contracts. It intentionally
+ * does not claim that the legacy Pine compatibility frontend has been removed.
+ */
+export const CORE_SPIRIT_LANGUAGE_REQUIREMENTS: readonly CoreSpiritLanguageRequirement[] = Object.freeze([
+  {
+    id:'syntax-and-declarations',domain:'language syntax',
+    normativeBehavior:'Edition directives select a documented source surface; declarations, expressions and statement forms normalize into one CoreSpirit AST before semantic analysis and typed IR. A program kind selects its execution policy, not a separate compiler.',
+    implementationFiles:['src/services/coreSpirit/lexer.ts','src/services/coreSpirit/parser.ts','src/services/coreSpirit/ast.ts','src/services/coreSpirit/frontends.ts','src/services/coreSpirit/compiler.ts'],
+    referenceTests:['src/services/coreSpirit/coreSpiritLanguageDefinitionContract.test.mjs'],
+    runtimeTests:['src/services/coreSpirit/pine/pineV6FrontendContract.test.ts','src/services/coreSpirit/irSpecificationContract.test.ts'],
+    documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
+    requiredEvidence:['compile','reference-vm','optimized-vm'],
+    status:'partially_conformant',
+    knownGaps:['Pine-compatible syntax remains a compatibility adapter in the repository; it is not yet fully isolated from semantic/editor/runtime integration.','Tuple declarations, full destructuring, operator overloads and user-defined library modules are not complete.'],
+  },
+  {
+    id:'type-system-and-qualifiers',domain:'type system',
+    normativeBehavior:'Primitive, market-domain, collection, tensor and temporal types must be checked before IR execution. Series, scalar, confirmed, developing, realtime, persistent and intrabar values are distinct contracts; implicit casts and broadcasting are allowed only where declared.',
+    implementationFiles:['src/services/coreSpirit/typeSystem.ts','src/services/coreSpirit/semanticTypeSystem.ts','src/services/coreSpirit/temporalTypes.ts','src/services/coreSpirit/semanticAnalyzer.ts'],
+    referenceTests:['src/services/coreSpirit/coreSpiritLanguageDefinitionContract.test.mjs','src/services/coreSpirit/frontendAndTypeQualifierContract.test.ts'],
+    runtimeTests:['src/services/coreSpirit/typedQuantAndHmm.test.ts','src/services/coreSpirit/temporalTypesContract.test.ts'],
+    documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
+    requiredEvidence:['compile','reference-vm','optimized-vm','historical','realtime'],
+    status:'partially_conformant',
+    knownGaps:['Qualifier propagation through every generic/reference/collection boundary is not complete.','Nullable-flow narrowing and nominal symbol/timeframe types remain incomplete.'],
+  },
+  {
+    id:'series-history-and-warmup',domain:'series semantics',
+    normativeBehavior:'Every series is aligned to a symbol/timeframe and bar index. Historical indexing is causal, warmup values remain missing until their declared input requirements are satisfied, and gaps/revisions cannot silently reuse stale observations.',
+    implementationFiles:['src/services/coreSpirit/seriesRegistry.ts','src/services/coreSpirit/runtime.ts','src/services/coreSpirit/semanticAnalyzer.ts','src/services/coreSpirit/requestExecutionEngine.ts'],
+    referenceTests:['src/services/coreSpirit/seriesRegistryContract.test.mjs','src/services/coreSpirit/mutationConformance.test.ts'],
+    runtimeTests:['src/services/coreSpirit/numericalKernelsContract.test.mjs','src/services/coreSpirit/optimizerDifferentialPropertyContract.test.mjs'],
+    documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
+    requiredEvidence:['reference-vm','optimized-vm','historical','realtime','reload'],
+    status:'partially_conformant',
+    knownGaps:['Dynamic history bounds, max-history inference and every local-scope history interaction still need differential coverage.'],
+  },
+  {
+    id:'bar-execution-and-realtime-state',domain:'execution model',
+    normativeBehavior:'Historical traversal and realtime revisions share one deterministic bar-state machine. Forming-bar changes are provisional, persistent state commits only at confirmation, intrabar-persistent state follows its separate contract, and failures roll back the entire bar transaction.',
+    implementationFiles:['src/services/coreSpirit/runtime.ts','src/services/coreSpirit/stateStore.ts','src/services/coreSpirit/executionStateMachine.ts','src/services/coreSpirit/kernelStateSnapshots.ts'],
+    referenceTests:['src/services/coreSpirit/coreSpiritLanguageDefinitionContract.test.mjs','src/services/coreSpirit/executionStateMachineContract.test.mjs'],
+    runtimeTests:['src/services/coreSpirit/coreSpiritExecutionLifecycleContract.test.mjs','src/services/coreSpirit/executionStateCheckpointContract.test.mjs','src/services/coreSpirit/runtimeFailedEvaluationRollbackContract.test.mjs'],
+    documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
+    requiredEvidence:['reference-vm','optimized-vm','historical','realtime','reload'],
+    status:'partially_conformant',
+    knownGaps:['Failed-evaluation rollback was added but its latest contract run still needs a green CI confirmation.','Full object and collection-reference rollback semantics remain incomplete.'],
+  },
+  {
+    id:'functions-scopes-and-collections',domain:'functions and collections',
+    normativeBehavior:'Function signatures, argument and return types, scope/lifetime, mutation identity and collection bounds are explicit. Arrays, maps and matrices enforce homogeneous values, checked indices, bounded dimensions and deterministic copy/mutation behavior.',
+    implementationFiles:['src/services/coreSpirit/functionDesugar.ts','src/services/coreSpirit/semanticAnalyzer.ts','src/services/coreSpirit/coreScriptCollections.ts','src/services/coreSpirit/pineArrayBuiltins.ts','src/services/coreSpirit/pineMatrixBuiltins.ts','src/services/coreSpirit/pineMapBuiltins.ts'],
+    referenceTests:['src/services/coreSpirit/coreSpiritLanguageDefinitionContract.test.mjs','src/services/coreSpirit/numericalKernelsContract.test.mjs'],
+    runtimeTests:['src/services/coreSpirit/functionAstDesugarContract.test.ts','src/services/coreSpirit/typedQuantAndHmm.test.ts'],
+    documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
+    requiredEvidence:['compile','reference-vm','optimized-vm','historical','realtime','benchmark'],
+    status:'partially_conformant',
+    knownGaps:['User-defined method declarations, full generic constraints, tuple returns and stable reference semantics across rollback are incomplete.'],
+  },
+  {
+    id:'builtin-namespaces',domain:'standard library',
+    normativeBehavior:'Every builtin has a canonical qualified name, signature/overloads, argument qualifiers, return type, history and realtime behavior, side-effect contract, cost budget, diagnostics and executable/reference-test evidence. Catalog metadata must never imply runtime support.',
+    implementationFiles:['src/services/coreSpirit/standardLibrary.ts','src/services/coreSpirit/standardLibraryNamespaces.ts','src/services/coreSpirit/coreSpiritBuiltinManifest.ts','src/services/coreSpirit/pineBuiltinRegistry.ts','src/services/coreSpirit/pine/pineFeatureRegistry.ts'],
+    referenceTests:['src/services/coreSpirit/coreSpiritBuiltinManifestContract.test.mjs','src/services/coreSpirit/pine/pineFeatureRegistryContract.test.ts'],
+    runtimeTests:['src/services/coreSpirit/numericalKernelsContract.test.mjs','src/services/coreSpirit/requestSecurityCompatibilityContract.test.mjs'],
+    documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
+    requiredEvidence:['compile','reference-vm','optimized-vm','historical','realtime','benchmark'],
+    status:'partially_conformant',
+    knownGaps:['The namespace registry includes catalog and unresolved entries; full namespace coverage and differential behavior are not complete.','Builtin manifest entries are not promoted to executable until dispatch and runtime evidence are proven.'],
+  },
+  {
+    id:'market-data-and-requests',domain:'data access',
+    normativeBehavior:'All external data is host-owned. Requests are keyed by canonical instrument/timeframe/field/alignment identity, deduplicated and quota-limited; samples must pass causal time, confirmation, identity and freshness validation. Lower-timeframe arrays preserve timestamps and missing slots.',
+    implementationFiles:['src/services/coreSpirit/dataResolver.ts','src/services/coreSpirit/requestExecutionEngine.ts','src/services/coreSpirit/multiSymbolTimeframe.ts','src/services/coreSpirit/runtime.ts','src/services/core/data/marketDataGraph.ts'],
+    referenceTests:['src/services/coreSpirit/requestSecurityCompatibilityContract.test.mjs','src/services/coreSpirit/timeframeAlignmentTemporalContract.test.mjs'],
+    runtimeTests:['src/services/coreSpirit/dataResolverTemporalBudgetContract.test.mjs','src/services/core/data/marketDataGraphContract.test.ts'],
+    documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
+    requiredEvidence:['historical','realtime','replay','host','benchmark'],
+    status:'host_limited',
+    knownGaps:['Provider coverage for financial, fundamental, economic and corporate-action data varies by licensed host capability.','Full gaps/lookahead/session behavior and exact lower-timeframe completeness policy need expanded differential fixtures.'],
+  },
+  {
+    id:'visual-output-and-drawings',domain:'visuals',
+    normativeBehavior:'CoreSpirit emits typed visual objects and stable object identities through its output ABI. Vela alone owns retained drawing identity, mutation, deletion, garbage collection, coordinate transforms, layering and rendering.',
+    implementationFiles:['src/services/coreSpirit/types.ts','src/services/coreSpirit/outputCollector.ts','src/services/coreSpirit/declarativeVisual.ts','src/services/core/chart/coreSpiritSceneDiff.ts','src/services/core/chart/ChartRuntimeController.ts'],
+    referenceTests:['src/services/coreSpirit/visualPrimitivesContract.test.mjs','src/services/coreSpirit/visualIdentityProductionContract.test.mjs'],
+    runtimeTests:['src/services/coreSpirit/plotShapeCharAlertconditionRuntimeContract.test.mjs','src/p0RoadmapContract.test.mjs'],
+    documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
+    requiredEvidence:['reference-vm','optimized-vm','historical','realtime','replay','benchmark'],
+    status:'partially_conformant',
+    knownGaps:['Pine drawing IDs/mutation API, object-reference history and exact garbage-collection semantics are incomplete.','Vela renderer lifecycle remains authoritative; a second renderer is prohibited.'],
+  },
+  {
+    id:'inputs-and-interactive-configuration',domain:'interactive inputs',
+    normativeBehavior:'Inputs are typed configuration values with defaults, options, range/step validation, stable identity, grouping, persistence/migration and explicit recomputation semantics. The host renders settings from input metadata rather than per-indicator custom React code.',
+    implementationFiles:['src/services/coreSpirit/pineInputBuiltins.ts','src/services/coreSpirit/pine/pineV6Frontend.ts','src/services/coreSpirit/coreSpiritComponents.ts'],
+    referenceTests:['src/services/coreSpirit/numericalKernelsContract.test.mjs','src/services/coreSpirit/pine/pineV6FrontendContract.test.ts'],
+    runtimeTests:['src/services/coreSpirit/runtimeContract.test.ts'],
+    documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
+    requiredEvidence:['compile','reference-vm','historical','realtime','host'],
+    status:'partially_conformant',
+    knownGaps:['Saved presets, input dependency graph, migration and full symbol/timeframe/session/date UI behavior need separate host conformance fixtures.'],
+  },
+  {
+    id:'strategy-and-simulation-feedback',domain:'strategy execution',
+    normativeBehavior:'Strategy commands compile to broker-neutral order intents. Historical simulation owns fills, costs, positions and trade ledger; simulation is isolated from live broker permissions. Strategy position/trade state must eventually be fed back into the VM at the correct bar boundary.',
+    implementationFiles:['src/services/coreSpirit/strategyContract.ts','src/services/coreSpirit/pineStrategySimulationAdapter.ts','src/services/core/replay/strategySimulator.ts','src/services/coreSpirit/executionHost.ts'],
+    referenceTests:['src/services/core/replay/strategySimulator.test.ts','src/services/coreSpirit/pineStrategySimulationAdapterContract.test.mjs'],
+    runtimeTests:['src/services/core/replay/strategySimulatorEnhancementsContract.test.mjs','src/services/coreSpirit/pineStrategyBacktestHostContract.test.mjs'],
+    documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
+    requiredEvidence:['historical','realtime','replay','benchmark'],
+    status:'partially_conformant',
+    knownGaps:['Strategy position/open-trade/closed-trade feedback is not yet fed into the VM bar by bar.','Broker-emulator differential parity, complete same-bar and per-entry pyramiding semantics remain open.'],
+  },
+  {
+    id:'alerts-and-events',domain:'events and alerts',
+    normativeBehavior:'Alert events have deterministic identities, explicit occurrence frequency and confirmation requirements. Realtime events require host-stamped source sequence for every-tick frequency and are delivered through durable idempotent outbox state.',
+    implementationFiles:['src/services/coreSpirit/alertDelivery.ts','src/services/coreSpirit/alertOutboxIndexedDb.ts','src/services/coreSpirit/coreSpiritAlertService.ts','src/services/coreSpirit/runtime.ts'],
+    referenceTests:['src/services/coreSpirit/alertDeliveryContract.test.mjs','src/services/coreSpirit/coreSpiritAlertServiceContract.test.mjs'],
+    runtimeTests:['src/services/coreSpirit/plotShapeCharAlertconditionRuntimeContract.test.mjs','src/coreSpiritWorkerAlertBridgeContract.test.mjs'],
+    documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
+    requiredEvidence:['historical','realtime','replay','reload','host'],
+    status:'partially_conformant',
+    knownGaps:['Notification/webhook/email/push providers require explicit host integrations and credentials; placeholder/template parity is incomplete.'],
+  },
+  {
+    id:'resource-and-capability-boundaries',domain:'resource safety',
+    normativeBehavior:'Compilation and execution have explicit CPU/instruction, memory, output, data-request, collection, matrix, visual-object and host-capability limits. Privileged I/O remains behind a deny-by-default sandbox and host policy.',
+    implementationFiles:['src/services/coreSpirit/resourceGovernor.ts','src/services/coreSpirit/capabilitySandbox.ts','src/services/coreSpirit/runtime.ts','src/services/coreSpirit/coreSpiritWorkerPool.ts'],
+    referenceTests:['src/services/coreSpirit/coreSpiritExecutionSafetyContract.test.mjs','src/services/coreSpirit/modelOrchestrationSecurityContract.test.mjs'],
+    runtimeTests:['src/services/coreSpirit/coreSpiritWorkerPoolContract.test.mjs','src/services/coreSpirit/runtimeFailedEvaluationRollbackContract.test.mjs'],
+    documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
+    requiredEvidence:['compile','reference-vm','optimized-vm','historical','realtime','benchmark'],
+    status:'partially_conformant',
+    knownGaps:['Resource ceilings and retained-memory limits require workload-level browser soak evidence in addition to unit contracts.'],
+  },
+  {
+    id:'diagnostics-and-error-recovery',domain:'diagnostics',
+    normativeBehavior:'Lexer/parser/type/compile/runtime errors carry stable codes, locations and severity. Failed bar evaluation produces no partial output, state commit, order event or alert; recovery is deterministic and observable.',
+    implementationFiles:['src/services/coreSpirit/diagnostics.ts','src/services/coreSpirit/parser.ts','src/services/coreSpirit/semanticAnalyzer.ts','src/services/coreSpirit/compiler.ts','src/services/coreSpirit/runtime.ts'],
+    referenceTests:['src/services/coreSpirit/coreSpiritLanguageDefinitionContract.test.mjs','src/services/coreSpirit/irContract.test.mjs'],
+    runtimeTests:['src/services/coreSpirit/runtimeFailedEvaluationRollbackContract.test.mjs','src/services/coreSpirit/coreSpiritExecutionLifecycleContract.test.mjs'],
+    documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
+    requiredEvidence:['compile','reference-vm','optimized-vm','historical','realtime','reload'],
+    status:'partially_conformant',
+    knownGaps:['Failed-bar atomic rollback has code and a contract, but the current CI needs to verify it after the fixture correction.'],
+  },
+  {
+    id:'modules-and-imports',domain:'modules',
+    normativeBehavior:'Module resolution is deterministic, versioned and capability-aware. Imports resolve only through explicit registries; no source program may perform arbitrary filesystem or network module loading.',
+    implementationFiles:['src/services/coreSpirit/parser.ts','src/services/coreSpirit/frontends.ts','src/services/coreSpirit/standardLibraryNamespaces.ts'],
+    referenceTests:['src/services/coreSpirit/coreSpiritLanguageDefinitionContract.test.mjs'],
+    runtimeTests:['src/services/coreSpirit/functionAstDesugarContract.test.ts'],
+    documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
+    requiredEvidence:['compile','reference-vm','optimized-vm','reload'],
+    status:'partially_conformant',
+    knownGaps:['User-defined module packages, export visibility, dependency locking and cycle detection are not implemented; current edition imports are limited to registered standard-library namespaces.'],
+  },
+]);
+
+export function validateCoreSpiritLanguageRequirements(): string[] {
+  const errors: string[] = [];
+  const ids = new Set<string>();
+  for (const requirement of CORE_SPIRIT_LANGUAGE_REQUIREMENTS) {
+    if (ids.has(requirement.id)) errors.push('Duplicate language requirement: ' + requirement.id);
+    ids.add(requirement.id);
+    if (!requirement.normativeBehavior.trim()) errors.push('Missing normative behavior: ' + requirement.id);
+    if (!requirement.implementationFiles.length) errors.push('Missing implementation inventory: ' + requirement.id);
+    if (!requirement.referenceTests.length) errors.push('Missing reference tests: ' + requirement.id);
+    if (!requirement.runtimeTests.length) errors.push('Missing runtime tests: ' + requirement.id);
+    if (!requirement.documentation.length) errors.push('Missing documentation: ' + requirement.id);
+    if (!requirement.requiredEvidence.length) errors.push('Missing evidence policy: ' + requirement.id);
+    if (requirement.status === 'conformant' && (!requirement.referenceTests.length || !requirement.runtimeTests.length ||
+        !requirement.requiredEvidence.includes('reference-vm') || !requirement.requiredEvidence.includes('optimized-vm'))) {
+      errors.push('Conformant requirements need reference and runtime VM evidence: ' + requirement.id);
+    }
+  }
+  const requiredDomains = [
+    'language syntax','type system','series semantics','execution model','functions and collections',
+    'standard library','data access','visuals','interactive inputs','strategy execution',
+    'events and alerts','resource safety','diagnostics','modules',
+  ];
+  for (const domain of requiredDomains) {
+    if (!CORE_SPIRIT_LANGUAGE_REQUIREMENTS.some(requirement => requirement.domain === domain)) {
+      errors.push('Missing language requirement domain: ' + domain);
+    }
+  }
+  return errors;
+}
