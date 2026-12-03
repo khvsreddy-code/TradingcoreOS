@@ -85,3 +85,39 @@ for (const executionTier of ['reference','optimized']) {
     executionTier+': failed historical execution must not leave an active lifecycle phase');
 }
 console.log('CORESPIRIT_FAILED_HISTORICAL_PASS_ATOMICITY_OK');
+
+const visualStateSource = [
+  '//@version=6',
+  'indicator("Failed visual state rollback")',
+  'let panel = ui.panel("Rollback UI")',
+  'panel.number("ATR", 14)',
+  'let workspace = app.create("Rollback App")',
+  'app.chart("main")',
+  'visual.line("line-1", time, close, time, close)',
+  'plot(1)',
+  'plot(2)',
+].join('\n');
+const visualStateCompiled = new CoreSpiritCompiler().compileSource(
+  visualStateSource,'failed-visual-state-rollback',{frontend:'pine-v6'}
+);
+assert.ok(visualStateCompiled.ir,
+  visualStateCompiled.diagnostics.map(item=>item.code+': '+item.message).join('\n'));
+const visualRuntime = new CoreSpiritRuntime({
+  sourceId:'failed-visual-state-rollback',
+  executionTier:'reference',
+  maxOutputsPerBar:1,
+});
+visualRuntime.loadIr(visualStateCompiled.ir);
+const visualFailure = visualRuntime.executeBar({
+  timestamp:'2026-12-03T09:15:00.000Z',
+  open:100,high:102,low:99,close:101,volume:100,
+},'realtime');
+assert.ok(visualFailure.diagnostics.some(message=>message.includes('output limit exceeded')),
+  'the visual-state rollback fixture must fail after UI, app and drawing mutation');
+assert.deepEqual(visualRuntime.getWorkspaceState(),{
+  ui:{version:1,revision:0,panels:[]},
+  app:null,
+  visuals:{version:1,revision:0,specs:[]},
+},'failed realtime bars must roll back UI controls, app widgets and retained visual specifications');
+
+console.log('CORESPIRIT_FAILED_VISUAL_STATE_ROLLBACK_OK');
