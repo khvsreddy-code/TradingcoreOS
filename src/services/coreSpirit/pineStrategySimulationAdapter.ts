@@ -102,15 +102,14 @@ export function coreSpiritPineStrategyCommandsToSimulationActions(
     if(options.config?.executionDetail==='lower-timeframe'){
       const sourceDataset=options.datasets.find(dataset=>dataset.symbol.trim().toUpperCase()===symbol.trim().toUpperCase());
       const baseTimeframe=sourceDataset?.timeframe??command.timeframe;
-      const duration=simulationTimeframeDurationMs(baseTimeframe);
-      if(!sourceDataset||duration<=0){
-        reject('Lower-timeframe execution requires a validated base dataset and supported chart timeframe.');
+      const closeBoundary=coreSpiritTimeframeEndTimestamp(signalTimeMs,baseTimeframe);
+      if(!sourceDataset||!Number.isFinite(closeBoundary)||closeBoundary<=signalTimeMs){
+        reject('Lower-timeframe execution requires a validated base dataset and supported chart timeframe boundary.');
         continue;
       }
       // Pine's historical calculation is evaluated at the parent candle close;
-      // convert its open-time command stamp to that close boundary so the
-      // Bar Magnifier can execute on the first eligible lower-timeframe bar.
-      signalTimeMs+=duration;
+      // use the same canonical boundary for fixed and calendar-based intervals.
+      signalTimeMs=closeBoundary;
     }
     const quantity=numberAt(args,2);
     if(command.command==='entry'||command.command==='order'){
