@@ -505,7 +505,7 @@ export class CoreSpiritCompiler {
             const definition=getPineV6BuiltinDefinition(n.target.name,n.member);
             if(definition?.executionBuiltin&&['__pine_barstate_value','__pine_timeframe_value'].includes(definition.executionBuiltin)&&definition.status==='implemented'){ 
               const member=`t${temp++}`;emitInstruction(n,{op:'const',dest:member,value:n.member});
-              const dest=`t${temp++}`;emitInstruction(n,{op:'call',dest,name:'__pine_barstate_value',args:[member],callId:`pine.barstate:${n.member}:${n.span?.start??temp}`});
+              const dest=`t${temp++}`;emitInstruction(n,{op:'call',dest,name:definition.executionBuiltin,args:[member],callId:`pine.${n.target.name}:${n.member}:${n.span?.start??temp}`});
               return dest;
             }
           }
