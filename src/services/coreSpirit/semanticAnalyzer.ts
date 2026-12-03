@@ -114,6 +114,7 @@ export function analyzeCoreSpirit(ast:CoreSpiritAst, options:CoreSpiritSemanticO
             report(n, `'${n.target.name}.${n.member}' is not registered in the Pine Script v6 built-in reference catalog`, 'PINE_BUILTIN_UNKNOWN');
             return 'unknown';
           }
+          if(definition.executionBuiltin==='__pine_barstate_value' && definition.status==='implemented') return 'boolean';
           report(n, `Pine v6 value built-in '${definition.qualifiedName}' is catalogued but its typed runtime value binding is not implemented yet${definition.knownDifferences.length ? ': ' + definition.knownDifferences.join(' ') : '.'}`, 'PINE_BUILTIN_VALUE_UNSUPPORTED');
           return 'unknown';
         }
