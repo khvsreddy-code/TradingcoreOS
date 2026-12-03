@@ -300,9 +300,9 @@ export function validateCoreSpiritStrictModelManifest(manifest: CoreSpiritStrict
   for (const field of [...manifest.inputSchema, ...manifest.outputSchema]) {
     if (typeof field.name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/.test(field.name) ||
         !Array.isArray(field.shape) || field.shape.length > 8 ||
-        !field.shape.every(dimension => Number.isSafeInteger(dimension) && (dimension >= 0 || dimension === -1)) ||
-        field.shape.filter(dimension => dimension === -1).length > 1) {
-      throw new Error('external model field schemas must use valid names and bounded tensor dimensions');
+        field.shape.some(dimension => dimension === -1) ||
+        !field.shape.every(dimension => Number.isSafeInteger(dimension) && dimension >= 0)) {
+      throw new Error('external model field schemas must use valid names and fixed tensor dimensions; dynamic tensor dimensions are not allowed.');
     }
     if (field.representation === 'scalar' && field.shape.length !== 0) throw new Error('scalar model fields must use scalar [] shape');
   }
