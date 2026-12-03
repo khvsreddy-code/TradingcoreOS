@@ -1436,11 +1436,9 @@ export function getChartDataPlane(brokerId: string, instrumentKey: string, timef
       String(timeframe || '5m'),
     );
     registry.set(key, plane);
-  } else {
-    // Map insertion order plus this timestamp forms the chart dataset LRU.
-    registry.delete(key);
-    registry.set(key, plane);
   }
+  // The explicit timestamp is the sole LRU ordering source; avoid redundant
+  // Map delete/set churn when existing chart owners resolve the same dataset.
   registryLastUsedAt.set(key, Date.now());
   return plane;
 }
