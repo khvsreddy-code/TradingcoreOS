@@ -193,6 +193,7 @@ export class CoreSpiritStateStore {
     this.persistentState.clear();
     this.persistentJournal?.clear();
     this.persistentJournal = undefined;
+    this.transactionClones = new WeakMap();
     const clones = new WeakMap<object, unknown>();
     for (const [key, value] of Object.entries(snapshot)) {
       if (!key) throw new Error('Persistent state snapshot contains an empty key.');
