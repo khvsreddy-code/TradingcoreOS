@@ -11,6 +11,7 @@ import type { CoreSpiritProgramLayer } from './layeredPlatformContract';
 import { buildCoreSpiritGraphBundle } from './semanticGraph';
 import { getCoreSpiritBuiltin } from './standardLibrary';
 import { getCoreSpiritMemberContract, CORE_SPIRIT_ROOT_NAMESPACES } from './memberRegistry';
+import { getPineV6BuiltinDefinition } from './pineBuiltinRegistry';
 import { makeCoreSpiritSurfaceMetadata, extractCoreSpiritSurfaceMetadata } from './languageConcepts';
 import type { CoreSpiritSurfaceMetadata } from './languageConcepts';
 import { coreSpiritComponentRegistry, resolveCoreSpiritComponent } from './coreSpiritComponents';
