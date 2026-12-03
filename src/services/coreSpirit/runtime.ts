@@ -1950,6 +1950,36 @@ export class CoreSpiritRuntime {
       : '';
     if (memoizable && this.indicatorMemo.has(memoKey)) return this.indicatorMemo.get(memoKey);
     const finish = (value: unknown) => { if(memoizable) this.indicatorMemo.set(memoKey, value); return value; };
+    if(name==='__pine_timeframe_value'){
+      const raw=String(this.options.timeframe??'1').trim();
+      const match=/^(\\d+)\\s*(s|sec|second|seconds|m|min|minute|minutes|h|hr|hour|hours|d|day|days|w|week|weeks|M|month|months)?$/.exec(raw);
+      if(!match)throw new Error(`Cannot resolve Pine timeframe values from unsupported chart timeframe '${raw}'.`);
+      const amount=Number(match[1]);
+      const suffix=match[2]??'m';
+      const lower=suffix.toLowerCase();
+      const unit=suffix==='M'||lower==='month'||lower==='months'?'month':
+        ['s','sec','second','seconds'].includes(lower)?'second':
+        ['h','hr','hour','hours'].includes(lower)?'hour':
+        ['d','day','days'].includes(lower)?'day':
+        ['w','week','weeks'].includes(lower)?'week':'minute';
+      const multiplier=unit==='hour'?amount*60:amount;
+      const period=unit==='second'?`${amount}S`:
+        unit==='minute'||unit==='hour'?String(multiplier):
+        unit==='day'?`${amount}D`:unit==='week'?`${amount}W`:`${amount}M`;
+      const member=String(args[0]??'');
+      switch(member){
+        case 'period':return finish(period);
+        case 'multiplier':return finish(multiplier);
+        case 'isseconds':return finish(unit==='second');
+        case 'isminutes':return finish(unit==='minute');
+        case 'isintraday':return finish(unit==='second'||unit==='minute'||unit==='hour');
+        case 'isdaily':return finish(unit==='day');
+        case 'isweekly':return finish(unit==='week');
+        case 'ismonthly':return finish(unit==='month');
+        case 'isdwm':return finish(unit==='day'||unit==='week'||unit==='month');
+        default:throw new Error(`Unsupported executable Pine timeframe value '${member}'`);
+      }
+    }
     if(name==='__pine_barstate_value'){
       const member=String(args[0]??'');
       const state=this.state.barState;
