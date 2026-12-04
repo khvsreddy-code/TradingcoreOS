@@ -36,7 +36,7 @@ const namespaceBuiltinCandidates:readonly CoreSpiritBuiltinManifestEntry[]=
 
 const CORE_SPIRIT_BUILTIN_MANIFEST_CANDIDATES:readonly CoreSpiritBuiltinManifestEntry[]=[
  ...byName.values(),
- ...namespaceBuiltinCandidates,
+ ...namespaceBuiltinCandidates.filter(candidate=>!byName.has(candidate.name)),
  ...CORE_SPIRIT_LIBRARY_NAMESPACE_ENTRIES.filter(x=>x.status==='catalog').map(x=>Object.freeze({name:x.qualifiedName,qualifiedNames:Object.freeze([x.qualifiedName]),minArgs:0,maxArgs:0,returnType:'unknown',pure:false,runtimeRegistered:false,autocompleteVisible:true,source:'namespace' as const,status:'catalog-only' as const})),
  ...PINE_V6_BUILTIN_REGISTRY.map(x=>{
   const runtime=false;
