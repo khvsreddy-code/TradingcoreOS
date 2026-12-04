@@ -1405,7 +1405,7 @@ export class CoreSpiritRuntime {
     const priorEffectSuppression = this.suppressExternalEffects;
     let failedBarIndex = -1;
     try {
-    this.compiledIr = ir; this.updateOptimizedComponentDefinitionSignature(ir); this.installSeriesFusion(ir); this.reset(); this.installDirtyGraph(ir); this.prepareSeriesBindings(ir); this.optimizedExecutionVm.prepare(ir.entry.instructions, this.seriesRegistry, ir.specializedPlan, this.optimizedExecutionCacheVersions());
+    this.compiledIr = ir; this.loadedSurface = ir.surface; this.updateOptimizedComponentDefinitionSignature(ir); this.installSeriesFusion(ir); this.reset(); this.installDirtyGraph(ir); this.prepareSeriesBindings(ir); this.optimizedExecutionVm.prepare(ir.entry.instructions, this.seriesRegistry, ir.specializedPlan, this.optimizedExecutionCacheVersions());
     this.executionStateMachine.beginHistoricalLoad(normalizedBars.length);
     this.executionStateMachine.beginHistoricalExecution();
     const historicalCorrectionPlan = this.planHistoricalCorrection(previousIr, previousBars, ir, normalizedBars);
@@ -1508,6 +1508,7 @@ export class CoreSpiritRuntime {
     this.kernelStateSnapshots.clear();
     this.kernelNodeIdentities.clear();
     this.compiledIr = ir;
+    this.loadedSurface = ir.surface;
     this.loadedProgramId = ir.sourceId;
     this.updateOptimizedComponentDefinitionSignature(ir);
     this.installDirtyGraph(ir);
@@ -2101,12 +2102,37 @@ export class CoreSpiritRuntime {
       const kind = String(args[2] ?? '');
       const override = this.inputValues[key];
       const value = override !== undefined ? override : args[1] ?? null;
+      const definition = this.loadedSurface?.inputs?.find(input=>input.key===key);
       if (kind === 'source') {
         const sourceName = typeof value === 'string' ? value : '';
         if (!['open','high','low','close','volume','time','hl2','hlc3','hlcc4','ohlc4'].includes(sourceName)) {
           throw new Error(`Pine input.source '${key}' must resolve to a supported market series; received '${String(value)}'.`);
         }
         return finish(this.loadSeries(sourceName,0,bar,bars,index));
+      }
+      if (kind === 'int' && (typeof value !== 'number' || !Number.isSafeInteger(value))) {
+        throw new Error(`Pine input.int '${key}' requires a safe integer value.`);
+      }
+      if (['float','price','time'].includes(kind) && (typeof value !== 'number' || !Number.isFinite(value))) {
+        throw new Error(`Pine input.${kind} '${key}' requires a finite numeric value.`);
+      }
+      if (kind === 'bool' && typeof value !== 'boolean') {
+        throw new Error(`Pine input.bool '${key}' requires a boolean value.`);
+      }
+      if (['string','color','timeframe','symbol','session','text_area'].includes(kind) && typeof value !== 'string') {
+        throw new Error(`Pine input.${kind} '${key}' requires a string value.`);
+      }
+      if (typeof value === 'number' && definition) {
+        if (definition.min !== undefined && value < definition.min) throw new Error(`Pine input '${key}' is below its minimum ${definition.min}.`);
+        if (definition.max !== undefined && value > definition.max) throw new Error(`Pine input '${key}' is above its maximum ${definition.max}.`);
+        if (definition.step !== undefined) {
+          const origin = definition.min ?? 0;
+          const steps = (value-origin)/definition.step;
+          if (Math.abs(steps-Math.round(steps)) > 1e-8) throw new Error(`Pine input '${key}' does not match step ${definition.step}.`);
+        }
+      }
+      if (definition?.options?.length && !definition.options.includes(String(value))) {
+        throw new Error(`Pine input '${key}' must be one of: ${definition.options.join(', ')}.`);
       }
       return finish(value);
     }
