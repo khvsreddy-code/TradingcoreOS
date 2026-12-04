@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {CoreSpiritRuntime} from './runtime.ts';
 import {makeCoreSpiritProgram} from './coreSpiritPipeline.ts';
-import {coreSpiritIntrabarsForParent,coreSpiritTimeframeDurationMs,coreSpiritTimeframeEndTimestamp,classifyRequestRepaint,classifyMarketDataFreshness} from './requestExecutionEngine.ts';
+import {createCoreSpiritIntrabarIndex,coreSpiritIntrabarsForParent,coreSpiritTimeframeDurationMs,coreSpiritTimeframeEndTimestamp,classifyRequestRepaint,classifyMarketDataFreshness} from './requestExecutionEngine.ts';
 const source=[
   'let htfClose = request.security("NSE:NIFTY50-INDEX", "15m", "close")',
   'let htfCloseAlias = request.security("nse:nifty50-index", "15", "close")',
@@ -130,6 +130,27 @@ assert.ok(batchSeries.every(series=>series.value===222),
 console.log('CORESPIRIT_REQUEST_SECURITY_LOWER_TF_ARRAY_CONTRACT_OK');
 assert.equal(coreSpiritTimeframeDurationMs('5m'),300000);
 assert.equal(coreSpiritTimeframeDurationMs('1'),60000);
+const indexedProviderRows=[
+  {timestamp:1000,close:1},
+  {timestamp:2000,close:2},
+  {timestamp:301000,close:3},
+  {timestamp:302000,close:4},
+];
+const intrabarIndex=createCoreSpiritIntrabarIndex(indexedProviderRows);
+const timestampIndex=intrabarIndex.timestamps;
+assert.deepEqual(coreSpiritIntrabarsForParent(intrabarIndex,1000,'5m').map(row=>row.close),[1,2],
+  'indexed lower-timeframe selection must binary-search the exact parent window');
+assert.deepEqual(coreSpiritIntrabarsForParent(intrabarIndex,301000,'5m').map(row=>row.close),[3,4],
+  'one provider index must serve multiple non-overlapping parent bars');
+assert.strictEqual(intrabarIndex.timestamps,timestampIndex,
+  'repeated parent queries must reuse the same sorted timestamp index rather than sorting the full provider history again');
+indexedProviderRows[1]!.close=999;
+assert.equal(coreSpiritIntrabarsForParent(intrabarIndex,1000,'5m')[1]?.close,2,
+  'the index must own immutable row copies, not references to mutable provider objects');
+assert.throws(()=>createCoreSpiritIntrabarIndex([
+  {timestamp:1,close:1},{timestamp:1,close:2},
+]),/duplicate intrabar timestamps/,
+  'duplicate lower-timeframe candles must be rejected instead of becoming ambiguous series points');
 assert.deepEqual(coreSpiritIntrabarsForParent([{timestamp:1000,close:1},{timestamp:2000,close:2},{timestamp:301000,close:3}],1000,'5m').map(x=>x.close),[1,2]);
 assert.equal(coreSpiritTimeframeDurationMs('15S'),15_000,'canonical uppercase seconds suffix is supported');
 assert.equal(coreSpiritTimeframeDurationMs('1D'),86_400_000,'canonical uppercase daily suffix is supported');
