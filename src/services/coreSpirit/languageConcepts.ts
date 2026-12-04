@@ -278,6 +278,19 @@ export function parseCoreSpiritPineInputCall(
   const synthetic=`input ${variable}: ${kind} = ${defaultRaw} ${syntheticAttributes.join(' ')}`;
   const input=parseCoreSpiritInputDeclaration(synthetic,start,end);
   if(!input)throw new Error(`Unable to normalize Pine input '${variable}'.`);
+  const validDefault =
+    kind==='source'
+      ? typeof input.defval==='string' && CORESPIRIT_SOURCE_DEFAULTS.has(input.defval)
+      : ['int'].includes(kind)
+        ? typeof input.defval==='number' && Number.isSafeInteger(input.defval)
+        : ['float','price','time'].includes(kind)
+          ? typeof input.defval==='number' && Number.isFinite(input.defval)
+          : kind==='bool'
+            ? typeof input.defval==='boolean'
+            : ['string','color','timeframe','symbol','session','text_area'].includes(kind)
+              ? typeof input.defval==='string'
+              : false;
+  if(!validDefault)throw new Error(`Pine input '${variable}' default does not match declared type '${kind}'.`);
   if(optionsRaw!==undefined&&!optionsKind){
     throw new Error(`Pine input '${variable}' options are only supported for string, symbol, timeframe and session selectors.`);
   }
@@ -289,6 +302,13 @@ export function parseCoreSpiritPineInputCall(
   }
   if(input.options?.length&&!input.options.includes(String(input.defval))){
     throw new Error(`Pine input '${variable}' default must be one of: ${input.options.join(', ')}.`);
+  }
+  if(input.step!==undefined&&typeof input.defval==='number'){
+    const origin=input.min??0;
+    const steps=(input.defval-origin)/input.step;
+    if(Math.abs(steps-Math.round(steps))>1e-8){
+      throw new Error(`Pine input '${variable}' default does not align to step ${input.step}.`);
+    }
   }
   const defaultExpression=kind==='source'
     ?JSON.stringify(input.defval)
