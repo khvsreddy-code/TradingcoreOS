@@ -2098,8 +2098,17 @@ export class CoreSpiritRuntime {
     }
     if(name==='__input') {
       const key = String(args[0] ?? '');
+      const kind = String(args[2] ?? '');
       const override = this.inputValues[key];
-      return finish(override !== undefined ? override : args[1] ?? null);
+      const value = override !== undefined ? override : args[1] ?? null;
+      if (kind === 'source') {
+        const sourceName = typeof value === 'string' ? value : '';
+        if (!['open','high','low','close','volume','time','hl2','hlc3','hlcc4','ohlc4'].includes(sourceName)) {
+          throw new Error(`Pine input.source '${key}' must resolve to a supported market series; received '${String(value)}'.`);
+        }
+        return finish(this.loadSeries(sourceName,0,bar,bars,index));
+      }
+      return finish(value);
     }
     if(name==='vpvr') {
       const rows = Math.max(2, Math.min(400, Math.floor(Number(args[0] ?? 24))));
