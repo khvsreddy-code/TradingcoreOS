@@ -667,8 +667,15 @@ export class CoreSpiritRuntime {
         this.recoveryStats.fullReplayFallbacks += 1;
         const previousSuppression = this.suppressExternalEffects;
         this.suppressExternalEffects = true;
+        // Full replay resets runtime-owned state. Preserve intrabar-persistent
+        // values accumulated by earlier successful ticks while rebuilding the
+        // committed history and kernel baseline.
+        const priorIntrabarState = this.stateStore.intrabarStateSnapshot();
         try { this.executeIr(this.compiledIr!, confirmedHistory); }
-        finally { this.suppressExternalEffects = previousSuppression; }
+        finally {
+          this.suppressExternalEffects = previousSuppression;
+          this.stateStore.restoreIntrabarStateSnapshot(priorIntrabarState);
+        }
         return this.executeBar(normalized, profilePhase);
       }
       this.recoveryStats.barsReused += this.currentBarSnapshot.historyLength;
