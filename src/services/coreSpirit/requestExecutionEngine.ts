@@ -26,8 +26,8 @@ export type CoreSpiritIntrabarIndex = Readonly<{
 function parseCoreSpiritTimeframe(value:string):ParsedCoreSpiritTimeframe|null {
  const raw=String(value??'').trim();
  let match:RegExpExecArray|null;
- if(/^\\d+$/.test(raw)) match=[raw,raw,'m'] as unknown as RegExpExecArray;
- else match=/^(\\d+)\\s*(S|s|sec|second|seconds|m|min|minute|minutes|H|h|hr|hour|hours|D|d|day|days|W|w|week|weeks|M|month|months)$/.exec(raw);
+ if(/^\d+$/.test(raw)) match=[raw,raw,'m'] as unknown as RegExpExecArray;
+ else match=/^(\d+)\s*(S|s|sec|second|seconds|m|min|minute|minutes|H|h|hr|hour|hours|D|d|day|days|W|w|week|weeks|M|month|months)$/.exec(raw);
  if(!match)return null;
  const amount=Number(match[1]);
  if(!Number.isSafeInteger(amount)||amount<=0)return null;
@@ -131,5 +131,4 @@ export function coreSpiritIntrabarsForParent(
   throw new Error('CoreSpirit lower-timeframe request exceeded '+maxIntrabars+' intrabars for one parent candle; partial arrays are not returned.');
  }
  return index.rows.slice(from,to) as CoreSpiritIntrabar[];
-}
 }
