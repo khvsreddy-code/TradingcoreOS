@@ -73,6 +73,11 @@ const compiled = new CoreSpiritCompiler().compileSource(
   runtimeSource,'collection-rollback-semantics',{frontend:'pine-v6'}
 );
 assert.ok(compiled.ir,compiled.diagnostics.map(item=>item.code+': '+item.message).join('\n'));
+const compiledTypes = new Map((compiled.symbols ?? []).map(item=>[item.name,item.type]));
+assert.match(String(compiledTypes.get('persistentValues') ?? ''),/^state<array</,
+  'Pine var arrays must be lowered into committed persistent storage rather than bar-local registers');
+assert.match(String(compiledTypes.get('intrabarValues') ?? ''),/^intrabar<array</,
+  'Pine varip arrays must be lowered into dedicated intrabar-persistent storage');
 const runtime = new CoreSpiritRuntime({
   sourceId:'collection-rollback-semantics',
   executionTier:'reference',
