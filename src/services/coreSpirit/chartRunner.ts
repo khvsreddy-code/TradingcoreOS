@@ -1,7 +1,6 @@
 import type { CoreSpiritMarketBar } from './marketData';
 import type { CoreSpiritHMMArtifactBinding } from './quantMath';
 import { coreSpiritWorkerPool, type CoreSpiritWorkerRunResult, type CoreSpiritWorkerRuntimeOptions } from './coreSpiritWorkerPool';
-import { compileCoreSpiritArtifactOffThread } from './coreSpiritCompilerClient';
 import type { CoreSpiritExecutableArtifact } from './artifact';
 import { marketDataGraph, type CoreSpiritGraphSnapshot } from '../core/data/marketDataGraph';
 
@@ -82,7 +81,10 @@ export async function runCoreSpiritInWorker(
 ):Promise<WorkerResult>{
   const artifact=await (await import('./artifactCache')).loadOrCompileCoreSpiritArtifact(source,sourceId,{
     backend:'worker-vm',
-    compileInWorker:(input,id,compileOptions)=>compileCoreSpiritArtifactOffThread(input,id,{...compileOptions,signal:options.signal}),
+    compileInWorker:async(input,id,compileOptions)=>{
+      const {compileCoreSpiritArtifactOffThread}=await import('./coreSpiritCompilerClient');
+      return compileCoreSpiritArtifactOffThread(input,id,{...compileOptions,signal:options.signal});
+    },
   });
   if(options.signal?.aborted){const error=new Error('CoreSpirit run cancelled after artifact resolution.');error.name='AbortError';throw error;}
   return runCoreSpiritArtifactInWorker(artifact,bars,sourceId,options);
