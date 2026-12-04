@@ -349,8 +349,18 @@ for(const member of ['new','from','get','set','push','pop','size','clear','copy'
   assert.ok(definition&&pineV6BuiltinIsExecutable(definition),'array.'+member+' must be registered as executable');
   assert.equal(resolveCoreSpiritLibraryCall('array',member)?.entry.status,'builtin','array.'+member+' must resolve through the namespace registry');
 }
-const pineArrayAst=new CoreSpiritParser('let values = array.from(3, 1, 2)\narray.push(values, 4)\narray.sort(values, order.ascending)\nlet firstValue = array.get(values, 0)\nlet count = array.size(values)').parse();
-const pineArrayCompiled=new CoreSpiritCompiler().compile(pineArrayAst,'pine-array-runtime-contract',{frontend:'pine-v6'});
+const pineArraySource=[
+  '//@version=6',
+  'indicator("Pine array runtime contract")',
+  'let values = array.from(3, 1, 2)',
+  'array.push(values, 4)',
+  'array.sort(values, order.ascending)',
+  'let firstValue = array.get(values, 0)',
+  'let count = array.size(values)',
+  'plot(firstValue)',
+  'plot(count)',
+].join('\n');
+const pineArrayCompiled=new CoreSpiritCompiler().compileSource(pineArraySource,'pine-array-runtime-contract',{frontend:'pine-v6'});
 assert.deepEqual(pineArrayCompiled.diagnostics.filter(item=>item.severity==='error'),[],
   'Pine arrays must compile through the shared compiler: '+pineArrayCompiled.diagnostics.map(item=>item.message).join('; '));
 assert.ok(pineArrayCompiled.ir,'Pine array source must produce canonical IR');
