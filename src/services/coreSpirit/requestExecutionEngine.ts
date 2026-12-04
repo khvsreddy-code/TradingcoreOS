@@ -19,7 +19,7 @@ type ParsedCoreSpiritTimeframe = Readonly<{ amount:number; unit:'second'|'minute
 
 export type CoreSpiritIntrabarIndex = Readonly<{
  rows: readonly CoreSpiritIntrabar[];
- timestamps: Float64Array;
+ timestamps: readonly number[];
  sourceRowCount: number;
 }>;
 
@@ -81,9 +81,12 @@ export function createCoreSpiritIntrabarIndex(rows:readonly CoreSpiritIntrabar[]
  if(rows.length>CORE_SPIRIT_MAX_INTRABAR_SOURCE_ROWS){
   throw new Error('CoreSpirit lower-timeframe provider exceeded the source-row scan limit of '+CORE_SPIRIT_MAX_INTRABAR_SOURCE_ROWS+'.');
  }
- const sorted=rows.flatMap((row,ordinal)=>row&&Number.isFinite(row.timestamp)
-   ?[{row:Object.freeze({...row}) as CoreSpiritIntrabar,ordinal}]
-   :[]);
+ const sorted=rows.map((row,ordinal)=>{
+  if(!row||!Number.isFinite(row.timestamp)){
+   throw new Error('CoreSpirit lower-timeframe provider returned a row without a finite timestamp at index '+ordinal+'.');
+  }
+  return {row:Object.freeze({...row}) as CoreSpiritIntrabar,ordinal};
+ });
  sorted.sort((a,b)=>a.row.timestamp-b.row.timestamp||a.ordinal-b.ordinal);
  for(let i=1;i<sorted.length;i+=1){
   if(sorted[i]!.row.timestamp===sorted[i-1]!.row.timestamp){
@@ -91,11 +94,11 @@ export function createCoreSpiritIntrabarIndex(rows:readonly CoreSpiritIntrabar[]
   }
  }
  const indexedRows=Object.freeze(sorted.map(item=>item.row));
- const timestamps=Float64Array.from(indexedRows,row=>row.timestamp);
+ const timestamps=Object.freeze(indexedRows.map(row=>row.timestamp));
  return Object.freeze({rows:indexedRows,timestamps,sourceRowCount:rows.length});
 }
 
-function lowerBound(values:Float64Array,target:number):number {
+function lowerBound(values:readonly number[],target:number):number {
  let left=0,right=values.length;
  while(left<right){
   const middle=left+((right-left)>>>1);
