@@ -219,7 +219,7 @@ export function parseCoreSpiritPineInputCall(
   source:string,start:number,end:number,
 ):CoreSpiritPineInputLowering|undefined {
   const trimmed=source.trim();
-  const match=trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*input\\.(int|float|bool|string|source|color|timeframe|symbol|session|price|time|text_area)\s*\\(([\s\S]*)\\)\s*;?$/i);
+  const match=trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*input\.(int|float|bool|string|source|color|timeframe|symbol|session|price|time|text_area)\s*\(([\s\S]*)\)\s*;?$/i);
   if(!match)return undefined;
   const variable=match[1]!;
   const kind=match[2]!.toLowerCase() as CoreSpiritSurfaceInputType;
