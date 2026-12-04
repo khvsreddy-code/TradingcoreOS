@@ -12,6 +12,14 @@ import type { CoreSpiritResourceGovernor } from './resourceGovernor';
  * geometry. Event-like outputs without an ID remain append-only. This matters
  * for OB/FVG history, forming-bar replacements, and moving hline values.
  */
+export class CoreSpiritOutputLimitError extends Error {
+  readonly code = 'CORESPIRIT_OUTPUT_LIMIT_EXCEEDED';
+  constructor(readonly limit:number) {
+    super(`output limit exceeded (${limit})`);
+    this.name = 'CoreSpiritOutputLimitError';
+  }
+}
+
 export class CoreSpiritOutputCollector {
   private readonly items: CoreSpiritObject[] = [];
   private readonly indexById = new Map<string, number>();
@@ -34,7 +42,7 @@ export class CoreSpiritOutputCollector {
 
   push(value: CoreSpiritObject): void {
     if (++this.count > this.maxPerBar) {
-      throw new Error(`output limit exceeded (${this.maxPerBar})`);
+      throw new CoreSpiritOutputLimitError(this.maxPerBar);
     }
 
     const enriched = this.semantics
