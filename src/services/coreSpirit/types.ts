@@ -256,7 +256,8 @@ export type CoreSpiritDataResolver = {
   series?: (request: CoreSpiritDataRequest, context: CoreSpiritDataResolutionContext) => number[] | Promise<number[]>;
   /** Lower-TF data is now structured instead of being reduced to only the last value. */
   lowerTimeframe?: (timeframe: string, field: CoreSpiritDataRequest['field'], symbol?: string) => number[] | Promise<number[]>;
-  intrabars?: (timeframe: string, symbol?: string) => CoreSpiritIntrabar[] | Promise<CoreSpiritIntrabar[]>;
+  /** Immutable timestamped provider snapshot; return a new array for each corrected data revision. */
+  intrabars?: (timeframe: string, symbol?: string) => readonly CoreSpiritIntrabar[] | Promise<readonly CoreSpiritIntrabar[]>;
   market?: () => CoreSpiritMarketSnapshot | null;
   depthImbalance?: () => number | null;
   footprint?: (symbol?: string, timeframe?: string) => CoreSpiritFootprint | null;
