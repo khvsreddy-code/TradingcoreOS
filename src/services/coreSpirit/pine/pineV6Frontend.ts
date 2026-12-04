@@ -2,6 +2,7 @@ import type { CoreSpiritAst, CoreSpiritPineDeclarationArgument, CoreSpiritPineDe
 import { CoreSpiritParser } from '../parser';
 import { normalizeCoreSpiritSource } from '../syntax';
 import type { CoreSpiritFrontendDiagnostic, CoreSpiritFrontendParseResult, CoreSpiritLanguageFrontend } from '../frontends';
+import { parseCoreSpiritPineInputCall, type CoreSpiritSurfaceInput } from '../languageConcepts';
 
 type PineDeclarationKind = 'indicator'|'strategy'|'library';
 type ParsedHeader = Readonly<{ start:number; end:number; metadata:CoreSpiritPineDeclarationMetadata }>;
@@ -173,6 +174,49 @@ function validateScriptKindOperations(
   return diagnostics;
 }
 
+type PineInputLoweringResult = Readonly<{
+  source:string;
+  inputs:readonly CoreSpiritSurfaceInput[];
+  diagnostics:readonly CoreSpiritFrontendDiagnostic[];
+}>;
+
+/** Lower Pine input declarations into the shared CoreSpirit __input ABI. */
+function lowerPineInputDeclarations(source:string):PineInputLoweringResult {
+  const masked=maskCommentsAndStrings(source);
+  const pattern=/^([ \\t]*)(?:(?:var|varip)\\s+)?(?:(?:int|float|bool|string)\\s+)?([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*input\\.([A-Za-z_][A-Za-z0-9_]*)\\s*\\(/gm;
+  const replacements:Array<{start:number;end:number;text:string}>=[];
+  const inputs:CoreSpiritSurfaceInput[]=[];
+  const diagnostics:CoreSpiritFrontendDiagnostic[]=[];
+  for(let match=pattern.exec(masked);match;match=pattern.exec(masked)){
+    const start=match.index;
+    const open=start+match[0].lastIndexOf('(');
+    const callEnd=findCallEnd(source,open);
+    if(callEnd<0){
+      diagnostics.push(diagnostic(source,'PINE_INPUT_UNCLOSED','Pine input declaration has an unclosed argument list.',start,Math.min(source.length,open+1)));
+      break;
+    }
+    let replaceEnd=callEnd;
+    if(source[replaceEnd]===';')replaceEnd+=1;
+    const snippet=source.slice(start,replaceEnd);
+    try{
+      const lowered=parseCoreSpiritPineInputCall(snippet,start,replaceEnd);
+      if(!lowered)continue;
+      inputs.push(lowered.input);
+      replacements.push({start,end:replaceEnd,text:(match[1]??'')+lowered.normalized});
+      pattern.lastIndex=replaceEnd;
+    }catch(error){
+      diagnostics.push(diagnostic(source,'PINE_INPUT_UNSUPPORTED',error instanceof Error?error.message:String(error),start,replaceEnd));
+      pattern.lastIndex=replaceEnd;
+    }
+  }
+  if(diagnostics.length)return {source,inputs:Object.freeze(inputs),diagnostics:Object.freeze(diagnostics)};
+  let normalized=source;
+  for(const replacement of replacements.reverse()){
+    normalized=normalized.slice(0,replacement.start)+replacement.text+normalized.slice(replacement.end);
+  }
+  return {source:normalized,inputs:Object.freeze(inputs),diagnostics:Object.freeze([])};
+}
+
 export class PineV6Frontend implements CoreSpiritLanguageFrontend {
   readonly id='pine-v6' as const;
   parse(source:string):CoreSpiritFrontendParseResult {
@@ -181,11 +225,14 @@ export class PineV6Frontend implements CoreSpiritLanguageFrontend {
     if(parsedHeader.diagnostics.length)return {frontend:this.id,normalizedSource:original,diagnostics:parsedHeader.diagnostics};
     const header=parsedHeader.header!;
     const body=blankRange(original,header.start,header.end);
-    const maskedBody=maskCommentsAndStrings(body);
+    const inputLowering=lowerPineInputDeclarations(body);
+    if(inputLowering.diagnostics.length)return {frontend:this.id,normalizedSource:body,diagnostics:inputLowering.diagnostics};
+    const loweredBody=inputLowering.source;
+    const maskedBody=maskCommentsAndStrings(loweredBody);
     const unsupportedEnum=/^[ \t]*enum[ \t]+[A-Za-z_][A-Za-z0-9_]*/m.exec(maskedBody);
     if(unsupportedEnum){
       const offset=(unsupportedEnum.index??0)+unsupportedEnum[0].indexOf('enum');
-      return {frontend:this.id,normalizedSource:body,diagnostics:[diagnostic(original,'PINE_UNSUPPORTED_ENUM','Pine enum declarations are recognized but not implemented by this compatibility frontend yet.',offset,offset+4)]};
+      return {frontend:this.id,normalizedSource:loweredBody,surfaceInputs:inputLowering.inputs,diagnostics:[diagnostic(original,'PINE_UNSUPPORTED_ENUM','Pine enum declarations are recognized but not implemented by this compatibility frontend yet.',offset,offset+4)]};
     }
     // Do not let the generic expression parser swallow Pine's numeric range-loop
     // header as a sequence of unrelated identifiers/operators. It is a reserved
@@ -194,7 +241,7 @@ export class PineV6Frontend implements CoreSpiritLanguageFrontend {
     const unsupportedRangeLoop=/^[ \t]*for[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*=/m.exec(maskedBody);
     if(unsupportedRangeLoop){
       const offset=(unsupportedRangeLoop.index??0)+unsupportedRangeLoop[0].indexOf('for');
-      return {frontend:this.id,normalizedSource:body,diagnostics:[diagnostic(original,'PINE_SYNTAX_ERROR','Pine numeric range for-loops are not implemented by this Pine v6 frontend yet.',offset,offset+3)]};
+      return {frontend:this.id,normalizedSource:loweredBody,surfaceInputs:inputLowering.inputs,diagnostics:[diagnostic(original,'PINE_SYNTAX_ERROR','Pine numeric range for-loops are not implemented by this Pine v6 frontend yet.',offset,offset+3)]};
     }
     const unsupportedPineConstructs:readonly Readonly<{pattern:RegExp;label:string}>[]=[
       {pattern:/^[ \t]*import\b/m,label:'library import declarations'},
@@ -209,7 +256,7 @@ export class PineV6Frontend implements CoreSpiritLanguageFrontend {
       }
     }
     let normalizedSource:string;
-    try{normalizedSource=normalizeCoreSpiritSource(body);}
+    try{normalizedSource=normalizeCoreSpiritSource(loweredBody);}
     catch(error){return {frontend:this.id,normalizedSource:body,diagnostics:[diagnostic(original,'PINE_NORMALIZE_ERROR',error instanceof Error?error.message:String(error))]};}
     try{
       const parsed=new CoreSpiritParser(normalizedSource,{pine:true}).parseDetailed();
@@ -218,7 +265,7 @@ export class PineV6Frontend implements CoreSpiritLanguageFrontend {
       const ast:CoreSpiritAst={...parsed.ast,programKind,pineDeclaration:header.metadata};
       const kindDiagnostics=validateScriptKindOperations(ast,header.metadata,original);
       if(kindDiagnostics.length)return {frontend:this.id,normalizedSource,diagnostics:kindDiagnostics};
-      return {frontend:this.id,normalizedSource,ast,diagnostics:[]};
+      return {frontend:this.id,normalizedSource,ast,surfaceInputs:inputLowering.inputs,diagnostics:[]};
     }catch(error){
       const failure=error as {message?:string;position?:{offset?:number;line?:number;column?:number}};
       const offset=Math.max(0,Number(failure?.position?.offset)||0);
