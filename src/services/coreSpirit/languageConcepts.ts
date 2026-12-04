@@ -281,6 +281,15 @@ export function parseCoreSpiritPineInputCall(
   if(optionsRaw!==undefined&&!optionsKind){
     throw new Error(`Pine input '${variable}' options are only supported for string, symbol, timeframe and session selectors.`);
   }
+  if(input.min!==undefined&&typeof input.defval==='number'&&input.defval<input.min){
+    throw new Error(`Pine input '${variable}' default is below its minimum ${input.min}.`);
+  }
+  if(input.max!==undefined&&typeof input.defval==='number'&&input.defval>input.max){
+    throw new Error(`Pine input '${variable}' default is above its maximum ${input.max}.`);
+  }
+  if(input.options?.length&&!input.options.includes(String(input.defval))){
+    throw new Error(`Pine input '${variable}' default must be one of: ${input.options.join(', ')}.`);
+  }
   const defaultExpression=kind==='source'
     ?JSON.stringify(input.defval)
     :formatCoreSpiritSurfaceLiteral(input.defval);
