@@ -119,7 +119,11 @@ export class CoreSpiritCompiler {
     traceSmcCompilerStage(sourceId,'compileSource:frontend:done');
     traceSmcCompilerStage(sourceId,'compileSource:parsed');
     traceSmcCompilerStage(sourceId, 'compileSource:surface:start');
-    const surface = options.surface ?? extractCoreSpiritSurfaceMetadata(original);
+    const extractedSurface = options.surface ?? extractCoreSpiritSurfaceMetadata(original);
+    const frontendInputs = frontendResult.surfaceInputs ?? [];
+    const surface = frontendInputs.length
+      ? { ...extractedSurface, inputs:[...(extractedSurface.inputs ?? []), ...frontendInputs] }
+      : extractedSurface;
     traceSmcCompilerStage(sourceId, 'compileSource:surface:done');
     traceSmcCompilerStage(sourceId, 'compileSource:compile:start');
     const result = this.compile(parsed.ast, sourceId, {
