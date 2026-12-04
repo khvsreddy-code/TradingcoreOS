@@ -24,7 +24,7 @@ export class IndexedDbCoreSpiritAlertOutboxStore implements CoreSpiritAlertOutbo
 
   private database():Promise<IDBDatabase>{
     if(this.databasePromise)return this.databasePromise;
-    this.databasePromise=new Promise((resolve,reject)=>{
+    this.databasePromise=new Promise<IDBDatabase>((resolve,reject)=>{
       const request=this.factory.open(this.databaseName,DATABASE_VERSION);
       request.onupgradeneeded=()=>{
         const database=request.result;
