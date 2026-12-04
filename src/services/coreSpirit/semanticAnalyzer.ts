@@ -67,7 +67,7 @@ export function analyzeCoreSpirit(ast:CoreSpiritAst, options:CoreSpiritSemanticO
     if (type === 'source') return 'series<number>';
     if (['int','integer','float','number','price','volume','currency','duration','time'].includes(type)) return 'number';
     if (['bool','boolean'].includes(type)) return 'boolean';
-    if (['string','color'].includes(type)) return 'string';
+    if (['string','color','symbol','timeframe','session','text_area'].includes(type)) return 'string';
     return 'unknown';
   };
 
