@@ -112,7 +112,6 @@ const batchOnlyRuntime=new CoreSpiritRuntime({
   },
 });
 const batchOutputs=batchOnlyRuntime.execute(makeCoreSpiritProgram([
-  'indicator("Batch-only MTF provider") { overlay: false }',
   'let remote = request.security("NSE:BANKNIFTY-INDEX", "15m", "close")',
   'plot(remote, "#ffffff", 1, 0, "Batch MTF close")',
 ].join('\n'),'request-security-batch-only'),[
