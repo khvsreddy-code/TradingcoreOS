@@ -13,14 +13,14 @@ const availableAtMs=Object.fromEntries(['open','high','low','close','volume'].ma
  field,Float64Array.from({length:rows},(_,i)=>timestampsMs[i]-1_000),
 ]));
 const input={symbol:'NSE:NIFTY50-INDEX',timeframe:'5m',timestampsMs,confirmed,open,high,low,close,volume,availableAtMs,
- periods:{realizedVolatility:5,atr:5,relativeVolume:5}};
+ periods:{realizedVolatility:20,atr:5,relativeVolume:5,shortVolatility:5}};
 const features=buildCoreSpiritResearchFeatures(input);
 assert.equal(features.quality.confirmedOnly,true);
 assert.equal(features.quality.featureAvailabilityVerified,true);
 assert.equal(features.featureNames.length,11);
 assert.ok(features.features.returns_1[0]!==features.features.returns_1[0],'first return is warm-up NaN, never a fabricated zero');
 assert.ok(Number.isFinite(features.features.returns_1[1]));
-assert.ok(Number.isFinite(features.features.realized_volatility_5[5]));
+assert.ok(Number.isFinite(features.features.realized_volatility_20[20]));
 assert.ok(Number.isFinite(features.features.normalized_atr_5[5]));
 assert.ok(Number.isFinite(features.features.relative_volume_5[5]));
 assert.ok(features.quality.usableRows>0);
