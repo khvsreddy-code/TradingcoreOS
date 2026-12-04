@@ -178,9 +178,14 @@ export function seriesOf(type: CoreSpiritType): CoreSpiritType {
   return 'unknown';
 }
 
+function isMutableCollectionType(type:CoreSpiritType):boolean {
+  return /^(?:array|map|matrix|vector|tensor)<.+>$/.test(type);
+}
+
 export function stateOf(type: CoreSpiritType): CoreSpiritType {
   if (type === 'int' || type === 'float' || type === 'number' || type === 'boolean' || type === 'string') return `state<${type}>` as CoreSpiritType;
   if (isSeriesType(type)) return `state<${elementType(type)}>` as CoreSpiritType;
+  if (isMutableCollectionType(type)) return `state<${type}>` as CoreSpiritType;
   if (isStateType(type)) return type;
   return 'unknown';
 }
@@ -188,6 +193,7 @@ export function stateOf(type: CoreSpiritType): CoreSpiritType {
 export function intrabarOf(type: CoreSpiritType): CoreSpiritType {
   if (type === 'int' || type === 'float' || type === 'number' || type === 'boolean' || type === 'string') return `intrabar<${type}>` as CoreSpiritType;
   if (isSeriesType(type)) return `intrabar<${elementType(type)}>` as CoreSpiritType;
+  if (isMutableCollectionType(type)) return `intrabar<${type}>` as CoreSpiritType;
   if (isIntrabarStateType(type)) return type;
   return 'unknown';
 }
