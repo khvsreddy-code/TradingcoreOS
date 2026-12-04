@@ -527,8 +527,10 @@ export class CoreSpiritModelOrchestrator {
     const timeout = new Promise<never>((_, reject) => { rejectTimeout = reject; });
     const timer = setTimeout(() => {
       const reason = new Error('external model execution exceeded its latency budget');
-      controller.abort(reason);
+      // Settle the deadline race before aborting the host adapter. Otherwise
+      // its abort listener can win with a generic "host aborted" error.
       rejectTimeout(reason);
+      controller.abort(reason);
     }, timeoutMs);
     let result: CoreSpiritStrictModelPrediction;
     try {
