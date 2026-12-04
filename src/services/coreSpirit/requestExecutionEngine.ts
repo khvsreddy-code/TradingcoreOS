@@ -17,11 +17,17 @@ export const CORE_SPIRIT_MAX_INTRABARS_PER_PARENT = 16_384;
 
 type ParsedCoreSpiritTimeframe = Readonly<{ amount:number; unit:'second'|'minute'|'hour'|'day'|'week'|'month' }>;
 
+export type CoreSpiritIntrabarIndex = Readonly<{
+ rows: readonly CoreSpiritIntrabar[];
+ timestamps: Float64Array;
+ sourceRowCount: number;
+}>;
+
 function parseCoreSpiritTimeframe(value:string):ParsedCoreSpiritTimeframe|null {
  const raw=String(value??'').trim();
  let match:RegExpExecArray|null;
- if(/^\d+$/.test(raw)) match=[raw,raw,'m'] as unknown as RegExpExecArray;
- else match=/^(\d+)\s*(S|s|sec|second|seconds|m|min|minute|minutes|H|h|hr|hour|hours|D|d|day|days|W|w|week|weeks|M|month|months)$/.exec(raw);
+ if(/^\\d+$/.test(raw)) match=[raw,raw,'m'] as unknown as RegExpExecArray;
+ else match=/^(\\d+)\\s*(S|s|sec|second|seconds|m|min|minute|minutes|H|h|hr|hour|hours|D|d|day|days|W|w|week|weeks|M|month|months)$/.exec(raw);
  if(!match)return null;
  const amount=Number(match[1]);
  if(!Number.isSafeInteger(amount)||amount<=0)return null;
@@ -57,8 +63,7 @@ export function coreSpiritTimeframeEndTimestamp(parentOpen:number,value:string):
  const end=new Date(parentOpen);
  if(!Number.isFinite(end.getTime()))return Number.NaN;
  const originalDay=end.getUTCDate();
- // Moving January 31 directly to February would overflow into March. Move
- // through day 1 and clamp to the last valid day of the target calendar month.
+ // Move through day 1 and clamp to the last valid day of the target month.
  end.setUTCDate(1);
  end.setUTCMonth(end.getUTCMonth()+parsed.amount);
  const lastTargetDay=new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth()+1,0)).getUTCDate();
@@ -68,30 +73,60 @@ export function coreSpiritTimeframeEndTimestamp(parentOpen:number,value:string):
 }
 
 /**
- * Select timestamped lower-timeframe candles belonging to one parent candle.
- * Overflow fails closed rather than silently returning a truncated signal input.
+ * Build one immutable, sorted timestamp index for a provider snapshot.
+ * Hosts should return a new array when publishing a corrected dataset revision.
+ */
+export function createCoreSpiritIntrabarIndex(rows:readonly CoreSpiritIntrabar[]):CoreSpiritIntrabarIndex {
+ if(!Array.isArray(rows))throw new Error('CoreSpirit lower-timeframe provider must return a timestamped intrabar array.');
+ if(rows.length>CORE_SPIRIT_MAX_INTRABAR_SOURCE_ROWS){
+  throw new Error('CoreSpirit lower-timeframe provider exceeded the source-row scan limit of '+CORE_SPIRIT_MAX_INTRABAR_SOURCE_ROWS+'.');
+ }
+ const sorted=rows.flatMap((row,ordinal)=>row&&Number.isFinite(row.timestamp)
+   ?[{row:Object.freeze({...row}) as CoreSpiritIntrabar,ordinal}]
+   :[]);
+ sorted.sort((a,b)=>a.row.timestamp-b.row.timestamp||a.ordinal-b.ordinal);
+ for(let i=1;i<sorted.length;i+=1){
+  if(sorted[i]!.row.timestamp===sorted[i-1]!.row.timestamp){
+   throw new Error('CoreSpirit lower-timeframe provider returned duplicate intrabar timestamps.');
+  }
+ }
+ const indexedRows=Object.freeze(sorted.map(item=>item.row));
+ const timestamps=Float64Array.from(indexedRows,row=>row.timestamp);
+ return Object.freeze({rows:indexedRows,timestamps,sourceRowCount:rows.length});
+}
+
+function lowerBound(values:Float64Array,target:number):number {
+ let left=0,right=values.length;
+ while(left<right){
+  const middle=left+((right-left)>>>1);
+  if(values[middle]!<target)left=middle+1;else right=middle;
+ }
+ return left;
+}
+
+/**
+ * Select intrabars for one parent candle using a reusable provider index.
+ * An array is accepted for compatibility, but hot paths should pass an index.
  */
 export function coreSpiritIntrabarsForParent(
- rows:readonly CoreSpiritIntrabar[],parentOpen:number,parentTimeframe:string,
+ source:readonly CoreSpiritIntrabar[]|CoreSpiritIntrabarIndex,
+ parentOpen:number,parentTimeframe:string,
  maxIntrabars=CORE_SPIRIT_MAX_INTRABARS_PER_PARENT,
 ):CoreSpiritIntrabar[] {
  const end=coreSpiritTimeframeEndTimestamp(parentOpen,parentTimeframe);
  if(!Number.isFinite(parentOpen)||!Number.isFinite(end)||end<=parentOpen)return [];
- if(!Array.isArray(rows))throw new Error('CoreSpirit lower-timeframe provider must return a timestamped intrabar array.');
  if(!Number.isSafeInteger(maxIntrabars)||maxIntrabars<1||maxIntrabars>CORE_SPIRIT_MAX_INTRABARS_PER_PARENT){
   throw new Error('CoreSpirit lower-timeframe intrabar limit must be between 1 and '+CORE_SPIRIT_MAX_INTRABARS_PER_PARENT+'.');
  }
- if(rows.length>CORE_SPIRIT_MAX_INTRABAR_SOURCE_ROWS){
-  throw new Error('CoreSpirit lower-timeframe provider exceeded the source-row scan limit of '+CORE_SPIRIT_MAX_INTRABAR_SOURCE_ROWS+'.');
+ const index=Array.isArray(source)
+   ?createCoreSpiritIntrabarIndex(source as readonly CoreSpiritIntrabar[])
+   :source as CoreSpiritIntrabarIndex;
+ const from=lowerBound(index.timestamps,parentOpen);
+ const to=lowerBound(index.timestamps,end);
+ const count=to-from;
+ if(count>maxIntrabars){
+  throw new Error('CoreSpirit lower-timeframe request exceeded '+maxIntrabars+' intrabars for one parent candle; partial arrays are not returned.');
  }
- const selected:CoreSpiritIntrabar[]=[];
- for(const row of rows){
-  if(!row||!Number.isFinite(row.timestamp))continue;
-  if(row.timestamp<parentOpen||row.timestamp>=end)continue;
-  if(selected.length>=maxIntrabars){
-   throw new Error('CoreSpirit lower-timeframe request exceeded '+maxIntrabars+' intrabars for one parent candle; partial arrays are not returned.');
-  }
-  selected.push(row);
- }
- return selected.sort((a,b)=>a.timestamp-b.timestamp);
+ return index.rows.slice(from,to) as CoreSpiritIntrabar[];
+}
 }
