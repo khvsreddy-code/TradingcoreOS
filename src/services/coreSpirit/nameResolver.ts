@@ -18,7 +18,7 @@ const builtinState=new Set(['na','bar_index']);
 const builtinDataReferences=new Set(['market','timeframe','series']);
 const builtinNamespaces=new Set(['ui','visual','app','scan','chart','alert',...CORE_SPIRIT_LIBRARY_ROOT_NAMESPACES]);
 
-export function resolveCoreSpiritNames(ast:CoreSpiritAst, options:{components?:CoreSpiritComponentRegistryLike}={}):CoreSpiritNameResolution{
+export function resolveCoreSpiritNames(ast:CoreSpiritAst, options:{components?:CoreSpiritComponentRegistryLike;frontend?:'corescript'|'pine-v6'}={}):CoreSpiritNameResolution{
   const diagnostics:CoreSpiritNameDiagnostic[]=[];
   const declarations=new Map<string,CoreSpiritType>();
   const componentSource=options.components;
@@ -33,7 +33,7 @@ export function resolveCoreSpiritNames(ast:CoreSpiritAst, options:{components?:C
         if(scope.has(n.name)) updateCoreSpiritAstNodeMetadata(n,{resolvedSymbol:`local:${n.name}`});
         else if(builtinSeries.has(n.name)) updateCoreSpiritAstNodeMetadata(n,{resolvedSymbol:`series:${n.name}`});
         else if(builtinState.has(n.name)) updateCoreSpiritAstNodeMetadata(n,{resolvedSymbol:`builtin:${n.name}`});
-        else if(builtinNamespaces.has(n.name)) updateCoreSpiritAstNodeMetadata(n,{resolvedSymbol:`namespace:${n.name}`});
+        else if(builtinNamespaces.has(n.name) || (options.frontend==='pine-v6' && n.name==='order')) updateCoreSpiritAstNodeMetadata(n,{resolvedSymbol:`namespace:${n.name}`});
         else if(resolveCoreSpiritComponent(componentSource,n.name)) updateCoreSpiritAstNodeMetadata(n,{resolvedSymbol:`component:${n.name}`});
         else report(n,`Unknown identifier '${n.name}'`,'UNKNOWN_IDENTIFIER');
         break;
