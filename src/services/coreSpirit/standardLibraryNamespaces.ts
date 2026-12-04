@@ -158,7 +158,7 @@ export const CORE_SPIRIT_LIBRARY_NAMESPACE_ENTRIES:readonly CoreSpiritLibraryNam
   b('data','dataset','dataset','Construct one typed dataset observation row.'),
   b('stats','mean','mean','Mean.'), b('stats','median','median','Median.'), b('stats','stdev','stdev','Standard deviation.'),
   b('stats','variance','variance','Variance.'), b('stats','zscore','zscore','Z-score.'), b('stats','persistence','persistence','Persistence.'),
-  b('time','barIndex','bar_index','Current bar index.'), b('time','timestamp','time','Current timestamp.'), b('time','timeframe','timeframe','Timeframe reference.'),
+  b('time','barIndex','bar_index','Current bar index.'), b('time','current','time','Current bar opening timestamp in UTC milliseconds.'), b('time','timeframe','timeframe','Timeframe reference.'),
   b('structure','highest','highest','Structural high.'), b('structure','lowest','lowest','Structural low.'),
   b('structure','cross','cross','Cross condition.'), b('structure','crossover','crossover','Cross-above condition.'), b('structure','crossunder','crossunder','Cross-below condition.'),
   b('structure','rising','rising','Rising condition.'), b('structure','falling','falling','Falling condition.'),
