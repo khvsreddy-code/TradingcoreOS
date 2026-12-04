@@ -303,7 +303,7 @@ export function validateCoreSpiritStrictModelManifest(manifest: CoreSpiritStrict
         !field.shape.every(dimension => Number.isSafeInteger(dimension) && (dimension >= 0 || dimension === -1)) ||
         field.shape.filter(dimension => dimension === -1).length > 1 ||
         (field.shape.includes(-1) && field.shape[0] !== -1)) {
-      throw new Error('external model field schemas must use valid names and bounded tensor dimensions; at most one leading dynamic batch dimension is allowed.');
+      throw new Error('external model field schemas must use valid names; dynamic tensor dimensions are only allowed as one leading batch dimension.');
     }
     if (field.representation === 'scalar' && field.shape.length !== 0) throw new Error('scalar model fields must use scalar [] shape');
   }
