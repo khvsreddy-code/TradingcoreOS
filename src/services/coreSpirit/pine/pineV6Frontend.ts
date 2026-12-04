@@ -183,7 +183,7 @@ type PineInputLoweringResult = Readonly<{
 /** Lower Pine input declarations into the shared CoreSpirit __input ABI. */
 function lowerPineInputDeclarations(source:string):PineInputLoweringResult {
   const masked=maskCommentsAndStrings(source);
-  const pattern=/^([ \t]*)(?:(?:var|varip)\s+)?(?:(?:int|float|bool|string)\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*input\\.([A-Za-z_][A-Za-z0-9_]*)\s*\\(/gm;
+  const pattern=/^([ \t]*)(?:(?:var|varip)\s+)?(?:(?:int|float|bool|string)\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*input\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/gm;
   const replacements:Array<{start:number;end:number;text:string}>=[];
   const inputs:CoreSpiritSurfaceInput[]=[];
   const diagnostics:CoreSpiritFrontendDiagnostic[]=[];
