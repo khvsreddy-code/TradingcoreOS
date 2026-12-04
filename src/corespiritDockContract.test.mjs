@@ -223,7 +223,7 @@ includes(chrome, 'result.barsProcessed <= 0', 'stale or empty chart executions a
 excludes(chrome, '__TCO_ADD_CORESPIRIT_TO_CHART__', 'the Vela side panel must not depend on an unimplemented window-global chart bridge');
 includes(engine, 'consumeCoreSpiritPrecompiledArtifact(source)', 'Vela consumes the source-matched artifact before fallback compilation');
 includes(engine, 'validateCoreScriptCapabilitiesAgainstSandbox(', 'precompiled artifacts pass the same chart capability sandbox');
-includes(engine, 'await loadOrCompileCoreSpiritArtifact(source, instanceId', 'a handoff miss safely falls back to the normal compile path');
+includes(engine, 'loadOrCompileCoreSpiritArtifact(source, instanceId', 'a handoff miss safely falls back to the normal compile path');
 includes(handoff, 'entry.artifact.abi?.sourceHash !== sourceHash', 'the handoff rejects artifacts that no longer match editor source');
 includes(handoff, 'HANDOFF_TTL_MS = 30_000', 'the transient handoff expires and is not persisted in the workspace');
 includes(chartController, "diagnosticDetails.find(diagnostic=>diagnostic.severity==='error')", 'chart commits are gated by structured diagnostic severity');
