@@ -1,7 +1,6 @@
 import type { EngineCapabilities, ExecutionHandlers, ExecutionRequest, ExecutionSession, PreparedScript } from './services/core/chart/velaNativeChartKernel.ts';
 import { executionBarRange, velaTimeRange, type ExecutionBarRange, type VelaTimeRange } from './architecture/crossPlaneContracts.ts';
 import type { InputValue } from './services/core/chart/velaNativeChartKernel.ts';
-import { compileCoreSpiritArtifactOffThread } from './services/coreSpirit/coreSpiritCompilerClient.ts';
 import { normalizeCoreSpiritSource as normalizeCoreSpirit } from './services/coreSpirit/syntax.ts';
 import type { CoreSpiritIrProgram } from './services/coreSpirit/ir.ts';
 import { runCoreSpiritArtifactInWorker } from './services/coreSpirit/chartRunner.ts';
@@ -166,7 +165,10 @@ export class CoreSpiritVelaEngine {
       ? handedOff
       : await (await import('./services/coreSpirit/artifactCache.ts')).loadOrCompileCoreSpiritArtifact(source, instanceId, {
           backend:'worker-vm',
-          compileInWorker:(input, sourceId, options)=>compileCoreSpiritArtifactOffThread(input,sourceId,options),
+          compileInWorker:async(input, sourceId, options)=>{
+            const {compileCoreSpiritArtifactOffThread}=await import('./services/coreSpirit/coreSpiritCompilerClient.ts');
+            return compileCoreSpiritArtifactOffThread(input,sourceId,options);
+          },
         });
     if (!validateExecutableArtifact(artifact)) {
       const error = new Error('CoreSpirit refused an invalid executable artifact before chart preparation.') as Error & { code?: string };
