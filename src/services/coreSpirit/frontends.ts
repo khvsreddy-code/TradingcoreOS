@@ -1,4 +1,5 @@
 import type { CoreSpiritAst, CoreSpiritFrontendId } from './ast';
+import type { CoreSpiritSurfaceInput } from './languageConcepts';
 import { CoreSpiritParser, readCoreSpiritProgramDeclaration } from './parser';
 import { normalizeCoreSpiritSource } from './syntax';
 import { readCoreScriptEdition } from './languageEdition.js';
@@ -17,6 +18,8 @@ export type CoreSpiritFrontendParseResult = Readonly<{
   frontend: CoreSpiritFrontendId;
   normalizedSource: string;
   ast?: CoreSpiritAst;
+  /** Typed settings metadata emitted by syntax-specific declaration lowering. */
+  surfaceInputs?: readonly CoreSpiritSurfaceInput[];
   diagnostics: readonly CoreSpiritFrontendDiagnostic[];
 }>;
 
