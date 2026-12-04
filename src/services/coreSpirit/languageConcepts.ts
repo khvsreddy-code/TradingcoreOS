@@ -219,10 +219,12 @@ export function parseCoreSpiritPineInputCall(
   source:string,start:number,end:number,
 ):CoreSpiritPineInputLowering|undefined {
   const trimmed=source.trim();
-  const match=trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*input\.(int|float|bool|string|source|color|timeframe|symbol|session|price|time|text_area)\s*\(([\s\S]*)\)\s*;?$/i);
+  const match=trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*input\.([A-Za-z_][A-Za-z0-9_]*)\s*\(([\s\S]*)\)\s*;?$/i);
   if(!match)return undefined;
   const variable=match[1]!;
   const kind=match[2]!.toLowerCase() as CoreSpiritSurfaceInputType;
+  const supportedKinds=new Set(['int','float','bool','string','source','color','timeframe','symbol','session','price','time','text_area']);
+  if(!supportedKinds.has(kind))throw new Error(`Pine input '${variable}' uses unsupported type '${kind}'.`);
   const argumentsList=splitSurfaceCallArguments(match[3]??'');
   const named=new Map<string,string>();
   const positional:string[]=[];
@@ -251,26 +253,34 @@ export function parseCoreSpiritPineInputCall(
   for(const key of named.keys())if(!allowed.has(key)){
     throw new Error(`Pine input '${variable}' uses unsupported setting attribute '${key}'; dynamic active/confirm/display behavior is not silently ignored.`);
   }
+  const numericKind=['int','float','price'].includes(kind);
+  const optionsKind=['string','symbol','timeframe','session'].includes(kind);
+  const maxPositional=numericKind?8:optionsKind?6:5;
+  if(positional.length>maxPositional){
+    throw new Error(`Pine input '${variable}' contains positional confirm/display arguments that are not supported by the current settings host.`);
+  }
   const defaultRaw=named.get('defval')??positional[0];
   if(!defaultRaw)throw new Error(`Pine input '${variable}' requires a literal default value.`);
   const titleRaw=named.get('title')??positional[1]??JSON.stringify(prettySurfaceKey(variable));
+  const tooltipPosition=numericKind?5:optionsKind?3:2;
+  const inlinePosition=tooltipPosition+1;
+  const groupPosition=tooltipPosition+2;
+  const optionsRaw=named.get('options')??(optionsKind?positional[2]:undefined);
   const syntheticAttributes:string[]=[`title=${titleRaw}`];
   const put=(attribute:string,value:string|undefined):void=>{if(value!==undefined)syntheticAttributes.push(`${attribute}=${value}`);};
-  put('min',named.get('minval')??(kind==='int'||kind==='float'||kind==='price'?positional[2]:undefined));
-  put('max',named.get('maxval')??(kind==='int'||kind==='float'||kind==='price'?positional[3]:undefined));
-  put('step',named.get('step')??(kind==='int'||kind==='float'||kind==='price'?positional[4]:undefined));
-  put('options',named.get('options'));
-  put('tooltip',named.get('tooltip'));
-  put('inline',named.get('inline'));
-  put('group',named.get('group'));
+  put('min',named.get('minval')??(numericKind?positional[2]:undefined));
+  put('max',named.get('maxval')??(numericKind?positional[3]:undefined));
+  put('step',named.get('step')??(numericKind?positional[4]:undefined));
+  put('options',optionsRaw);
+  put('tooltip',named.get('tooltip')??positional[tooltipPosition]);
+  put('inline',named.get('inline')??positional[inlinePosition]);
+  put('group',named.get('group')??positional[groupPosition]);
   const synthetic=`input ${variable}: ${kind} = ${defaultRaw} ${syntheticAttributes.join(' ')}`;
   const input=parseCoreSpiritInputDeclaration(synthetic,start,end);
   if(!input)throw new Error(`Unable to normalize Pine input '${variable}'.`);
-  const options=named.get('options');
-  if(options!==undefined&&kind!=='string'&&kind!=='symbol'&&kind!=='timeframe'&&kind!=='session'){
+  if(optionsRaw!==undefined&&!optionsKind){
     throw new Error(`Pine input '${variable}' options are only supported for string, symbol, timeframe and session selectors.`);
   }
-  if(argumentsList.length>10)throw new Error(`Pine input '${variable}' exceeds the supported argument limit.`);
   const defaultExpression=kind==='source'
     ?JSON.stringify(input.defval)
     :formatCoreSpiritSurfaceLiteral(input.defval);
