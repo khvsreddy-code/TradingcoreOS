@@ -202,6 +202,82 @@ function splitSurfaceCallArguments(text:string):string[] {
   return out;
 }
 
+export type CoreSpiritPineInputLowering = Readonly<{
+  variable:string;
+  normalized:string;
+  input:CoreSpiritSurfaceInput;
+}>;
+
+/**
+ * Parse the bounded literal subset of Pine v6 input declarations that the
+ * CoreSpirit settings host can represent today. The frontend lowers the call
+ * into the existing __input ABI; metadata is attached to the same IR artifact.
+ * Dynamic defaults, active/confirm callbacks and display-only behavior are
+ * intentionally rejected rather than silently discarded.
+ */
+export function parseCoreSpiritPineInputCall(
+  source:string,start:number,end:number,
+):CoreSpiritPineInputLowering|undefined {
+  const trimmed=source.trim();
+  const match=trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*input\\.(int|float|bool|string|source|color|timeframe|symbol|session|price|time|text_area)\\s*\\(([\\s\\S]*)\\)\\s*;?$/i);
+  if(!match)return undefined;
+  const variable=match[1]!;
+  const kind=match[2]!.toLowerCase() as CoreSpiritSurfaceInputType;
+  const argumentsList=splitSurfaceCallArguments(match[3]??'');
+  const named=new Map<string,string>();
+  const positional:string[]=[];
+  for(const argument of argumentsList){
+    let depth=0,quote:'"'|"'"|null=null,escaped=false,split=-1;
+    for(let index=0;index<argument.length;index+=1){
+      const character=argument[index]!;
+      if(quote){
+        if(escaped){escaped=false;continue;}
+        if(character==='\\'){escaped=true;continue;}
+        if(character===quote)quote=null;
+        continue;
+      }
+      if(character==='"'||character==="'"){quote=character;continue;}
+      if(character==='('||character==='[')depth+=1;
+      else if(character===')'||character===']')depth=Math.max(0,depth-1);
+      else if(character==='='&&depth===0){split=index;break;}
+    }
+    if(split>0&&/^[A-Za-z_][A-Za-z0-9_]*$/.test(argument.slice(0,split).trim())){
+      const key=argument.slice(0,split).trim();
+      if(named.has(key))throw new Error(`Pine input '${variable}' specifies '${key}' more than once.`);
+      named.set(key,argument.slice(split+1).trim());
+    }else positional.push(argument.trim());
+  }
+  const allowed=new Set(['defval','title','minval','maxval','step','options','tooltip','inline','group']);
+  for(const key of named.keys())if(!allowed.has(key)){
+    throw new Error(`Pine input '${variable}' uses unsupported setting attribute '${key}'; dynamic active/confirm/display behavior is not silently ignored.`);
+  }
+  const defaultRaw=named.get('defval')??positional[0];
+  if(!defaultRaw)throw new Error(`Pine input '${variable}' requires a literal default value.`);
+  const titleRaw=named.get('title')??positional[1]??JSON.stringify(prettySurfaceKey(variable));
+  const syntheticAttributes:string[]=[`title=${titleRaw}`];
+  const put=(attribute:string,value:string|undefined):void=>{if(value!==undefined)syntheticAttributes.push(`${attribute}=${value}`);};
+  put('min',named.get('minval')??(kind==='int'||kind==='float'||kind==='price'?positional[2]:undefined));
+  put('max',named.get('maxval')??(kind==='int'||kind==='float'||kind==='price'?positional[3]:undefined));
+  put('step',named.get('step')??(kind==='int'||kind==='float'||kind==='price'?positional[4]:undefined));
+  put('options',named.get('options'));
+  put('tooltip',named.get('tooltip'));
+  put('inline',named.get('inline'));
+  put('group',named.get('group'));
+  const synthetic=`input ${variable}: ${kind} = ${defaultRaw} ${syntheticAttributes.join(' ')}`;
+  const input=parseCoreSpiritInputDeclaration(synthetic,start,end);
+  if(!input)throw new Error(`Unable to normalize Pine input '${variable}'.`);
+  const options=named.get('options');
+  if(options!==undefined&&kind!=='string'&&kind!=='symbol'&&kind!=='timeframe'&&kind!=='session'){
+    throw new Error(`Pine input '${variable}' options are only supported for string, symbol, timeframe and session selectors.`);
+  }
+  if(argumentsList.length>10)throw new Error(`Pine input '${variable}' exceeds the supported argument limit.`);
+  const defaultExpression=kind==='source'
+    ?JSON.stringify(input.defval)
+    :formatCoreSpiritSurfaceLiteral(input.defval);
+  const normalized=`let ${variable} = __input(${JSON.stringify(variable)}, ${defaultExpression}, ${JSON.stringify(kind)});`;
+  return Object.freeze({variable,normalized,input:Object.freeze(input)});
+}
+
 export function parseCoreSpiritInputDeclaration(line:string,start:number,end:number=start+line.length):CoreSpiritSurfaceInput|undefined {
   const match=line.trim().match(/^input\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s*:\s*([A-Za-z_][A-Za-z0-9_]*))?\s*=\s*(.+)$/i);
   if(!match)return undefined;
