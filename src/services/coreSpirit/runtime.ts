@@ -42,7 +42,7 @@ import { CORE_SPIRIT_COMPILER_VERSION, CORE_SPIRIT_OPTIMIZER_ABI, CORE_SPIRIT_RU
 import type { CoreSpiritValueStore } from './executionValueStore';
 import type { CoreSpiritExecutionTier } from './executionTier';
 import { CoreSpiritStateStore, cloneCoreSpiritMutableRecord } from './stateStore';
-import { CoreSpiritOutputCollector } from './outputCollector';
+import { CoreSpiritOutputCollector, CoreSpiritOutputLimitError } from './outputCollector';
 import { CoreSpiritEventRouter } from './eventRouter';
 import { CoreSpiritCapabilityHost } from './capabilityHost';
 import { CoreSpiritDebugHost } from './debugHost';
@@ -2963,7 +2963,7 @@ export class CoreSpiritRuntime {
         }
       }
       else if(kind==='webhook' && this.canDispatchConfirmedStrategyEvent()) this.eventRouter.scriptWebhook({scriptId:this.options.sourceId,time,endpoint:typeof args[0]==='string'?args[0]:undefined,payload:{args:typeof args[0]==='string'?args.slice(1):args,barIndex,execution:this.currentOutputSemantics}});
-    } catch(error) { if (error instanceof CoreSpiritResourceLimitError) throw error; diagnostics.push(`output ${kind} at bar ${barIndex}: ${error instanceof Error?error.message:String(error)}`); }
+    } catch(error) { if (error instanceof CoreSpiritResourceLimitError || error instanceof CoreSpiritOutputLimitError) throw error; diagnostics.push(`output ${kind} at bar ${barIndex}: ${error instanceof Error?error.message:String(error)}`); }
   }
   private admitUniqueRequestContext(symbol:string,timeframe:string,field:string,alignment:string):boolean {
     const canonical=this.canonicalDataRequest({symbol,timeframe,field:field as CoreSpiritDataRequest['field'],offset:0});
