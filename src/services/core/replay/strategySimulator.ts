@@ -1,6 +1,6 @@
 import type { HistoricalCandle } from '../../brokers/BrokerAdapter';
 import { replayTimestampMs, validateReplayBars } from './replayValidator';
-import { coreSpiritTimeframeDurationMs } from '../coreSpirit/requestExecutionEngine';
+import { coreSpiritTimeframeDurationMs } from '../../coreSpirit/requestExecutionEngine';
 
 export type SimulationOrderType = 'market' | 'limit' | 'stop' | 'stop-limit';
 export type SimulationSide = 'buy' | 'sell';
@@ -775,7 +775,7 @@ export function runStrategySimulation(input:{
     // In Bar Magnifier mode an action stamped at a parent candle's close is
     // eligible at the first lower-timeframe bar opening at that boundary.
     processActions(frame,lowerTimeframeMode,lowerTimeframeMode);
-    processBrackets(frame,false);
+    processBrackets(frame,liquidity,false);
     const activeOrders=[...orders.values()].filter(o=>active(o.status)&&
       (lowerTimeframeMode?o.signalTimeMs<=frame.time:o.signalTimeMs<frame.time)&&frame.bars.has(o.intent.symbol))
       .sort((a,b)=>a.signalTimeMs-b.signalTimeMs||a.sequence-b.sequence||a.intent.orderId.localeCompare(b.intent.orderId));
