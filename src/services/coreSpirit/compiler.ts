@@ -161,7 +161,7 @@ export class CoreSpiritCompiler {
     ast=lowered.ast;
     annotateCoreSpiritAst(ast,{sourceId,frontend:frontendId});
     traceSmcCompilerStage(sourceId, 'names:start');
-    const names = resolveCoreSpiritNames(ast, { components: componentSource });
+    const names = resolveCoreSpiritNames(ast, { components: componentSource, frontend:frontendId });
     traceSmcCompilerStage(sourceId, 'names:done');
     traceSmcCompilerStage(sourceId, 'semantic:start');
     const semantic = analyzeCoreSpirit(ast, { layer, surface: options.surface, components: componentSource, sourceId, frontend: frontendId });
