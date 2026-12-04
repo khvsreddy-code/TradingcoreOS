@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { PineV6Frontend } from './pineV6Frontend.ts';
 import { CoreSpiritCompiler } from '../compiler.ts';
+import { CoreSpiritRuntime } from '../runtime.ts';
 
 const frontend=new PineV6Frontend();
 for(const kind of ['indicator','strategy','library'] as const){
@@ -105,4 +106,64 @@ const normalSets = normalCompiled.ir!.entry.instructions.filter(item => item.op 
 assert.ok(normalSets.some(item => item.op === 'setLocal' && item.name === 'currentClose'));
 assert.ok(normalSets.some(item => item.op === 'setLocal' && item.name === 'sampleCount'));
 assert.ok(normalSets.some(item => item.op === 'setLocal' && item.name === 'latest'));
+
+const inputSource = [
+  '//@version=6',
+  'indicator("Pine inputs")',
+  'length = input.int(14, "Length", minval=1, maxval=200, step=1, group="Calculation", tooltip="Moving average length")',
+  'source = input.source(close, "Source")',
+  'mode = input.string("fast", "Mode", options=["fast", "slow"])',
+  'enabled = input.bool(true, "Enabled")',
+  'plot(length)',
+  'plot(source)',
+  'plot(enabled ? 1 : 0)',
+  'plot(mode == "fast" ? 1 : 0)',
+].join('\n');
+const inputParsed = frontend.parse(inputSource);
+assert.ok(inputParsed.ast,inputParsed.diagnostics.map(item=>item.code+': '+item.message).join('\n'));
+assert.equal(inputParsed.surfaceInputs?.length,4,
+  'Pine input calls must be extracted into typed settings metadata before AST parsing');
+const inputCompiled = new CoreSpiritCompiler().compileSource(
+  inputSource,'pine-input-settings',{frontend:'pine-v6'}
+);
+assert.ok(inputCompiled.ir,inputCompiled.diagnostics.map(item=>item.code+': '+item.message).join('\n'));
+const surfaceInputs = inputCompiled.ir!.surface?.inputs ?? [];
+assert.deepEqual(surfaceInputs.map(item=>[item.key,item.type,item.defval]),[
+  ['length','int',14],
+  ['source','source','close'],
+  ['mode','string','fast'],
+  ['enabled','bool',true],
+], 'compiled artifact must retain input key/type/default metadata');
+assert.equal(surfaceInputs[0]?.min,1);
+assert.equal(surfaceInputs[0]?.max,200);
+assert.equal(surfaceInputs[0]?.step,1);
+assert.equal(surfaceInputs[0]?.group,'Calculation');
+assert.equal(surfaceInputs[0]?.tooltip,'Moving average length');
+assert.deepEqual(surfaceInputs[2]?.options,['fast','slow']);
+const inputCalls=inputCompiled.ir!.entry.instructions.filter(item=>item.op==='call'&&item.name==='__input');
+assert.equal(inputCalls.length,4,'every Pine input declaration must lower through the existing native __input ABI');
+assert.ok(inputCalls.every(item=>item.args.length===3),'the native input ABI receives key, default and declared kind');
+const inputRuntime=new CoreSpiritRuntime({
+  sourceId:'pine-input-settings-runtime',
+  executionTier:'reference',
+  inputValues:{length:21,source:'open',mode:'slow',enabled:false},
+});
+inputRuntime.loadIr(inputCompiled.ir!);
+const inputExecution=inputRuntime.executeIr(inputCompiled.ir!,[{
+  timestamp:'2026-12-03T09:15:00.000Z',
+  open:98,high:103,low:97,close:101,volume:1_000,
+}]);
+assert.deepEqual(inputExecution.diagnostics,[],
+  'valid host input overrides must execute without runtime diagnostics');
+const inputValues=inputExecution.outputs.filter(item=>item.kind==='series').map(item=>Number(item.value));
+assert.deepEqual(inputValues,[21,98,0,0],
+  'typed overrides must reach the VM, and input.source must resolve through the selected chart series');
+const unsupportedDynamicInput=frontend.parse([
+  '//@version=6',
+  'indicator("Unsupported dynamic input")',
+  'length = input.int(14, "Length", active=close > open)',
+].join('\n'));
+assert.equal(unsupportedDynamicInput.diagnostics[0]?.code,'PINE_INPUT_UNSUPPORTED',
+  'dynamic active/confirm/display callbacks must fail explicitly instead of being silently dropped');
+
 console.log('CORESPIRIT_PINE_V6_FRONTEND_OK');
