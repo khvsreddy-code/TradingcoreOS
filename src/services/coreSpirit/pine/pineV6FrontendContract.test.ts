@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { PineV6Frontend } from './pineV6Frontend.ts';
 import { CoreSpiritCompiler } from '../compiler.ts';
 import { CoreSpiritRuntime } from '../runtime.ts';
+import { getPineV6BuiltinDefinition, pineV6BuiltinIsExecutable } from '../pineBuiltinRegistry.ts';
 
 const frontend=new PineV6Frontend();
 for(const kind of ['indicator','strategy','library'] as const){
@@ -107,6 +108,13 @@ assert.ok(normalSets.some(item => item.op === 'setLocal' && item.name === 'curre
 assert.ok(normalSets.some(item => item.op === 'setLocal' && item.name === 'sampleCount'));
 assert.ok(normalSets.some(item => item.op === 'setLocal' && item.name === 'latest'));
 
+for (const inputName of ['int','float','bool','string','source','color','timeframe','symbol','session','price','time','text_area']) {
+  const definition=getPineV6BuiltinDefinition('input',inputName);
+  assert.ok(definition,'input.'+inputName+' must be present in the Pine v6 input inventory');
+  assert.equal(definition.status,'partial','input.'+inputName+' must accurately report partial host/settings conformance');
+  assert.ok(pineV6BuiltinIsExecutable(definition),'input.'+inputName+' declaration lowering must be registered as executable');
+}
+
 const inputSource = [
   '//@version=6',
   'indicator("Pine inputs")',
@@ -158,6 +166,39 @@ assert.deepEqual(inputExecution.diagnostics,[],
 const inputValues=inputExecution.outputs.filter(item=>item.kind==='series').map(item=>Number(item.value));
 assert.deepEqual(inputValues,[21,98,0,0],
   'typed overrides must reach the VM, and input.source must resolve through the selected chart series');
+const defaultInputRuntime=new CoreSpiritRuntime({sourceId:'pine-input-default-runtime',executionTier:'reference'});
+defaultInputRuntime.loadIr(inputCompiled.ir!);
+const defaultInputExecution=defaultInputRuntime.executeIr(inputCompiled.ir!,[{
+  timestamp:'2026-12-03T09:15:00.000Z',
+  open:98,high:103,low:97,close:101,volume:1_000,
+}]);
+assert.deepEqual(defaultInputExecution.diagnostics,[]);
+assert.deepEqual(defaultInputExecution.outputs.filter(item=>item.kind==='series').map(item=>Number(item.value)),[14,101,1,1],
+  'compiled defaults must remain executable when the host does not override input values');
+const invalidRangeRuntime=new CoreSpiritRuntime({
+  sourceId:'pine-input-invalid-range-runtime',
+  inputValues:{length:201},
+});
+invalidRangeRuntime.loadIr(inputCompiled.ir!);
+const invalidRangeExecution=invalidRangeRuntime.executeIr(inputCompiled.ir!,[{
+  timestamp:'2026-12-03T09:15:00.000Z',
+  open:98,high:103,low:97,close:101,volume:1_000,
+}]);
+assert.ok(invalidRangeExecution.diagnostics.some(message=>message.includes('above its maximum 200')),
+  'host-provided numeric input overrides must be checked against the compiled schema');
+assert.deepEqual(invalidRangeExecution.outputs,[],
+  'invalid host input must not leak partial plotted output from a failed execution');
+const invalidOptionRuntime=new CoreSpiritRuntime({
+  sourceId:'pine-input-invalid-option-runtime',
+  inputValues:{mode:'turbo'},
+});
+invalidOptionRuntime.loadIr(inputCompiled.ir!);
+const invalidOptionExecution=invalidOptionRuntime.executeIr(inputCompiled.ir!,[{
+  timestamp:'2026-12-03T09:15:00.000Z',
+  open:98,high:103,low:97,close:101,volume:1_000,
+}]);
+assert.ok(invalidOptionExecution.diagnostics.some(message=>message.includes('must be one of: fast, slow')),
+  'host-provided selector values must remain inside the compiled static option set');
 const unsupportedDynamicInput=frontend.parse([
   '//@version=6',
   'indicator("Unsupported dynamic input")',
