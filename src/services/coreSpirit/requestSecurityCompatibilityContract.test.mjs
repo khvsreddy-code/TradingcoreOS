@@ -3,9 +3,6 @@ import {CoreSpiritRuntime} from './runtime.ts';
 import {makeCoreSpiritProgram} from './coreSpiritPipeline.ts';
 import {coreSpiritIntrabarsForParent,coreSpiritTimeframeDurationMs,coreSpiritTimeframeEndTimestamp,classifyRequestRepaint,classifyMarketDataFreshness} from './requestExecutionEngine.ts';
 const source=[
-  'indicator("Pine request surface") {',
-  '  overlay: false',
-  '}',
   'let htfClose = request.security("NSE:NIFTY50-INDEX", "15m", "close")',
   'let htfCloseAlias = request.security("nse:nifty50-index", "15", "close")',
   'let ltfCloses = request.security_lower_tf("NSE:NIFTY50-INDEX", "1m", "close")',
@@ -62,7 +59,6 @@ const mismatchRuntime=new CoreSpiritRuntime({
   },
 });
 const mismatchOutputs=mismatchRuntime.execute(makeCoreSpiritProgram([
-  'indicator("Reject mismatched secondary identity") { overlay: false }',
   'let other = request.security("NSE:NIFTY50-INDEX", "15m", "close")',
   'plot(other, "#ffffff", 1, 0, "Must remain missing")',
 ].join('\n'),'request-security-identity-fence'),[
@@ -89,7 +85,6 @@ const realtimeRuntime=new CoreSpiritRuntime({
   },
 });
 const realtimeOutputs=realtimeRuntime.execute(makeCoreSpiritProgram([
-  'indicator("Realtime developing HTF") { overlay: false }',
   'let developing = request.security("NSE:NIFTY50-INDEX", "15m", "close", 0, "developing")',
   'plot(developing, "#ffffff", 1, 0, "Developing HTF")',
 ].join('\n'),'request-security-developing-fence'),[
