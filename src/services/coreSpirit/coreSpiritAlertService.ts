@@ -23,7 +23,8 @@ export const browserCoreSpiritAlertProvider:CoreSpiritAlertDeliveryProvider=asyn
     const notification=new Notification(event.conditionTitle||'TradingCoreOS alert',{
       body:event.message||event.symbol+' '+event.timeframe+' alert',
       tag:event.id,
-      renotify:false,
+      // Some TS DOM lib versions omit the modern renotify option.
+      ...({ renotify:false } as Record<string,unknown>),
       data:{eventId:event.id,idempotencyKey},
     });
     notification.onclick=()=>{window.focus();notification.close();};
