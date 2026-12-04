@@ -51,7 +51,7 @@ const historicalSource = [
   'indicator("Failed historical pass atomicity")',
   'var int committedCount = 0',
   'committedCount := committedCount + 1',
-  'if bar_index == 2',
+  'if (bar_index == 2)',
   '    array.get(array.from(1), 5)',
   'plot(committedCount)',
 ].join('\n');
