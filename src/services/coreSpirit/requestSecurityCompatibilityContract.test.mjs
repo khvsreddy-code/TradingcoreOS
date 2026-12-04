@@ -144,7 +144,7 @@ assert.deepEqual(coreSpiritIntrabarsForParent(intrabarIndex,301000,'5m').map(row
   'one provider index must serve multiple non-overlapping parent bars');
 assert.strictEqual(intrabarIndex.timestamps,timestampIndex,
   'repeated parent queries must reuse the same sorted timestamp index rather than sorting the full provider history again');
-indexedProviderRows[1]!.close=999;
+indexedProviderRows[1].close=999;
 assert.equal(coreSpiritIntrabarsForParent(intrabarIndex,1000,'5m')[1]?.close,2,
   'the index must own immutable row copies, not references to mutable provider objects');
 assert.throws(()=>createCoreSpiritIntrabarIndex([
