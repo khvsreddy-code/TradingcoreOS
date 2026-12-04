@@ -37,7 +37,7 @@ import { executeCoreSpiritPineMatrixBuiltin } from './pineMatrixBuiltins';
 import { executeCoreSpiritPineMapBuiltin } from './pineMapBuiltins';
 import { executeCoreSpiritPineStringBuiltin } from './pineStringBuiltins';
 import { executeCoreSpiritPineColorBuiltin } from './pineColorBuiltins';
-import { coreSpiritIntrabarsForParent } from './requestExecutionEngine';
+import { createCoreSpiritIntrabarIndex, coreSpiritIntrabarsForParent, type CoreSpiritIntrabarIndex } from './requestExecutionEngine';
 import { CORE_SPIRIT_COMPILER_VERSION, CORE_SPIRIT_OPTIMIZER_ABI, CORE_SPIRIT_RUNTIME_VERSION } from './VERSION';
 import type { CoreSpiritValueStore } from './executionValueStore';
 import type { CoreSpiritExecutionTier } from './executionTier';
@@ -242,6 +242,7 @@ function visibleVpvrPoc(
 /** Stateful, chronological CoreSpirit executor. No DOM, network or broker APIs are exposed here. */
 export class CoreSpiritRuntime {
   private readonly dataResolver?: CoreSpiritDataResolver;
+  private intrabarIndexCache = new WeakMap<object, CoreSpiritIntrabarIndex>();
   private marketFrameResolver?: () => CoreSpiritMarketFrame;
   private readonly compiler = new CoreSpiritCompiler();
   private readonly options: { symbol:string; timeframe:string; sourceId:string; scriptRevision:string; maxStepsPerBar:number; timezone:string; stateHistoryLimit:number };
@@ -2558,7 +2559,7 @@ export class CoreSpiritRuntime {
       const rows=intrabarsResolver(request.timeframe,request.symbol);
       if(rows&&typeof (rows as any).then==='function') return finish(null);
       if(!Array.isArray(rows)) return finish(createCoreScriptArray([]));
-      const parentRows=coreSpiritIntrabarsForParent(rows as CoreSpiritIntrabar[],parentTimestamp,this.executionContext.timeframe);
+      const parentRows=this.intrabarsForParent(rows as readonly CoreSpiritIntrabar[],parentTimestamp,this.executionContext.timeframe);
       // Keep a missing field as NaN at that intrabar's index. Filtering it would
       // shift every later lower-timeframe sample and corrupt temporal alignment.
       const bounded=parentRows.map(row=>{
@@ -2598,7 +2599,7 @@ export class CoreSpiritRuntime {
       this.resourceGovernor.recordResolvedData(rows);
       const resolvedRows=rows as CoreSpiritIntrabar[];
       const parentTimestamp=this.toEpoch(bar.timestamp)*1000;
-      const parentRows=coreSpiritIntrabarsForParent(
+      const parentRows=this.intrabarsForParent(
         resolvedRows,parentTimestamp,this.executionContext.timeframe,
       );
       const latest=parentRows.at(-1) as any;
@@ -2965,6 +2966,20 @@ export class CoreSpiritRuntime {
       else if(kind==='webhook' && this.canDispatchConfirmedStrategyEvent()) this.eventRouter.scriptWebhook({scriptId:this.options.sourceId,time,endpoint:typeof args[0]==='string'?args[0]:undefined,payload:{args:typeof args[0]==='string'?args.slice(1):args,barIndex,execution:this.currentOutputSemantics}});
     } catch(error) { if (error instanceof CoreSpiritResourceLimitError || error instanceof CoreSpiritOutputLimitError) throw error; diagnostics.push(`output ${kind} at bar ${barIndex}: ${error instanceof Error?error.message:String(error)}`); }
   }
+  private intrabarsForParent(
+    rows: readonly CoreSpiritIntrabar[],
+    parentOpen: number,
+    parentTimeframe: string,
+  ): CoreSpiritIntrabar[] {
+    const key = rows as object;
+    let index = this.intrabarIndexCache.get(key);
+    if (!index) {
+      index = createCoreSpiritIntrabarIndex(rows);
+      this.intrabarIndexCache.set(key, index);
+    }
+    return coreSpiritIntrabarsForParent(index, parentOpen, parentTimeframe);
+  }
+
   private admitUniqueRequestContext(symbol:string,timeframe:string,field:string,alignment:string):boolean {
     const canonical=this.canonicalDataRequest({symbol,timeframe,field:field as CoreSpiritDataRequest['field'],offset:0});
     const key=JSON.stringify([canonical.symbol,canonical.timeframe,field,alignment]);
