@@ -17,7 +17,7 @@ const bars=[
 ];
 const result=runCoreSpiritPineStrategyBacktest({
  runId:'backtest-run-1',
- artifact:compiled.artifact!,
+ artifact:compiled.artifact,
  dataset:{version:CORE_SPIRIT_MARKET_DATA_VERSION,id:'synthetic-bars-1',symbol:'NSE:TEST',timeframe:'5m',bars,source:'synthetic'},
  defaultQuantity:1,
  config:{slippageBps:0,spreadBps:0,brokeragePerOrder:0,maxParticipationRate:1,allowShort:false},
