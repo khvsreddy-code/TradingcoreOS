@@ -600,7 +600,7 @@ export function validatePineV6BuiltinArguments(
     for (let index = 0; index < argumentTypes.length; index += 1) {
       const expected = candidate.parameters[index] ?? (candidate.parameters.at(-1)?.variadic ? candidate.parameters.at(-1) : undefined);
       const actualType=argumentTypes[index] ?? 'unknown';
-      if (!expected || !typeMatches(actualType,expected.type) || !qualifierMatches(actualType,expected.qualifier)) { valid = false; break; }
+      if (!expected || (actualType !== 'null' || !expected.optional) && (!typeMatches(actualType,expected.type) || !qualifierMatches(actualType,expected.qualifier))) { valid = false; break; }
     }
     if (valid) return Object.freeze({valid:true});
   }
