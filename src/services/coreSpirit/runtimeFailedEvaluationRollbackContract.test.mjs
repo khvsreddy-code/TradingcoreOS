@@ -135,7 +135,7 @@ console.log('CORESPIRIT_FAILED_VISUAL_STATE_ROLLBACK_OK');
 const conditionalVisualSource = [
   '//@version=6',
   'indicator("Forming visual revision rollback")',
-  'if close > 100',
+  'if (close > 100)',
   '    let panel = ui.panel("Conditional UI")',
   '    panel.number("ATR", 14)',
   '    let workspace = app.create("Conditional App")',
