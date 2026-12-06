@@ -17,6 +17,14 @@ assert.equal(registry.getNumberAt(ema, 4), null);
 assert.deepEqual(Array.from(registry.numericSnapshot(ema)), [16, 17, 18, 19]);
 
 registry.begin();
+registry.pushNumber(ema, 21, 4);
+assert.throws(() => registry.begin(), /series transaction is already active/i,
+  'nested begin must fail instead of replacing the active rollback journal');
+registry.rollback();
+assert.equal(registry.getNumberAt(ema, 0), 19,
+  'rejecting a nested begin must preserve the original rollback snapshot');
+
+registry.begin();
 registry.pushNumber(ema, 20, 4);
 assert.equal(registry.getNumberAt(ema, 0), 20);
 registry.rollback();
