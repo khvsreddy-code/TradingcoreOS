@@ -64,8 +64,11 @@ export class CoreSpiritSharedMarketBuffer {
   private columns: Views;
 
   constructor(initialCapacity = 65_536, preferShared = true) {
+    if (!Number.isSafeInteger(initialCapacity) || initialCapacity < 1 || initialCapacity > CORE_SPIRIT_SHARED_MAX_CHART_BARS) {
+      throw new RangeError('CoreSpirit shared market buffer initial capacity must be an integer between 1 and '+CORE_SPIRIT_SHARED_MAX_CHART_BARS+'.');
+    }
     this.shared = preferShared && supportsSharedArrayBuffer();
-    this.capacity = Math.max(256, nextPowerOfTwo(Math.floor(initialCapacity)));
+    this.capacity = Math.max(256, nextPowerOfTwo(initialCapacity));
     this.buffer = allocateBuffer(this.capacity, this.shared);
     this.columns = views(this.buffer, this.capacity);
     this.columns.header[0] = CORE_SPIRIT_SHARED_MARKET_VERSION;
@@ -95,6 +98,16 @@ export class CoreSpiritSharedMarketBuffer {
     dirtyFrom = 0,
     dirtyTo = bars.length,
   ): CoreSpiritSharedMarketDescriptor {
+    if (!Array.isArray(bars)) throw new TypeError('CoreSpirit shared market buffer requires a candle array.');
+    if (bars.length > CORE_SPIRIT_SHARED_MAX_CHART_BARS) {
+      throw new RangeError('CoreSpirit shared market buffer exceeds the maximum of '+CORE_SPIRIT_SHARED_MAX_CHART_BARS+' chart bars.');
+    }
+    if (!Number.isSafeInteger(datasetVersion) || datasetVersion < 0 || datasetVersion > 2_147_483_647) {
+      throw new RangeError('CoreSpirit shared market datasetVersion must be a non-negative 32-bit integer.');
+    }
+    if (!Number.isFinite(dirtyFrom) || !Number.isFinite(dirtyTo) || dirtyTo < dirtyFrom) {
+      throw new RangeError('CoreSpirit shared market dirty range must be finite and ordered.');
+    }
     const resized = bars.length > this.capacity;
     if (resized) {
       // SharedArrayBuffer cannot be grown in place. Replace it before publishing
@@ -161,5 +174,8 @@ export function descriptorTransferables(descriptor: CoreSpiritSharedMarketDescri
 }
 
 export function canUseCoreSpiritSharedMarketBuffer(length: number): boolean {
-  return supportsSharedArrayBuffer() && Number.isFinite(length) && length <= CORE_SPIRIT_SHARED_MAX_CHART_BARS;
+  return supportsSharedArrayBuffer()
+    && Number.isSafeInteger(length)
+    && length >= 0
+    && length <= CORE_SPIRIT_SHARED_MAX_CHART_BARS;
 }
