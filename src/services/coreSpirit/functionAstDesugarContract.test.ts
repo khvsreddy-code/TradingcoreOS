@@ -22,6 +22,27 @@ assert.equal(lowered.ast.body.some(n=>n.type==='return'),false);
 const compiled=new CoreSpiritCompiler().compileSource(source,'function-ast-desugar-contract');
 assert.ok(compiled.ir,compiled.diagnostics.map(d=>d.code+': '+d.message).join('\n'));
 assert.equal(compiled.ir!.entry.instructions.some(i=>i.op==='call'&&(i.name==='doubled'||i.name==='quad')),false);
+const functionCallSiteSource=[
+  'indicator "Function Local History" {',
+  '  fn smooth(value: series<float>) -> series<float> {',
+  '    return ta.ema(value, 3);',
+  '  }',
+  '  let fast = smooth(close);',
+  '  let slow = smooth(open);',
+  '}',
+].join('\\n');
+const functionCallSiteResult=new CoreSpiritCompiler().compileSource(functionCallSiteSource,'function-callsite-history-contract');
+assert.ok(functionCallSiteResult.ir,functionCallSiteResult.diagnostics.map(d=>d.code+': '+d.message).join('\\n'));
+const functionCallSiteInstructions=functionCallSiteResult.ir!.entry.instructions.filter(i=>i.op==='call'&&i.name==='ema');
+assert.equal(functionCallSiteInstructions.length,2,'each inlined function invocation must create its own EMA instruction');
+assert.notEqual(functionCallSiteInstructions[0]!.callId,functionCallSiteInstructions[1]!.callId,
+  'stateful builtins inside user functions must have call-site-local series identity');
+const repeatedFunctionCallSite=new CoreSpiritCompiler().compileSource(functionCallSiteSource,'function-callsite-history-contract');
+assert.deepEqual(
+  repeatedFunctionCallSite.ir!.entry.instructions.filter(i=>i.op==='call'&&i.name==='ema').map(i=>i.callId),
+  functionCallSiteInstructions.map(i=>i.callId),
+  'call-site-local history identities must be deterministic across recompilation');
+
 const callSiteLocalHistory=new CoreSpiritCompiler().compileSource(`fn smoothed(value: number) -> number { return ema(value, 3) }
 plot(smoothed(close))
 plot(smoothed(open))`,'function-callsite-history-contract');
