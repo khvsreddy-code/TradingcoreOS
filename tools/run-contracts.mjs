@@ -81,6 +81,7 @@ const contracts = [
   ['trading-native-plan', ['src/services/coreSpirit/tradingNativePlanContract.test.mjs', true]],
   ['specialized-plan', ['src/services/coreSpirit/specializedPlanContract.test.mjs', true]],
   ['series-registry', ['src/services/coreSpirit/seriesRegistryContract.test.mjs', true]],
+  ['corespirit-state-store-transactions', ['src/services/coreSpirit/stateStoreTransactionContract.test.mjs', true]],
   ['series-backend-dispatcher', ['src/services/coreSpirit/seriesBackendDispatcherContract.test.mjs', true]],
   ['dirty-graph', ['src/services/coreSpirit/dirtyGraphContract.test.mjs', true]],
   ['corespirit-kernel-snapshot-identity', ['src/services/coreSpirit/kernelStateSnapshotsContract.test.mjs', true]],
