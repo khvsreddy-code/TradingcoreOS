@@ -2922,7 +2922,7 @@ export class CoreSpiritRuntime {
         };
         const command=commandByKind[kind];
         const sourceCallId=outputId||('pine-strategy:'+kind+':'+barIndex);
-        const commandArgs=args.slice(1);
+        const commandArgs=[...args];
         const commandPayload=Object.freeze({
           version:1 as const,command,programId:this.options.sourceId,symbol:this.options.symbol,
           timeframe:this.options.timeframe,barIndex,barTimestampMs:Math.trunc(time*1000),
