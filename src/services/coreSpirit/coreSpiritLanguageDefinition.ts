@@ -417,7 +417,7 @@ export const CORE_SPIRIT_LANGUAGE_REQUIREMENTS: readonly CoreSpiritLanguageRequi
     documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
     requiredEvidence:['reference-vm','optimized-vm','historical','realtime','reload'],
     status:'partially_conformant',
-    knownGaps:['Failed-evaluation rollback was added but its latest contract run still needs a green CI confirmation.','Full object and collection-reference rollback semantics remain incomplete.'],
+    knownGaps:['Failed-evaluation rollback was added but its latest contract run still needs a green CI confirmation.','Mutable arrays, maps, sets and plain CoreSpirit records now use alias-preserving transaction snapshots; typed container and every mutation-path edge cases still need differential coverage.'],
   },
   {
     id:'functions-scopes-and-collections',domain:'functions and collections',
@@ -428,7 +428,7 @@ export const CORE_SPIRIT_LANGUAGE_REQUIREMENTS: readonly CoreSpiritLanguageRequi
     documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
     requiredEvidence:['compile','reference-vm','optimized-vm','historical','realtime','benchmark'],
     status:'partially_conformant',
-    knownGaps:['User-defined method declarations, full generic constraints, tuple returns and stable reference semantics across rollback are incomplete.'],
+    knownGaps:['User-defined method declarations, full generic constraints, tuple returns and stable reference semantics across every nested mutation path remain incomplete.'],
   },
   {
     id:'builtin-namespaces',domain:'standard library',
