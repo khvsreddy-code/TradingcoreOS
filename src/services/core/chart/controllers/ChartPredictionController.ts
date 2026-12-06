@@ -80,20 +80,37 @@ export function createChartPredictionController(deps: ChartPredictionControllerD
     // Keep the initial Vela chart graph focused on candles, realtime and studies.
     // Load model metadata and the prediction coordinator only when an overlay is
     // actually requested by the user or workspace configuration.
-    const [predictionModule, coordinatorModule] = await Promise.all([
-      import('../../../predictionEngine'),
-      import('../../../marketData/chartPredictionCoordinator'),
-    ]);
+    let predictionModule: typeof import('../../../predictionEngine');
+    let coordinatorModule: typeof import('../../../marketData/chartPredictionCoordinator');
+    try {
+      [predictionModule, coordinatorModule] = await Promise.all([
+        import('../../../predictionEngine'),
+        import('../../../marketData/chartPredictionCoordinator'),
+      ]);
+    } catch (error) {
+      if (job === predictionJob.current) {
+        console.warn('[TradingCore] Prediction overlay modules could not be loaded; chart output was left unchanged.', error);
+      }
+      return;
+    }
     if (!chart.current || job !== predictionJob.current) return;
     const ids = [...new Set(predictionModelIds)].slice(0, 24);
-    const production = await coordinatorModule.chartPredictionCoordinator.runProduction(
-      chartDatasetKey,
-      dataRevisionRef.current,
-      data,
-      resolvedInstrumentKey,
-      timeframe,
-      ids,
-    );
+    let production: Awaited<ReturnType<typeof coordinatorModule.chartPredictionCoordinator.runProduction>>;
+    try {
+      production = await coordinatorModule.chartPredictionCoordinator.runProduction(
+        chartDatasetKey,
+        dataRevisionRef.current,
+        data,
+        resolvedInstrumentKey,
+        timeframe,
+        ids,
+      );
+    } catch (error) {
+      if (job === predictionJob.current) {
+        console.warn('[TradingCore] Prediction overlay inference failed; chart output was left unchanged.', error);
+      }
+      return;
+    }
     if (!chart.current || job !== predictionJob.current || !production) return;
 
     for (const [index, id] of ids.entries()) {
