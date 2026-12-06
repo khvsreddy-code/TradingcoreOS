@@ -6,8 +6,12 @@ function isTransactionalCollection(value: unknown): value is TransactionalCollec
   if (Array.isArray(value) || value instanceof Map || value instanceof Set) return true;
   if (!value || typeof value !== 'object') return false;
   const record = value as Record<string, unknown>;
-  return (record.kind === 'matrix' || record.kind === 'vector' || record.kind === 'tensor') &&
-    ArrayBuffer.isView(record.data);
+  if ((record.kind === 'matrix' || record.kind === 'vector' || record.kind === 'tensor') &&
+      ArrayBuffer.isView(record.data)) return true;
+  // CoreSpirit UDT/record values are plain data objects. Clone those as well,
+  // while leaving class instances and host-owned objects outside state journaling.
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
 }
 
 /**
@@ -50,7 +54,9 @@ function cloneTransactionalCollection<T>(value: T, clones: WeakMap<object, unkno
   }
 
   const record = value as Record<string, unknown>;
-  const copy: Record<string, unknown> = { ...record };
+  const isTypedCollection = (record.kind === 'matrix' || record.kind === 'vector' || record.kind === 'tensor') &&
+    ArrayBuffer.isView(record.data);
+  const copy: Record<string, unknown> = Object.create(Object.getPrototypeOf(record)) as Record<string, unknown>;
   clones.set(source, copy);
   clones.set(copy, copy);
   for (const key of Object.keys(record)) {
@@ -60,7 +66,9 @@ function cloneTransactionalCollection<T>(value: T, clones: WeakMap<object, unkno
       copy[key] = cloneTransactionalCollection(record[key], clones);
     }
   }
-  return Object.freeze(copy) as T;
+  // Typed collection descriptors are immutable; user-defined CoreSpirit records
+  // remain writable copy-on-write values inside the active transaction.
+  return (isTypedCollection ? Object.freeze(copy) : copy) as T;
 }
 
 export type CoreSpiritCrossState = Record<string, { a: number; b: number }>;
