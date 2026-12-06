@@ -18,6 +18,10 @@ assert.equal(delivered.length,0,'ordinary alerts remain transaction-buffered');
 router.scriptAlertImmediate({scriptId:'s1',time:1,payload:{eventType:'alert',frequency:'all'}});
 assert.equal(delivered.length,0,'per-tick alerts wait until the complete evaluation succeeds');
 assert.equal(router.getPendingCount(),2,'ordinary and immediate alert effects are both transaction-scoped');
+assert.throws(()=>router.beginTransaction('forming-bar:2'),/event transaction .*already active/i,
+  'nested begin must fail rather than discard the existing speculative alerts');
+assert.equal(router.getPendingCount(),2,'rejecting nested begin must preserve every buffered event');
+assert.equal(router.getTransactionId(),'forming-bar:1','the original event transaction remains active');
 router.commitImmediateEvents('forming-bar:1');
 assert.equal(delivered.length,1,'successful forming-bar evaluation flushes per-tick alerts immediately');
 router.rollbackTransaction('forming-bar:1');
