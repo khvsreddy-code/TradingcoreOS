@@ -387,7 +387,7 @@ close(pineMatrixInverse.data[2],-0.2);
 close(pineMatrixInverse.data[3],0.4);
 const identityMatrix=executeCoreSpiritPineMatrixBuiltin('pine.matrix.mult',[pineMatrix,pineMatrixInverse]).value;
 assert.equal(executeCoreSpiritPineMatrixBuiltin('pine.matrix.is_identity',[identityMatrix]).value,true);
-assert.equal(executeCoreSpiritPineMatrixBuiltin('pine.matrix.trace',[identityMatrix]).value,2);
+close(executeCoreSpiritPineMatrixBuiltin('pine.matrix.trace',[identityMatrix]).value,2);
 const matrixCopy=executeCoreSpiritPineMatrixBuiltin('pine.matrix.copy',[pineMatrix]).value;
 executeCoreSpiritPineMatrixBuiltin('pine.matrix.fill',[matrixCopy,5,0,2,0,1]);
 assert.equal(matrixCopy.data[0],5);
