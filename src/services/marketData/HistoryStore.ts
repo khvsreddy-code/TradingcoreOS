@@ -45,6 +45,15 @@ function browserHeapSnapshot(): BrowserHeapSnapshot {
 }
 
 export const PERSISTED_HISTORY_CANDLE_LIMIT = 2_000;
+export const HISTORY_STORE_MAX_MEMORY_BYTES = 128 * 1024 * 1024;
+
+type DetachedHistoryCheckpoint = {
+  data: HistoricalCandle[];
+  updatedAt: number;
+  revision: number;
+  estimatedBytes: number;
+  timer?: ReturnType<typeof setTimeout>;
+};
 const HISTORY_DB_NAME = 'tradingcore-history-cache-v1';
 const HISTORY_DB_STORE = 'datasets';
 export type PersistedHistoryBucket = { key: string; data: HistoricalCandle[]; updatedAt: number; revision: number; target: number };
@@ -130,34 +139,47 @@ export class HistoryStore {
   private readonly hydrations=new Map<string,Promise<HistoricalCandle[]|undefined>>();
   private readonly checkpointTimers=new Map<string,ReturnType<typeof setTimeout>>();
   private readonly retryAttempts=new Map<string,number>();
-  private readonly pendingDetachedCheckpoints=new Map<string,{bucket:Bucket;timer?:ReturnType<typeof setTimeout>}>();
+  private readonly pendingDetachedCheckpoints=new Map<string,DetachedHistoryCheckpoint>();
   private checkpointFailures=0;
   constructor(
     private readonly maxCandles = 50_000,
     private readonly ttlMs = 600_000,
     private readonly maxBuckets = 96,
     private readonly persistence: HistoryPersistenceAdapter = indexedDbHistoryPersistence,
-  ) {}
+    private readonly maxBytes = HISTORY_STORE_MAX_MEMORY_BYTES,
+  ) {
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+      throw new RangeError('HistoryStore maxBytes must be a non-negative safe integer.');
+    }
+  }
   private touch(key:string,bucket:Bucket):Bucket{this.buckets.delete(key);this.buckets.set(key,bucket);return bucket;}
   private snapshotConfirmed(bucket:Bucket):HistoricalCandle[]{
     return bucket.data.filter(isConfirmedHistoryCandle).slice(-PERSISTED_HISTORY_CANDLE_LIMIT).map(row=>({...row}));
   }
-  private queueDetachedCheckpoint(key:string,bucket:Bucket,delayMs=0):void{
-    if(!bucket.dirty||!this.persistence.available())return;
+  private queueDetachedCheckpoint(key:string,snapshot:DetachedHistoryCheckpoint,delayMs=0):void{
     const existing=this.pendingDetachedCheckpoints.get(key);
-    if(existing&&existing.bucket.updatedAt>bucket.updatedAt)return;
+    if(existing&&existing.updatedAt>snapshot.updatedAt)return;
     if(existing?.timer)clearTimeout(existing.timer);
-    const pending:{bucket:Bucket;timer?:ReturnType<typeof setTimeout>}={bucket};
+    const pending:DetachedHistoryCheckpoint={...snapshot};
     pending.timer=setTimeout(()=>{
       this.pendingDetachedCheckpoints.delete(key);
-      void this.writeDetachedSnapshot(key,bucket);
+      void this.writeDetachedSnapshot(key,pending);
     },Math.max(0,delayMs));
     this.pendingDetachedCheckpoints.set(key,pending);
   }
   private persistDetached(key:string,bucket:Bucket):void{
-    // Snapshotting the persisted window is deferred until after the live
-    // mutation/eviction stack has returned.
-    this.queueDetachedCheckpoint(key,bucket);
+    if(!bucket.dirty||!this.persistence.available())return;
+    // Retain only the bounded confirmed recovery window. Never keep the
+    // evicted 50k-row live bucket alive while an IndexedDB retry is pending.
+    const data=this.snapshotConfirmed(bucket);
+    if(!data.length)return;
+    const snapshot:DetachedHistoryCheckpoint={
+      data,
+      updatedAt:bucket.updatedAt,
+      revision:bucket.checkpointRevision,
+      estimatedBytes:estimateCandleRowsBytes(data),
+    };
+    this.queueDetachedCheckpoint(key,snapshot);
   }
   private enqueuePersistenceWrite(key:string,data:HistoricalCandle[],updatedAt:number,revision:number):Promise<boolean|null>{
     const previous=this.persistenceWrites.get(key);
@@ -167,33 +189,39 @@ export class HistoryStore {
     void task.then(()=>{if(this.persistenceWrites.get(key)===task)this.persistenceWrites.delete(key);});
     return task;
   }
-  private writeDetachedSnapshot(key:string,bucket:Bucket):Promise<boolean>{
+  private writeDetachedSnapshot(key:string,snapshot:DetachedHistoryCheckpoint):Promise<boolean>{
     if(!this.persistence.available()){
-      this.pendingDetachedCheckpoints.set(key,{bucket});
+      this.pendingDetachedCheckpoints.set(key,{...snapshot,timer:undefined});
       return Promise.resolve(false);
     }
-    const data=this.snapshotConfirmed(bucket);
-    if(!data.length)return Promise.resolve(true);
-    return this.enqueuePersistenceWrite(key,data,bucket.updatedAt,bucket.checkpointRevision).then(result=>{
+    if(!snapshot.data.length)return Promise.resolve(true);
+    return this.enqueuePersistenceWrite(key,snapshot.data,snapshot.updatedAt,snapshot.revision).then(result=>{
       if(result===true){this.retryAttempts.delete(key);return true;}
-      if(result===null){this.pendingDetachedCheckpoints.set(key,{bucket});return false;}
+      if(result===null){
+        this.pendingDetachedCheckpoints.set(key,{...snapshot,timer:undefined});
+        return false;
+      }
       this.checkpointFailures+=1;
       const attempts=(this.retryAttempts.get(key)??0)+1;
       this.retryAttempts.set(key,attempts);
       const delay=Math.min(HISTORY_CHECKPOINT_RETRY_MAX_MS,HISTORY_CHECKPOINT_RETRY_BASE_MS*2**Math.min(8,attempts-1));
-      this.queueDetachedCheckpoint(key,bucket,delay);
+      this.queueDetachedCheckpoint(key,snapshot,delay);
       return false;
     });
   }
   private trimBuckets():void{
-    while(this.buckets.size>Math.max(1,this.maxBuckets)){
+    let residentBytes=0;
+    for(const bucket of this.buckets.values())residentBytes+=bucket.estimatedBytes;
+    while(this.buckets.size>Math.max(1,this.maxBuckets)||residentBytes>this.maxBytes){
       const oldest=this.buckets.entries().next().value as [string,Bucket]|undefined;
       if(!oldest)break;
-      if(oldest[1].dirty)this.persistDetached(oldest[0],oldest[1]);
-      const timer=this.checkpointTimers.get(oldest[0]);
+      const [key,bucket]=oldest;
+      if(bucket.dirty)this.persistDetached(key,bucket);
+      const timer=this.checkpointTimers.get(key);
       if(timer)clearTimeout(timer);
-      this.checkpointTimers.delete(oldest[0]);
-      this.buckets.delete(oldest[0]);
+      this.checkpointTimers.delete(key);
+      this.buckets.delete(key);
+      residentBytes=Math.max(0,residentBytes-bucket.estimatedBytes);
     }
   }
   key(broker:string,symbol:string,timeframe:string){return `${broker.toLowerCase()}:${symbol}:${timeframe}`;}
@@ -361,7 +389,7 @@ export class HistoryStore {
       if(pending.timer)clearTimeout(pending.timer);
       this.pendingDetachedCheckpoints.delete(key);
     }
-    const detachedResults=detached.map(([key,pending])=>this.writeDetachedSnapshot(key,pending.bucket));
+    const detachedResults=detached.map(([key,pending])=>this.writeDetachedSnapshot(key,pending));
     const keys=[...this.buckets.entries()].filter(([,bucket])=>bucket.dirty).map(([key])=>key);
     const residentResults=keys.map(key=>{
       const timer=this.checkpointTimers.get(key);
@@ -380,10 +408,17 @@ export class HistoryStore {
       objectCacheEstimatedBytes+=bucket.estimatedBytes;
       if(bucket.dirty)dirtyBuckets+=1;
     }
+    let detachedCheckpointCandles=0,detachedCheckpointBytes=0;
+    for(const checkpoint of this.pendingDetachedCheckpoints.values()){
+      detachedCheckpointCandles+=checkpoint.data.length;
+      detachedCheckpointBytes+=checkpoint.estimatedBytes;
+    }
     const heap=browserHeapSnapshot();
     return Object.freeze({
       buckets:this.buckets.size,candleCount,
-      estimatedBytes:objectCacheEstimatedBytes,objectCacheEstimatedBytes,
+      estimatedBytes:objectCacheEstimatedBytes+detachedCheckpointBytes,objectCacheEstimatedBytes,
+      detachedCheckpointCandles,detachedCheckpointBytes,maxMemoryBytes:this.maxBytes,
+      residentMemoryBudgetExceeded:objectCacheEstimatedBytes>this.maxBytes,
       typedArrayBytes:0,
       heapUsedBytes:heap.usedJSHeapSize,heapTotalBytes:heap.totalJSHeapSize,heapLimitBytes:heap.jsHeapSizeLimit,
       dirtyBuckets,inFlightWrites:this.inFlightCheckpoints.size,
