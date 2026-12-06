@@ -55,4 +55,42 @@ assert.equal(eviction.stats().detachedCheckpoints,1);
 assert.equal(evictionDb.has('fyers:NSE:EVICT-OLD:1m'),false,'eviction does not synchronously persist rows');
 assert.equal(await eviction.flushDirty(),true);
 assert.equal(evictionDb.has('fyers:NSE:EVICT-OLD:1m'),true,'detached confirmed history remains recoverable locally');
+
+const byteBudget=new HistoryStore(20,600_000,4,evictionAdapter,500);
+byteBudget.set('fyers','NSE:BYTE-A','1m',[candle(20,120)],20);
+byteBudget.set('fyers','NSE:BYTE-B','1m',[candle(21,121)],20);
+assert.ok(byteBudget.stats().objectCacheEstimatedBytes<=500,'resident candle objects stay within the configured byte ceiling');
+byteBudget.get('fyers','NSE:BYTE-A','1m'); // Touch A so B becomes the least-recently-used bucket.
+byteBudget.set('fyers','NSE:BYTE-C','1m',[candle(22,122)],20);
+assert.ok(byteBudget.get('fyers','NSE:BYTE-A','1m'),'recently used history survives byte-pressure eviction');
+assert.equal(byteBudget.get('fyers','NSE:BYTE-B','1m'),undefined,'the least-recently-used bucket is evicted when aggregate bytes exceed the budget');
+assert.ok(byteBudget.stats().objectCacheEstimatedBytes<=byteBudget.stats().maxMemoryBytes);
+assert.equal(byteBudget.stats().residentMemoryBudgetExceeded,false);
+
+// The detached recovery queue must retain only the persisted (2,000-row)
+// confirmed window, never the original oversized live bucket.
+const compactDb=new Map<string,{key:string;data:HistoricalCandle[];updatedAt:number;revision:number;target:number}>();
+const compactAdapter={
+  available:()=>true,
+  async read(key:string){return compactDb.get(key);},
+  async write(key:string,data:HistoricalCandle[],updatedAt:number,revision:number){
+    compactDb.set(key,{key,data:data.map(row=>({...row})),updatedAt,revision,target:2_000});return true;
+  },
+  clear(){compactDb.clear();},
+};
+const compact=new HistoryStore(3_000,600_000,4,compactAdapter,128*1024);
+const oversizedConfirmed=Array.from({length:2_500},(_,index)=>({...candle(index,100+index),confirmed:true,phase:'confirmed'} as HistoricalCandle));
+compact.set('fyers','NSE:COMPACT-EVICT','1m',oversizedConfirmed,3_000);
+assert.equal(compact.get('fyers','NSE:COMPACT-EVICT','1m'),undefined,
+  'a single oversized bucket must be evicted rather than violating the store-wide byte budget');
+assert.equal(compact.stats().detachedCheckpoints,1);
+assert.equal(compact.stats().detachedCheckpointCandles,2_000,
+  'detached persistence must retain only the bounded confirmed recovery window');
+assert.ok(compact.stats().detachedCheckpointBytes>0);
+assert.equal(compact.stats().residentMemoryBudgetExceeded,false);
+assert.equal(await compact.flushDirty(),true,'compact detached history remains flushable after its live bucket is evicted');
+assert.equal(compactDb.get('fyers:NSE:COMPACT-EVICT:1m')?.data.length,2_000);
+assert.equal(compact.stats().detachedCheckpoints,0);
+assert.equal(compact.stats().detachedCheckpointCandles,0);
+
 console.log('HISTORY_STORE_PERSISTENCE_LIFECYCLE_OK');
