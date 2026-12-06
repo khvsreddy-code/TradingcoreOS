@@ -138,6 +138,13 @@ for (const [route, rootKey] of Object.entries(routeRoots)) {
   const target = targets[route];
   console.log(`  ${route}: ${totals.gzipKb.toFixed(1)} KB gzip across ${totals.files.size} unique JS files`);
   if (route === 'workspace') console.log(`    workspace graph files: ${[...totals.files].sort().join(', ')}`);
+  if (route === 'chart') {
+    const chartAssetDetails = [...totals.files].map((file) => {
+      const source = fs.readFileSync(path.join(distDir, file));
+      return { file, gzipKb: gzipSync(source, { level: 9 }).length / 1024 };
+    }).sort((left, right) => right.gzipKb - left.gzipKb);
+    console.log('    chart graph files (largest first): ' + chartAssetDetails.map(item => item.file + ' (' + item.gzipKb.toFixed(1) + ' KB gzip)').join(', '));
+  }
   if (target && totals.gzipKb > target) {
     console.log(`    optimization target: ${target} KB gzip (hard budget: ${budget} KB)`);
   }
