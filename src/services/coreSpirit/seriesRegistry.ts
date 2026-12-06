@@ -103,6 +103,9 @@ export class CoreSpiritSeriesRegistry {
   }
 
   begin(): void {
+    if (this.activeTransaction) {
+      throw new Error('CoreSpirit series transaction is already active; nested begin would discard rollback history.');
+    }
     this.numericJournal.clear();
     this.valueJournal.clear();
     this.activeTransaction = true;
