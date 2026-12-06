@@ -130,7 +130,7 @@ const trailing=runStrategySimulation({
  ],
  config:{slippageBps:0,spreadBps:0,brokeragePerOrder:0,maxParticipationRate:1,allowShort:true},
 });
-const trailingFill=trailing.ledger.find(event=>event.eventType==='protective_exit'&&event.orderId==='pine-exit:trailing-exit');
+const trailingFill=trailing.ledger.find(event=>event.eventType==='protective_exit'&&event.orderId==='trailing-exit-order');
 assert.equal(trailingFill?.fillPrice,108,
  'a trailing stop activates at the configured favourable threshold, updates after the activation candle, and fills on a later candle');
 assert.equal(trailingFill?.details?.tag,'trailing-stop');
