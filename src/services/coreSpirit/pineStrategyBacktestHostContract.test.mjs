@@ -25,7 +25,7 @@ const result=runCoreSpiritPineStrategyBacktest({
 assert.equal(result.hostRun.identity.mode,'backtest');
 assert.equal(result.hostRun.identity.target,'backtest');
 assert.ok(result.hostRun.outputs.some(output=>output.kind==='event'&&output.name==='strategy.entry'));
-assert.ok(result.simulation.ledger.some(event=>event.eventType==='fill'));
+assert.ok(result.simulation.ledger.some(event=>event.eventType==='fill'),JSON.stringify({actions:result.actions,ledger:result.simulation.ledger,diagnostics:result.diagnostics,strategyOutputs:result.hostRun.outputs.filter(output=>output.kind==='event'&&String(output.name).startsWith('strategy.'))}));
 assert.equal(result.simulation.executionAuthority,'simulation-only');
 assert.ok(result.metrics,'the end-to-end backtest returns performance analytics');
 assert.equal(result.diagnostics.length,0);
