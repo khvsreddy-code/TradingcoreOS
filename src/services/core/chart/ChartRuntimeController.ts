@@ -203,7 +203,7 @@ export function createChartRuntimeController(deps:ChartRuntimeControllerDeps){
         timeframe:deps.timeframe,chartMarketKey:chartMarketKey(deps.brokerId,deps.resolvedInstrumentKey),computeIntervalMs:50,
         onLegacyIndicatorTick:(data,bucketChanged)=>{
           if(!hasRequiredIndicatorHistory(data.length))return;
-          if(deps.indicatorsRef.current.some(x=>x.enabled&&!isIncrementalIndicatorSupported(x.kind)))chartIndicatorController.renderStudies(data,true);
+          if(deps.indicatorsRef.current.some(x=>x.enabled&&!isIncrementalIndicatorSupported(x.kind)))void chartIndicatorController.renderStudies(data,true);
           void bucketChanged;
         },
         onIndicatorWorker:(data,bucketChanged)=>{
@@ -268,7 +268,7 @@ export function createChartRuntimeController(deps:ChartRuntimeControllerDeps){
         try{
           if (hasRequiredIndicatorHistory(data.length)) {
             // Keep the last committed worker series visible until this history revision commits.
-            chartIndicatorController.renderStudies(data,true);
+            void chartIndicatorController.renderStudies(data,true);
             chartIndicatorController.requestIndicatorWorker(data);
           } else {
             // Keep the candle view responsive while required history is loading.
