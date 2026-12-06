@@ -25,6 +25,12 @@ const result=runCoreSpiritPineStrategyBacktest({
 assert.equal(result.hostRun.identity.mode,'backtest');
 assert.equal(result.hostRun.identity.target,'backtest');
 assert.ok(result.hostRun.outputs.some(output=>output.kind==='event'&&output.name==='strategy.entry'));
+const entryEnvelope=result.hostRun.outputs.find(output=>output.kind==='event'&&output.name==='strategy.entry')?.metadata?.coreSpiritStrategyCommand;
+const exitEnvelope=result.hostRun.outputs.find(output=>output.kind==='event'&&output.name==='strategy.exit')?.metadata?.coreSpiritStrategyCommand;
+assert.deepEqual(entryEnvelope?.args,['Long','long',1],
+  'the strategy simulator envelope must preserve the entry ID before direction and quantity');
+assert.deepEqual(exitEnvelope?.args,['Protect','Long',1,null,null,101,null,98],
+  'the strategy simulator envelope must preserve every exit argument and its positional meaning');
 assert.ok(result.simulation.ledger.some(event=>event.eventType==='fill'),JSON.stringify({actions:result.actions,ledger:result.simulation.ledger,diagnostics:result.diagnostics,strategyOutputs:result.hostRun.outputs.filter(output=>output.kind==='event'&&String(output.name).startsWith('strategy.'))}));
 assert.equal(result.simulation.executionAuthority,'simulation-only');
 assert.ok(result.metrics,'the end-to-end backtest returns performance analytics');
