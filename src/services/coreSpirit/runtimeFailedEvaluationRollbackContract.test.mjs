@@ -133,19 +133,20 @@ assert.deepEqual(visualRuntime.getWorkspaceState(),{
 console.log('CORESPIRIT_FAILED_VISUAL_STATE_ROLLBACK_OK');
 
 const conditionalVisualSource = [
-  '//@version=6',
-  'indicator("Forming visual revision rollback")',
-  'if (close > 100) {',
-  '  let panel = ui.panel("Conditional UI");',
-  '  panel.number("ATR", 14);',
-  '  let workspace = app.create("Conditional App");',
-  '  app.chart("conditional");',
-  '  visual.line("conditional-line", time, close, time, close);',
+  'edition@1.2',
+  'indicator "Forming visual revision rollback" {',
+  '  if (close > 100) {',
+  '    let panel = ui.panel("Conditional UI");',
+  '    panel.number("ATR", 14);',
+  '    let workspace = app.create("Conditional App");',
+  '    app.chart("conditional");',
+  '    visual.line("conditional-line", time, close, time, close);',
+  '  }',
+  '  plot(close);',
   '}',
-  'plot(close)',
 ].join('\n');
 const conditionalVisualCompiled = new CoreSpiritCompiler().compileSource(
-  conditionalVisualSource,'forming-visual-revision-rollback',{frontend:'pine-v6'}
+  conditionalVisualSource,'forming-visual-revision-rollback'
 );
 assert.ok(conditionalVisualCompiled.ir,
   conditionalVisualCompiled.diagnostics.map(item=>item.code+': '+item.message).join('\n'));
