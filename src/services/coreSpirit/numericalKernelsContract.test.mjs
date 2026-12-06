@@ -494,7 +494,7 @@ const statsSource=[
   'let spread = stats.stdev([1, 2, 3, 4])',
   'let pearson = stats.correlation([1, 2, 3], [2, 4, 6])',
   'let probability = stats.normal_cdf(1.96)',
-].join('\\n');
+].join('\n');
 const statsAst=new CoreSpiritParser(statsSource).parse();
 const statsCompiled=new CoreSpiritCompiler().compile(statsAst,'corespirit-stats-runtime');
 assert.deepEqual(statsCompiled.diagnostics.filter(item=>item.severity==='error'),[],
@@ -537,7 +537,7 @@ const timeSource=[
   'let hourValue = time.hour()',
   'let marketDate = time.market_date()',
   'let tradingDay = time.is_trading_day()',
-].join('\\n');
+].join('\n');
 const timeAst=new CoreSpiritParser(timeSource).parse();
 const timeCompiled=new CoreSpiritCompiler().compile(timeAst,'corespirit-time-runtime');
 assert.deepEqual(timeCompiled.diagnostics.filter(item=>item.severity==='error'),[],
