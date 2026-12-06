@@ -86,6 +86,9 @@ For every namespace and applicable stateful function, conformance fixtures must 
 
 A namespace status is intentionally more conservative than the status of an individual builtin. Some functions can be implemented and useful while the namespace as a whole remains partially conformant or host-limited.
 
+Function state identity is also call-site scoped. When a pure CoreSpirit function is lowered into the canonical IR, stateful calls inside its body receive a deterministic identity derived from the complete static invocation path. Two calls to the same function from different source locations therefore own separate EMA/rolling-kernel history instead of sharing the function-definition span. This is not yet a general runtime call-frame implementation: recursive functions, effectful function bodies, dynamic scope, overload resolution and per-iteration call frames remain separate language workstreams.
+
+
 
 ## 8. Visual output
 
