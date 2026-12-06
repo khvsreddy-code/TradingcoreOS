@@ -1,11 +1,11 @@
-import { Profiler, useEffect, useRef, useState } from 'react';
+import { lazy, Profiler, Suspense, useEffect, useRef, useState } from 'react';
 import { X, UserRound, Plus, Copy, Share2, Maximize2, Minimize2, Camera, LayoutGrid, ArrowLeftRight } from 'lucide-react';
 import { loadVelaWorkspace, registerVelaWorkspaceLayouts } from './services/core/chart/velaWorkspaceLoader';
 import { createTcoVelaDataProvider, prewarmTcoVelaHistory, subscribeTcoVelaChartStatus, tcoVelaPerformanceKey, type TcoVelaChartStatusSnapshot } from './TcoVelaDataProvider';
 import { LazyCoreSpiritVelaEngine } from './services/coreSpirit/coreSpiritVelaEngineLoader';
-import { BrokerSettingsModal } from './components/brokers/BrokerSettingsModal';
 import { TerminalIndicatorLibraryHost } from './components/workspace/TerminalIndicatorLibraryModal';
 import { FyersConnectionPrompt } from './components/brokers/FyersConnectionPrompt';
+const LazyBrokerSettingsModal = lazy(() => import('./components/brokers/BrokerSettingsModal').then(module => ({ default: module.BrokerSettingsModal })));
 import { hasValidFyersSession } from './services/marketData/yahooFallback';
 import { tradingCoreRuntime } from './services/runtime/TradingCoreRuntime';
 import { applySavedTcoVelaAppearance, persistActiveTcoVelaSavedWorkspace, persistCurrentTcoVelaAppearance } from './services/core/chart/tcoVelaChrome';
@@ -1421,10 +1421,12 @@ const browserRuntimeMetrics = useRef({
         <TerminalIndicatorLibraryHost />
         <FyersConnectionPrompt floating onConnect={() => setBrokerStatusOpen(true)} />
         {brokerStatusOpen && (
-          <BrokerSettingsModal
-            isOpen={brokerStatusOpen}
-            onClose={() => setBrokerStatusOpen(false)}
-          />
+          <Suspense fallback={null}>
+            <LazyBrokerSettingsModal
+              isOpen={brokerStatusOpen}
+              onClose={() => setBrokerStatusOpen(false)}
+            />
+          </Suspense>
         )}
       </div>
     </Profiler>
