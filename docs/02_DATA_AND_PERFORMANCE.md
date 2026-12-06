@@ -31,7 +31,7 @@ render rate       requestAnimationFrame (display refresh ceiling)
 Vela renderer
 ```
 
-A market tick must never directly trigger a React render or a full chart render. The market plane may ingest every tick; compute consumes the newest pending state; the renderer consumes at most one latest patch per animation frame. `ChartStore` therefore keeps mutable tick-hot state and creates an immutable UI snapshot only at the UI frame boundary.
+A market tick must never directly trigger a React render or a full chart render. The market plane may ingest every tick; compute consumes the newest pending state; the renderer consumes at most one latest patch per animation frame. Legacy indicators that do not yet have an incremental implementation are isolated behind a lazy-loaded fallback and recomputed only at bar boundaries; supported indicators remain on the shared incremental worker path. `ChartStore` therefore keeps mutable tick-hot state and creates an immutable UI snapshot only at the UI frame boundary.
 
 ## Market tick ring buffer
 
@@ -58,7 +58,10 @@ The ring is bounded (8,192 samples by default), so bursty feeds do not create an
 - Initial chart load: **5,000 candles**.
 - Older left-edge page: **5,000 candles**.
 - Fyers history request cap: **5,000 candles**.
-- Maximum retained history: **50,000 candles**.
+- Maximum retained history: **50,000 candles per resident dataset bucket**.
+- The shared in-memory `HistoryStore` has a **128 MiB estimated object-row budget** across resident buckets and uses least-recently-used eviction under either byte or bucket-count pressure. This estimate is deliberately separate from browser heap telemetry and typed-array accounting.
+- Evicted dirty buckets retain only the latest **2,000 confirmed candles** in detached persistence snapshots; the retry queue must not retain the original full 50,000-row bucket.
+- Per-bucket candle count and shared chart data-plane limits remain independent guards; the runtime reports resident bytes and detached-checkpoint bytes separately.
 - Identical history requests are cached and single-flight deduplicated.
 - Older history is fetched on demand instead of preloading 50k bars.
 
