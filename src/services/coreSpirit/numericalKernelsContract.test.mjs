@@ -440,7 +440,7 @@ const matrixMapSource=[
   'let mappedValue = map.get(mapId, "x")',
   'let mapKeys = map.keys(mapId)',
   'let mapSize = map.size(mapId)',
-].join('\\n');
+].join('\n');
 const matrixMapAst=new CoreSpiritParser(matrixMapSource).parse();
 const matrixMapCompiled=new CoreSpiritCompiler().compile(matrixMapAst,'pine-matrix-map-runtime',{frontend:'pine-v6'});
 assert.deepEqual(matrixMapCompiled.diagnostics.filter(item=>item.severity==='error'),[],
