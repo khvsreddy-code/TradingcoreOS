@@ -3,6 +3,7 @@ import { CoreSpiritCompiler } from './compiler.ts';
 import { CoreSpiritParser } from './parser.ts';
 import { desugarCoreSpiritFunctions } from './functionDesugar.ts';
 import { parseWithCoreSpiritFrontend } from './frontends.ts';
+import type { CoreSpiritIrInstruction } from './ir.ts';
 const source=`fn doubled(value: number) -> number {
  let result = value * 2
  return result
@@ -33,13 +34,13 @@ const functionCallSiteSource=[
 ].join('\n');
 const functionCallSiteResult=new CoreSpiritCompiler().compileSource(functionCallSiteSource,'function-callsite-history-contract');
 assert.ok(functionCallSiteResult.ir,functionCallSiteResult.diagnostics.map(d=>d.code+': '+d.message).join('\n'));
-const functionCallSiteInstructions=functionCallSiteResult.ir!.entry.instructions.filter(i=>i.op==='call'&&i.name==='ema');
+const functionCallSiteInstructions=functionCallSiteResult.ir!.entry.instructions.filter((i):i is Extract<CoreSpiritIrInstruction,{op:'call'}>=>i.op==='call'&&i.name==='ema');
 assert.equal(functionCallSiteInstructions.length,2,'each inlined function invocation must create its own EMA instruction');
 assert.notEqual(functionCallSiteInstructions[0]!.callId,functionCallSiteInstructions[1]!.callId,
   'stateful builtins inside user functions must have call-site-local series identity');
 const repeatedFunctionCallSite=new CoreSpiritCompiler().compileSource(functionCallSiteSource,'function-callsite-history-contract');
 assert.deepEqual(
-  repeatedFunctionCallSite.ir!.entry.instructions.filter(i=>i.op==='call'&&i.name==='ema').map(i=>i.callId),
+  repeatedFunctionCallSite.ir!.entry.instructions.filter((i):i is Extract<CoreSpiritIrInstruction,{op:'call'}>=>i.op==='call'&&i.name==='ema').map(i=>i.callId),
   functionCallSiteInstructions.map(i=>i.callId),
   'call-site-local history identities must be deterministic across recompilation');
 
