@@ -420,7 +420,38 @@ export function analyzeCoreSpirit(ast:CoreSpiritAst, options:CoreSpiritSemanticO
             report(n,validation.message ?? ("Invalid arguments for " + definition.qualifiedName),validation.code ?? 'PINE_BUILTIN_ARGUMENTS');
             return 'unknown';
           }
-          return (definition.overloads[0]?.returnType ?? 'unknown') as CoreSpiritType;
+          const declaredReturnType = definition.overloads[0]?.returnType ?? 'unknown';
+          if (definition.namespace === 'array') {
+            const arrayElementType = (value: string | undefined): CoreSpiritType | undefined =>
+              value?.startsWith('array<') && value.endsWith('>')
+                ? value.slice(6, -1) as CoreSpiritType
+                : undefined;
+            const elementFromArrayArgument = (): CoreSpiritType | undefined => {
+              const index = definition.overloads[0]?.parameters.findIndex(parameter => parameter.type === 'array') ?? -1;
+              return index >= 0 ? arrayElementType(argumentTypes[index]) : undefined;
+            };
+            if (n.member === 'from') {
+              const concrete = argumentTypes.filter(type => type !== 'unknown' && type !== 'na' && type !== 'null');
+              const elementType = concrete.length === 0
+                ? 'unknown'
+                : concrete.every(isNumericType)
+                  ? 'number'
+                  : concrete.every(type => type === concrete[0])
+                    ? concrete[0]!
+                    : 'unknown';
+              return `array<${elementType}>` as CoreSpiritType;
+            }
+            if (n.member === 'new') {
+              return `array<${argumentTypes[1] ?? 'unknown'}>` as CoreSpiritType;
+            }
+            if (declaredReturnType === 'T') {
+              return elementFromArrayArgument() ?? 'unknown';
+            }
+            if (declaredReturnType === 'array<T>') {
+              return `array<${elementFromArrayArgument() ?? 'unknown'}>` as CoreSpiritType;
+            }
+          }
+          return declaredReturnType as CoreSpiritType;
         }
         if (n.target.type==='identifier' && ['broker','execution'].includes(n.target.name) && ['placeOrder','place_order','submitOrder','submit_order'].includes(n.member)) {
           report(n,'Direct broker/execution submission is not a CoreSpirit capability. Emit order-intent and let the host execution authority perform an explicitly authorized action.','CAPABILITY_LIVE_ORDER_HOST_ONLY');
