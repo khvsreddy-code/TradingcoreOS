@@ -7,9 +7,15 @@ import {
   CORE_SPIRIT_SEMANTIC_CONFORMANCE_DIMENSIONS,
   validateCoreSpiritNativeLanguageSurface,
 } from './nativeLanguageSurface.ts';
-import {CORE_SPIRIT_LIBRARY_NAMESPACE_ENTRIES} from './standardLibraryNamespaces.ts';
+import {CORE_SPIRIT_LIBRARY_NAMESPACE_ENTRIES,resolveCoreSpiritLibraryCall} from './standardLibraryNamespaces.ts';
 
 assert.deepEqual(validateCoreSpiritNativeLanguageSurface(),[]);
+const qualifiedNames=CORE_SPIRIT_LIBRARY_NAMESPACE_ENTRIES.map(entry=>entry.qualifiedName);
+assert.equal(new Set(qualifiedNames).size,qualifiedNames.length,
+  'namespace-qualified builtin names must be unique so later entries cannot silently shadow canonical semantics');
+assert.equal(resolveCoreSpiritLibraryCall('stats','mean')?.entry.canonicalBuiltin,'stats.mean',
+  'stats.mean must preserve its descriptive-statistics runtime name rather than shadowing the rolling-series mean');
+
 const requiredNamespaces=['ta','math','array','matrix','map','str','color','input','request','time','syminfo','timeframe','barstate','strategy','log'];
 assert.deepEqual(CORE_SPIRIT_NATIVE_NAMESPACE_REQUIREMENTS.map(item=>item.namespace),requiredNamespaces,
   'every requested standard namespace must have an explicit maturity record');
