@@ -107,6 +107,9 @@ export class CoreSpiritStateStore {
   }
 
   beginRealtimeTransaction(): void {
+    if (this.persistentJournal !== undefined || this.series.hasActiveTransaction()) {
+      throw new Error('CoreSpirit realtime state transaction is already active; nested begin is not allowed.');
+    }
     this.series.begin();
     this.persistentJournal = new Map();
     this.transactionClones = new WeakMap();
