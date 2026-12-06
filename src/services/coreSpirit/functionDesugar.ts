@@ -150,7 +150,7 @@ export function desugarCoreSpiritFunctions(ast:CoreSpiritAst):CoreSpiritFunction
           returned=true;
           const foundEffect=effect(statement.expression);
           if(foundEffect)report(diagnostics,statement,'FUNCTION_SIDE_EFFECT',`Pure function '${node.name}' cannot return effectful operation '${foundEffect}'.`);
-          result=expand(statement.expression,bindings,[...stack,node.name],depth+1);
+          result=expand(statement.expression,bindings,[...stack,node.name],depth+1,functionInvocationPath);
           continue;
         }
         if(statement.type==='expressionStatement'){
