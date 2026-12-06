@@ -5,6 +5,9 @@ const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const runtime = read('./services/core/chart/ChartRuntimeController.ts');
 const indicator = read('./services/core/chart/controllers/ChartIndicatorController.ts');
 const workspace = read('./LiveTradingWorkspace.tsx');
+const liveChart = read('./components/workspace/LiveChart.tsx');
+const prediction = read('./services/core/chart/controllers/ChartPredictionController.ts');
+const hasRuntimeStaticImport = (source, modulePath) => source.split(';').some(statement => /^\s*import\s+(?!type\b)/.test(statement) && statement.includes(modulePath));
 
 const snapshotStart = runtime.indexOf('const applySnapshot=(event:any)=>{');
 const snapshotEnd = runtime.indexOf('const interactionController=', snapshotStart);
@@ -26,15 +29,16 @@ assert.ok(indicator.includes('const activeIds=new Set(nextIndicators.filter(item
 assert.ok(indicator.includes('workerSeriesMap.delete(id)'), 'removed worker series must be removed from the worker output registry');
 assert.ok(indicator.includes('if(!preserveWorkerSeries){indicatorFillMap.forEach'), 'worker band fills must survive a history refresh with their series');
 assert.ok(indicator.includes('indicatorFillMap.delete(id)'), 'disabled worker indicators must release retained band fills');
-assert.ok(indicator.includes("import('../../../marketData/indicatorEngine')"), 'legacy indicator fallback must be code-split from the initial chart bundle');
-assert.ok(!indicator.includes("import {\\n  advancedIndicatorModel"), 'the legacy indicator engine must not be a runtime static dependency (type-only imports are erased)');
+assert.ok(indicator.includes("import('../../../marketData/indicatorEngine')"), 'legacy indicator fallback must be loaded on demand');
+assert.ok(!hasRuntimeStaticImport(indicator, '../../../marketData/indicatorEngine'), 'legacy indicator engine must not be a runtime static dependency (erased type-only imports are allowed)');
 assert.ok(indicator.includes('renderStudies=async'), 'legacy fallback rendering must be asynchronous and revision-fenced while its module loads');
-assert.ok(prediction.includes("import('../../../predictionEngine')"), 'prediction model metadata must be deferred until a prediction overlay is requested');
+assert.ok(prediction.includes("from '../../../predictionModelCatalog'"), 'chart prediction metadata must use the lightweight catalog');
 assert.ok(prediction.includes("import('../../../marketData/chartPredictionCoordinator')"), 'prediction orchestration must be deferred until a prediction overlay is requested');
-assert.ok(!/^\\s*import\\s+(?!type\\b)[^;\\n]*from\\s+['"](?:\.\.\/)+predictionEngine['"]/m.test(prediction), 'prediction engine must not be a static chart dependency');
-assert.ok(!/^\\s*import\\s+(?!type\\b)[^;\\n]*from\\s+['"](?:\.\.\/)+chartPredictionCoordinator['"]/m.test(prediction), 'prediction coordinator must not be a static chart dependency');
+assert.ok(!hasRuntimeStaticImport(prediction, '../../../marketData/chartPredictionCoordinator'), 'prediction coordinator must not be a static chart dependency');
+assert.ok(liveChart.includes("from '../../services/predictionModelPreferences'"), 'chart UI must use lightweight prediction preferences');
+assert.ok(!hasRuntimeStaticImport(liveChart, '../../services/predictionEngine'), 'chart UI must not pull prediction inference into its initial bundle');
 assert.ok(workspace.includes("lazy(() => import('./components/brokers/BrokerSettingsModal')"), 'broker settings code must be loaded only when its modal is opened');
-assert.ok(!/^\\s*import\\s+(?!type\\b)[^;\\n]*from\\s+['"]\.\/components\/brokers\/BrokerSettingsModal['"]/m.test(workspace), 'broker settings must not be in the initial live chart module graph');
+assert.ok(!hasRuntimeStaticImport(workspace, './components/brokers/BrokerSettingsModal'), 'broker settings must not be in the initial live chart module graph');
 assert.ok(snapshotHandler.includes('snapshot.columns?.time.length'), 'columnar history must not be reported as empty during a broker status error');
 
 const workerStart = indicator.indexOf('const requestIndicatorWorker=');
