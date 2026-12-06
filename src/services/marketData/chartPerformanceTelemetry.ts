@@ -107,6 +107,7 @@ type MutableMetrics = {
 const SAMPLE_CAPACITY = 256;
 const LATENCY_TRACE_SAMPLES_PER_KEY = 64;
 const LATENCY_TRACE_MAX_KEYS = 32;
+export const MAX_CHART_PERFORMANCE_METRIC_KEYS = 96;
 
 function now(): number {
   return globalThis.performance?.now?.() ?? Date.now();
@@ -149,6 +150,13 @@ class ChartPerformanceTelemetry {
   private entry(key: string): MutableMetrics {
     let value = this.metrics.get(key);
     if (!value) {
+      // Metrics retain fixed-size typed latency rings. Bound their registry too:
+      // chart datasets are user-selectable and otherwise an unbounded sequence
+      // of symbols/timeframes can retain telemetry after their data planes die.
+      if (this.metrics.size >= MAX_CHART_PERFORMANCE_METRIC_KEYS) {
+        const oldest = this.metrics.keys().next().value;
+        if (oldest != null) this.metrics.delete(oldest);
+      }
       value = {
         packets: 0, rendererUpdates: 0, reactNotificationRequests: 0, reactFrames: 0, reactCommitCountDuringTicks: 0,
         totalRendererMs: 0, worstRendererMs: 0, frames: 0, totalFrameMs: 0, worstFrameMs: 0, p95FrameMs: 0, fps: 0,
