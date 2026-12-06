@@ -56,6 +56,37 @@ The standard-library and compatibility registries are inventories, not blanket i
 
 Status must distinguish at least: `not_implemented`, `catalog_only`, `implemented_unverified`, `partially_conformant`, `conformant`, `host_limited`, and `deprecated`. A catalog entry is not executable support. A runtime registration is not proof of semantic parity. A function is promoted to conformant only after its reference and runtime fixtures pass in the relevant execution modes.
 
+### 7.1 Native namespace maturity
+
+The native namespace inventory is maintained in `src/services/coreSpirit/nativeLanguageSurface.ts`. It is deliberately separate from the Pine v6 compatibility registry. Each entry records implementation files, reference/runtime tests, the evidence modes required for promotion, semantic dimensions and known gaps.
+
+| Namespace | Current maturity | Main boundary |
+|---|---|---|
+| `ta` | partially conformant | Kernel coverage exists; tuple overloads and per-function cross-mode evidence remain incomplete |
+| `math` | partially conformant | Deterministic numeric operations exist; the complete overload/edge-case inventory is not verified |
+| `array` | partially conformant | Bounded mutation/indexing exists; generic constraints and rollback identity need more coverage |
+| `matrix` | partially conformant | Bounded shape and arithmetic operations exist; advanced decompositions and numerical conditioning need more evidence |
+| `map` | partially conformant | Ordered key/value operations exist; key coercion and nested reference rollback need more evidence |
+| `str` | partially conformant | Core conversion/formatting operations exist; regex and time-format operations remain catalog-only |
+| `color` | partially conformant | Construction/channel/gradient operations exist; complete channel and overload parity is not verified |
+| `input` | catalog-only | A complete native declaration and host configuration ABI is not yet available |
+| `request` | host-limited | Causal security, alignment and bounded intrabar requests exist; provider datasets and dynamic behavior remain limited |
+| `time` | partially conformant | UTC/calendar/session operations exist; full timezone and exchange-calendar parity is not established |
+| `syminfo` | host-limited | Instrument metadata depends on provider and instrument-master capabilities |
+| `timeframe` | catalog-only | The namespace is inventoried but is not a complete executable native namespace |
+| `barstate` | partially conformant | Core lifecycle state exists; some access remains behind compatibility lowering |
+| `strategy` | partially conformant | Broker-neutral simulation intents exist; full position/trade feedback and broker-emulator semantics remain open |
+| `log` | catalog-only | Structured source-level log dispatch and bounded retention are not complete |
+
+The drawing namespaces `line`, `box`, `label`, `table`, `polyline` and `linefill` are catalog-only at the source API boundary. This does **not** mean Vela lacks drawing support: CoreSpirit already emits typed visual output, while Vela owns the retained scene and renderer. It means full source-level mutable drawing-reference parity has not been implemented.
+
+### 7.2 Required semantic evidence
+
+For every namespace and applicable stateful function, conformance fixtures must cover canonical signatures and qualifiers; warmup and first-valid-value behavior; missing-value propagation; conditional/nested-scope call identity; historical versus realtime revision parity; rollback, commit and reload determinism; and bounded resource/error behavior. The list is a test requirement, not a claim that all seven dimensions have already passed.
+
+A namespace status is intentionally more conservative than the status of an individual builtin. Some functions can be implemented and useful while the namespace as a whole remains partially conformant or host-limited.
+
+
 ## 8. Visual output
 
 CoreSpirit produces typed plots, markers, labels, lines, boxes/zones, shapes, fills, tables, backgrounds and other visual primitives through its output contract. Output identity must remain stable across incremental revisions. Vela reconciles the output into its retained scene graph and owns the object lifecycle and renderer behavior.
