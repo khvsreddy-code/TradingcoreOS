@@ -3,7 +3,8 @@ import fs from 'node:fs';
 
 const controller = fs.readFileSync('src/services/core/chart/controllers/ChartPredictionController.ts', 'utf8');
 const coordinator = fs.readFileSync('src/services/marketData/chartPredictionCoordinator.ts', 'utf8');
-const heuristics = fs.readFileSync('src/services/predictionEngine.ts', 'utf8');
+const heuristics = fs.readFileSync('src/services/predictionModelCatalog.ts', 'utf8');
+const inference = fs.readFileSync('src/services/predictionEngine.ts', 'utf8');
 
 assert.match(controller, /source\.trained !== true/, 'chart prediction overlays require a trained service artifact');
 assert.match(controller, /source\.status === 'unavailable'/, 'unavailable artifact responses are not plotted');
@@ -18,5 +19,6 @@ assert.match(heuristics, /Boosted heuristic score/, 'local formulas do not prese
 assert.match(heuristics, /execution:'research-heuristic'\|'trained-server'/, 'the model catalogue distinguishes research formulas from trained server artifacts');
 assert.match(heuristics, /if \(getPredictionModel\(modelId\)\.execution === 'trained-server'\) return null/, 'server-backed model IDs never fall through to local heuristic inference');
 assert.match(heuristics, /Local rule-based research heuristic; not a trained XGBoost artifact/, 'the local breakout proxy is not advertised as trained XGBoost');
+assert.match(inference, /if \(getPredictionModel\(modelId\)\.execution === 'trained-server'\) return null/, 'server-backed model IDs never fall through to local heuristic inference');
 
 console.log('CHART_PREDICTION_ARTIFACT_ONLY_CONTRACT_OK');
