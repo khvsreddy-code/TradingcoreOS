@@ -179,6 +179,8 @@ export class CoreSpiritCompiler {
     traceSmcCompilerStage(sourceId, 'semantic-graph:done');
     const instructions: CoreSpiritIrInstruction[] = [];
     const locals: string[] = [];
+    const callSiteKeyFor = (node:CoreSpiritAstNode,fallback:number):string =>
+      node.metadata?.callSiteIdentity ?? String(node.span?.start ?? fallback);
     const originFor = (node: CoreSpiritAstNode) => node.span ? {
       sourceNodeId: node.metadata?.nodeId ?? node.type + ':' + node.span.start + ':' + node.span.end,
       start: node.span.start,
@@ -213,14 +215,14 @@ export class CoreSpiritCompiler {
         }
         case 'arrayLiteral': {
           const args=n.elements.map(expr); const dest=`t${temp++}`;
-          emitInstruction(n,{op:'call',dest,name:'__array',args,callId:`array.literal:${n.span?.start ?? temp}`});
+          emitInstruction(n,{op:'call',dest,name:'__array',args,callId:`array.literal:${callSiteKeyFor(n,temp)}`});
           return dest;
         }
         case 'mapLiteral': {
           const args:string[]=[];
           for(const entry of n.entries){const key=`t${temp++}`;emitInstruction(n,{op:'const',dest:key,value:entry.key});args.push(key,expr(entry.value));}
           const dest=`t${temp++}`;
-          emitInstruction(n,{op:'call',dest,name:'__map',args,callId:`map.literal:${n.span?.start ?? temp}`});
+          emitInstruction(n,{op:'call',dest,name:'__map',args,callId:`map.literal:${callSiteKeyFor(n,temp)}`});
           return dest;
         }
         case 'identifier': {
@@ -230,10 +232,10 @@ export class CoreSpiritCompiler {
             const modelName = semanticType.startsWith('model<') ? semanticType.slice(6,-1) : n.name;
             const modelNameDest = `t${temp++}`;
             emitInstruction(n, { op:'const', dest:modelNameDest, value:modelName });
-            emitInstruction(n, { op:'call', dest, name:'model', args:[modelNameDest], callId:`model:${n.name}:${n.span?.start ?? temp}` });
+            emitInstruction(n, { op:'call', dest, name:'model', args:[modelNameDest], callId:`model:${n.name}:${callSiteKeyFor(n,temp)}` });
           } else if (semanticType && isPersistentStateType(semanticType as any)) emitInstruction(n, { op:'loadState', dest, name:n.name, storage:isIntrabarStateType(semanticType as any) ? 'intrabar' : 'persistent' });
           else if (['open','high','low','close','volume','time'].includes(n.name)) emitInstruction(n, { op:'loadSeries', dest, name:n.name, offset:0 });
-          else if (n.name === 'bar_index') emitInstruction(n, { op:'call', dest, name:'bar_index', args:[], callId:`bar_index:${n.span?.start ?? temp}` });
+          else if (n.name === 'bar_index') emitInstruction(n, { op:'call', dest, name:'bar_index', args:[], callId:`bar_index:${callSiteKeyFor(n,temp)}` });
           else if (n.name === 'na') emitInstruction(n, { op:'const', dest, value:null });
           else emitInstruction(n, { op:'move', dest, source:n.name, sourceKind:'local' });
           return dest;
@@ -310,12 +312,12 @@ export class CoreSpiritCompiler {
             seriesArgs,
             seriesSources:seriesSources.length ? seriesSources : undefined,
             ...(component ? { componentId:component.id, componentPure:component.deterministic && !component.stateful, componentStateful:component.stateful, componentDeterministic:component.deterministic } : {}),
-            callId:`${n.name}:${n.span?.start ?? temp}`,
+            callId:`${n.name}:${callSiteKeyFor(n,temp)}`,
           });
           if (component && component.outputs.length > 1) componentRefRegisters.set(dest,component.id);
           const builtin = getCoreSpiritBuiltin(n.name);
           if (builtin?.emitKind) {
-            emitInstruction(n, {op:'emit',kind:builtin.emitKind,args:[dest,...args],outputId:`${builtin.emitKind}:${n.span?.start ?? temp}`});
+            emitInstruction(n, {op:'emit',kind:builtin.emitKind,args:[dest,...args],outputId:`${builtin.emitKind}:${callSiteKeyFor(n,temp)}`});
           }
           if (n.name === 'market' || n.name === 'timeframe' || n.name === 'series') dataRefRegisters.set(n.span ? `${n.span.start}:${n.span.end}` : `temp:${dest}`, dest);
           return dest;
@@ -333,7 +335,7 @@ export class CoreSpiritCompiler {
               dest,
               name:resolved.builtin.name,
               args,
-              callId:'pine-v6:' + n.target.name + '.' + n.member + ':' + (n.span?.start ?? temp),
+              callId:'pine-v6:' + n.target.name + '.' + n.member + ':' + (callSiteKeyFor(n,temp)),
             });
             const builtin=getCoreSpiritBuiltin(resolved.builtin.name);
             if(builtin?.emitKind){
@@ -341,7 +343,7 @@ export class CoreSpiritCompiler {
                 op:'emit',
                 kind:builtin.emitKind,
                 args:[dest,...args],
-                outputId:`${builtin.emitKind}:${n.span?.start ?? temp}`,
+                outputId:`${builtin.emitKind}:${callSiteKeyFor(n,temp)}`,
               });
             }
             return dest;
@@ -356,7 +358,7 @@ export class CoreSpiritCompiler {
             const phase=`t${temp++}`;
             emitInstruction(n,{op:'const',dest:phase,value:n.member});
             const dest=`t${temp++}`;
-            emitInstruction(n,{op:'call',dest,name:'__market_alignment',args:[target,phase],callId:`market.alignment:${n.member}:${n.span?.start ?? temp}`});
+            emitInstruction(n,{op:'call',dest,name:'__market_alignment',args:[target,phase],callId:`market.alignment:${n.member}:${callSiteKeyFor(n,temp)}`});
             return dest;
           }
           const targetSemanticType = n.target.type === 'identifier' ? semantic.symbols.get(n.target.name) : undefined;
@@ -364,7 +366,7 @@ export class CoreSpiritCompiler {
             const target=expr(n.target); const method=`t${temp++}`;
             emitInstruction(n,{op:'const',dest:method,value:n.member});
             const args=[target,method,...n.args.map(expr)]; const dest=`t${temp++}`;
-            emitInstruction(n,{op:'call',dest,name:'__collection_method',args,callId:`collection.method:${n.member}:${n.span?.start ?? temp}`});
+            emitInstruction(n,{op:'call',dest,name:'__collection_method',args,callId:`collection.method:${n.member}:${callSiteKeyFor(n,temp)}`});
             return dest;
           }
           const isModelTarget = targetSemanticType === 'model:ref' || targetSemanticType?.startsWith('model<') || (n.target.type === 'call' && n.target.name === 'model');
@@ -389,12 +391,12 @@ export class CoreSpiritCompiler {
               return [nameDest,expr(featureExpression)];
             }) : []);
             const dest=`t${temp++}`;
-            emitInstruction(n,{op:'call',dest,name:n.member === 'probability' || n.member === 'confidence' ? '__model_probability' : '__model_predict',args:[target,...featureArgs],callId:`model.${n.member}:${n.span?.start ?? temp}`});
+            emitInstruction(n,{op:'call',dest,name:n.member === 'probability' || n.member === 'confidence' ? '__model_probability' : '__model_predict',args:[target,...featureArgs],callId:`model.${n.member}:${callSiteKeyFor(n,temp)}`});
             return dest;
           }
           if (n.member === 'tf' && n.target.type === 'call' && n.target.name === 'market') {
             const target=expr(n.target); const timeframe=expr(n.args[0]!); const dest=`t${temp++}`;
-            emitInstruction(n,{op:'call',dest,name:'__market_timeframe',args:[target,timeframe],callId:`market.tf:${n.span?.start ?? temp}`});
+            emitInstruction(n,{op:'call',dest,name:'__market_timeframe',args:[target,timeframe],callId:`market.tf:${callSiteKeyFor(n,temp)}`});
             return dest;
           }
           if (n.member === 'timeframe' && (
@@ -410,7 +412,7 @@ export class CoreSpiritCompiler {
               dest,
               name:'__market_timeframe',
               args:[target,timeframe],
-              callId:`market.timeframe:${n.span?.start ?? temp}`,
+              callId:`market.timeframe:${callSiteKeyFor(n,temp)}`,
             });
             return dest;
           }
@@ -427,8 +429,8 @@ export class CoreSpiritCompiler {
                 return expr(arg);
               });
               const dest=`t${temp++}`;
-              emitInstruction(n, {op:'call', dest, name:contract.callName, args, callId:`${contract.callName}:${n.span?.start ?? temp}`});
-              if (contract.emitKind) emitInstruction(n, {op:'emit',kind:contract.emitKind,args:[dest,...args],outputId:`${contract.emitKind}:${n.span?.start ?? temp}`});
+              emitInstruction(n, {op:'call', dest, name:contract.callName, args, callId:`${contract.callName}:${callSiteKeyFor(n,temp)}`});
+              if (contract.emitKind) emitInstruction(n, {op:'emit',kind:contract.emitKind,args:[dest,...args],outputId:`${contract.emitKind}:${callSiteKeyFor(n,temp)}`});
               return dest;
             }
           }
@@ -448,7 +450,7 @@ export class CoreSpiritCompiler {
                 componentPure:resolved.component.deterministic && !resolved.component.stateful,
                 componentStateful:resolved.component.stateful,
                 componentDeterministic:resolved.component.deterministic,
-                callId:`${resolved.entry.qualifiedName}:${n.span?.start ?? temp}`,
+                callId:`${resolved.entry.qualifiedName}:${callSiteKeyFor(n,temp)}`,
               });
               if (resolved.component.outputs.length > 1) componentRefRegisters.set(dest, resolved.component.id);
               return dest;
@@ -456,8 +458,8 @@ export class CoreSpiritCompiler {
             const builtinName = resolved.builtin?.name;
             if (!builtinName) throw new Error(`Standard-library member '${n.target.name}.${n.member}' has no executable lowering.`);
             const seriesArgs = n.args.filter(a => a.type === 'identifier' && ['open','high','low','close','volume','time','hl2','hlc3','hlcc4','ohlc4'].includes(a.name)).map(a => (a as any).name);
-            emitInstruction(n, { op:'call', dest, name:builtinName, args, seriesArgs, callId:`${n.target.name}.${n.member}:${n.span?.start ?? temp}` });
-            if (resolved.builtin?.emitKind) emitInstruction(n, { op:'emit', kind:resolved.builtin.emitKind, args:[dest,...args], outputId:`${resolved.builtin.emitKind}:${n.span?.start ?? temp}` });
+            emitInstruction(n, { op:'call', dest, name:builtinName, args, seriesArgs, callId:`${n.target.name}.${n.member}:${callSiteKeyFor(n,temp)}` });
+            if (resolved.builtin?.emitKind) emitInstruction(n, { op:'emit', kind:resolved.builtin.emitKind, args:[dest,...args], outputId:`${resolved.builtin.emitKind}:${callSiteKeyFor(n,temp)}` });
             return dest;
           }
           const rootNamespace = n.target.type === 'identifier' && CORE_SPIRIT_ROOT_NAMESPACES.includes(n.target.name as any) ? n.target.name : undefined;
@@ -475,9 +477,9 @@ export class CoreSpiritCompiler {
             return expr(arg);
           });
           const dest=`t${temp++}`;
-          emitInstruction(n, {op:'call', dest, name:contract.callName, args:target ? [target,...args] : args, callId:`${contract.callName}:${n.span?.start ?? temp}`});
+          emitInstruction(n, {op:'call', dest, name:contract.callName, args:target ? [target,...args] : args, callId:`${contract.callName}:${callSiteKeyFor(n,temp)}`});
           if (contract.emitKind) {
-            emitInstruction(n, {op:'emit',kind:contract.emitKind,args:[dest,...args],outputId:`${contract.emitKind}:${n.span?.start ?? temp}`});
+            emitInstruction(n, {op:'emit',kind:contract.emitKind,args:[dest,...args],outputId:`${contract.emitKind}:${callSiteKeyFor(n,temp)}`});
           }
           return dest;
         }
@@ -517,20 +519,20 @@ export class CoreSpiritCompiler {
           if(memberTargetType && /^(array|map|matrix|vector)</.test(String(memberTargetType))){
             const target=expr(n.target); const member=`t${temp++}`;
             emitInstruction(n,{op:'const',dest:member,value:n.member}); const dest=`t${temp++}`;
-            emitInstruction(n,{op:'call',dest,name:'__collection_member',args:[target,member],callId:`collection.member:${n.member}:${n.span?.start ?? temp}`});
+            emitInstruction(n,{op:'call',dest,name:'__collection_member',args:[target,member],callId:`collection.member:${n.member}:${callSiteKeyFor(n,temp)}`});
             return dest;
           }
           if (n.target.type === 'identifier' && n.target.name === 'bar' && ['confirmed','developing','realtime','historical','forecast'].includes(n.member)) {
             const phaseDest=`t${temp++}`;
             emitInstruction(n,{op:'const',dest:phaseDest,value:n.member});
             const memberDest=`t${temp++}`;
-            emitInstruction(n,{op:'call',dest:memberDest,name:'__bar_phase',args:[phaseDest],callId:`bar.phase:${n.member}:${n.span?.start ?? temp}`});
+            emitInstruction(n,{op:'call',dest:memberDest,name:'__bar_phase',args:[phaseDest],callId:`bar.phase:${n.member}:${callSiteKeyFor(n,temp)}`});
             return memberDest;
           }
           if (n.target.type === 'identifier' && n.target.name === 'chart' && ['price','volume','indicator','custom'].includes(n.member)) {
             const memberDest=`t${temp++}`; const areaDest=`t${temp++}`;
             emitInstruction(n, { op:'const', dest:areaDest, value:n.member });
-            emitInstruction(n, { op:'call', dest:memberDest, name:'visual.area', args:[areaDest], callId:`chart.area:${n.member}:${n.span?.start ?? temp}` });
+            emitInstruction(n, { op:'call', dest:memberDest, name:'visual.area', args:[areaDest], callId:`chart.area:${n.member}:${callSiteKeyFor(n,temp)}` });
             return memberDest;
           }
           const directComponent = n.target.type === 'call' ? resolveCoreSpiritComponent(componentSource,n.target.name) : undefined;
@@ -540,7 +542,7 @@ export class CoreSpiritCompiler {
             const target = expr(n.target);
             const memberDest=`t${temp++}`; const memberName=`t${temp++}`;
             emitInstruction(n, { op:'const', dest:memberName, value:n.member });
-            emitInstruction(n, { op:'call', dest:memberDest, name:'__component_get', args:[target,memberName], callId:`component:${n.member}:${n.span?.start ?? temp}` });
+            emitInstruction(n, { op:'call', dest:memberDest, name:'__component_get', args:[target,memberName], callId:`component:${n.member}:${callSiteKeyFor(n,temp)}` });
             return memberDest;
           }
           const isModelRef = (n.target.type === 'call' && n.target.name === 'model') ||
@@ -550,7 +552,7 @@ export class CoreSpiritCompiler {
             const memberDest = `t${temp++}`;
             const memberName = `t${temp++}`;
             emitInstruction(n, { op:'const', dest:memberName, value:n.member });
-            emitInstruction(n, { op:'call', dest:memberDest, name:'__model_get', args:[target,memberName], callId:`model:${n.member}:${n.span?.start ?? temp}` });
+            emitInstruction(n, { op:'call', dest:memberDest, name:'__model_get', args:[target,memberName], callId:`model:${n.member}:${callSiteKeyFor(n,temp)}` });
             return memberDest;
           }
           const target = expr(n.target);
@@ -561,7 +563,7 @@ export class CoreSpiritCompiler {
           if (!isDataRef) throw new Error(`Member access '${n.member}' is only executable for market()/timeframe() references or chart areas.`);
           const memberDest=`t${temp++}`; const memberName=`t${temp++}`;
           emitInstruction(n, {op:'const',dest:memberName,value:n.member});
-          emitInstruction(n, {op:'call',dest:memberDest,name:'__member_get',args:[target,memberName],callId:`member:${n.member}:${n.span?.start ?? temp}`});
+          emitInstruction(n, {op:'call',dest:memberDest,name:'__member_get',args:[target,memberName],callId:`member:${n.member}:${callSiteKeyFor(n,temp)}`});
           const refRegister = n.target.type === 'identifier' ? (dataRefRegisters.get(n.target.name) || target) : target;
           dataMemberSources.set(n,{ ref: refRegister, field: n.member as 'open'|'high'|'low'|'close'|'volume'|'time' });
           return memberDest;
@@ -571,7 +573,7 @@ export class CoreSpiritCompiler {
           const targetType=n.target.type==='identifier'?semantic.symbols.get(n.target.name):n.target.type==='arrayLiteral'?'array<unknown>':n.target.type==='mapLiteral'?'map<string,unknown>':undefined;
           const target=expr(n.target), index=expr(n.index), dest=`t${temp++}`;
           if(targetType && /^(array|map|matrix|vector)</.test(String(targetType))){
-            emitInstruction(n,{op:'call',dest,name:'__collection_index',args:[target,index],callId:`collection.index:${n.span?.start ?? temp}`});
+            emitInstruction(n,{op:'call',dest,name:'__collection_index',args:[target,index],callId:`collection.index:${callSiteKeyFor(n,temp)}`});
             return dest;
           }
           const marketSeriesNames=['open','high','low','close','volume','time'];
@@ -654,7 +656,7 @@ export class CoreSpiritCompiler {
           let source=iterable;
           if(String(iterableType).startsWith('map<')) {
             const method=`t${temp++}`; emitInstruction(n,{op:'const',dest:method,value:'keys'});
-            const keys=`t${temp++}`; emitInstruction(n,{op:'call',dest:keys,name:'__collection_method',args:[iterable,method],callId:`for.keys:${n.span?.start ?? temp}`});
+            const keys=`t${temp++}`; emitInstruction(n,{op:'call',dest:keys,name:'__collection_method',args:[iterable,method],callId:`for.keys:${callSiteKeyFor(n,temp)}`});
             source=keys;
           }
           const suffix=n.span?.start ?? temp;
