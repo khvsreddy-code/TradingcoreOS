@@ -162,11 +162,10 @@ export class HistoryStore {
     if(existing?.timer)clearTimeout(existing.timer);
     const pending:DetachedHistoryCheckpoint={...snapshot};
     pending.timer=setTimeout(()=>{
-      // A callback already queued by the event loop must not delete a newer
-      // checkpoint that replaced this one for the same dataset key.
-      if(this.pendingDetachedCheckpoints.get(key)===pending){
-        this.pendingDetachedCheckpoints.delete(key);
-      }
+      // A callback already queued by the event loop must neither delete
+      // nor persist a stale snapshot after a newer revision replaced it.
+      if(this.pendingDetachedCheckpoints.get(key)!==pending)return;
+      this.pendingDetachedCheckpoints.delete(key);
       void this.writeDetachedSnapshot(key,pending);
     },Math.max(0,delayMs));
     this.pendingDetachedCheckpoints.set(key,pending);
