@@ -113,7 +113,7 @@ assert.throws(()=>runStrategySimulation({
 const trailingBars=[
  {timestamp:'2026-02-02T09:15:00+05:30',open:100,high:101,low:99,close:100,volume:10000},
  {timestamp:'2026-02-02T09:20:00+05:30',open:100,high:102,low:99,close:101,volume:10000},
- {timestamp:'2026-02-02T09:25:00+05:30',open:101,high:110,low:106,close:109,volume:10000},
+ {timestamp:'2026-02-02T09:25:00+05:30',open:101,high:110,low:100,close:109,volume:10000},
  {timestamp:'2026-02-02T09:30:00+05:30',open:109,high:111,low:107,close:108,volume:10000},
 ];
 const trailingTime=Date.parse(trailingBars[0].timestamp);
