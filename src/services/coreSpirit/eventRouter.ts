@@ -19,6 +19,9 @@ export class CoreSpiritEventRouter {
   constructor(private readonly bus: CoreEventBus = coreEventBus) {}
 
   beginTransaction(transactionId: string): void {
+    if (this.transactionActive) {
+      throw new Error(`CoreSpirit event transaction '${this.transactionId}' is already active; nested begin would discard buffered effects.`);
+    }
     if (!transactionId) throw new Error('CoreSpirit event transaction requires a transaction id');
     this.transactionActive = true;
     this.transactionId = transactionId;
