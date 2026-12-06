@@ -21,6 +21,8 @@ export type CoreSpiritAstNodeMetadata = Readonly<{
   frontend: CoreSpiritFrontendId;
   nodeId: string;
   resolvedSymbol?: string;
+  /** Stable invocation-path identity for stateful calls cloned by pure function lowering. */
+  callSiteIdentity?: string;
   inferredType?: import('./semanticTypeSystem').CoreSpiritSemanticType;
   qualifier?: import('./semanticTypeSystem').CoreSpiritTypeQualifier;
   expectedTypes?: readonly string[];
