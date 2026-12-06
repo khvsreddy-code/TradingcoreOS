@@ -43,22 +43,6 @@ assert.deepEqual(
   functionCallSiteInstructions.map(i=>i.callId),
   'call-site-local history identities must be deterministic across recompilation');
 
-const callSiteLocalHistory=new CoreSpiritCompiler().compileSource(`fn smoothed(value: number) -> number { return ema(value, 3) }
-plot(smoothed(close))
-plot(smoothed(open))`,'function-callsite-history-contract');
-assert.ok(callSiteLocalHistory.ir,callSiteLocalHistory.diagnostics.map(d=>d.code+': '+d.message).join('\\n'));
-const statefulFunctionCalls=callSiteLocalHistory.ir!.entry.instructions.filter(i=>i.op==='call'&&i.name==='ema');
-assert.equal(statefulFunctionCalls.length,2,'a pure function called from two source locations must lower to two stateful call instances');
-assert.notEqual(statefulFunctionCalls[0]!.callId,statefulFunctionCalls[1]!.callId,
-  'each invocation must receive a distinct call-site identity for local series history');
-const repeatedCompile=new CoreSpiritCompiler().compileSource(`fn smoothed(value: number) -> number { return ema(value, 3) }
-plot(smoothed(close))
-plot(smoothed(open))`,'function-callsite-history-contract');
-assert.deepEqual(
-  repeatedCompile.ir!.entry.instructions.filter(i=>i.op==='call'&&i.name==='ema').map(i=>i.callId),
-  statefulFunctionCalls.map(i=>i.callId),
-  'function invocation identities must be deterministic across recompilation');
-
 const recursive=new CoreSpiritCompiler().compileSource(`fn loop(value: number) -> number { return loop(value) }
 plot(loop(close))`,'function-recursion-contract');
 assert.equal(recursive.ir,undefined);
