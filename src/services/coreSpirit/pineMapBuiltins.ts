@@ -16,7 +16,7 @@ function isPineKey(value:unknown):value is string|number|boolean {
   return typeof value==='string'||typeof value==='boolean'||(typeof value==='number'&&Number.isFinite(value));
 }
 function key(value:unknown,label:string):string|number|boolean {
-  if(!isPineKey(value))throw new TypeError(label+' must be a string, boolean or finite numeric key');
+  if(!isPineKey(value))throw new TypeError(label+' must be a primitive key (string, boolean or finite numeric)');
   return value;
 }
 function mapValue(value:unknown,label:string):PineMap {
