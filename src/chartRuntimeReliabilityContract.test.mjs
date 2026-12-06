@@ -19,6 +19,9 @@ assert.ok(fullHistoryRewrite > tickBranch, 'full history projection must only ru
 assert.ok(snapshotHandler.includes('realtimeController.handleTick('), 'live ticks must flow through the forming-bar renderer path');
 assert.ok(snapshotHandler.includes('realtimeController.hydrateHistory('), 'history mutations must still rehydrate calculation state');
 assert.ok(snapshotHandler.includes('chartIndicatorController.renderStudies(data,true)'), 'history refreshes must preserve committed worker indicator output until replacement data commits');
+assert.ok(snapshotHandler.includes('if(deps.indicatorsRef.current.some(x=>x.enabled&&!isIncrementalIndicatorSupported(x.kind)))void chartIndicatorController.renderStudies(data,true);'), 'snapshot recovery must invoke legacy full-history indicators only for enabled kinds outside the incremental engine');
+assert.ok(snapshotHandler.includes('chartIndicatorController.requestIndicatorWorker(data)'), 'incrementally supported indicators must remain on the shared worker path');
+assert.ok(runtime.includes('if(bucketChanged&&deps.indicatorsRef.current.some(x=>x.enabled&&!isIncrementalIndicatorSupported(x.kind)))void chartIndicatorController.renderStudies(data,true);'), 'legacy full-history fallbacks must not recompute on every realtime tick within a forming bar');
 assert.ok(indicator.includes('const activeIds=new Set(nextIndicators.filter(item=>item.enabled).map(item=>item.id))'), 'disabled or removed indicators must release their retained worker series');
 assert.ok(indicator.includes('workerSeriesMap.delete(id)'), 'removed worker series must be removed from the worker output registry');
 assert.ok(indicator.includes('if(!preserveWorkerSeries){indicatorFillMap.forEach'), 'worker band fills must survive a history refresh with their series');
