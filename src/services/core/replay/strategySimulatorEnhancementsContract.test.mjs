@@ -220,7 +220,7 @@ assert.throws(()=>runStrategySimulation({
  strategyId:'incomplete-bar-magnifier',sourceProgramChecksum:checksum,datasetId:'magnifier-dataset',
  datasets:[{symbol:'NSE:TEST',timeframe:'5m',bars:lowerParentBars,intrabarBars:lowerBars,intrabarTimeframe:'1m',intrabarComplete:false}],
  actions:[],config:{executionDetail:'lower-timeframe'},
-}),/explicitly complete/,'incomplete lower-timeframe input is rejected instead of silently falling back to chart OHLC');
+}),/requires explicit, complete intrabarBars/,'incomplete lower-timeframe input is rejected instead of silently falling back to chart OHLC');
 
 
 const tickT0=Date.parse('2026-02-02T09:15:00.000Z');
