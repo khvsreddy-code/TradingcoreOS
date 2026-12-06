@@ -431,7 +431,7 @@ export function analyzeCoreSpirit(ast:CoreSpiritAst, options:CoreSpiritSemanticO
               return index >= 0 ? arrayElementType(argumentTypes[index]) : undefined;
             };
             if (n.member === 'from') {
-              const concrete = argumentTypes.filter(type => type !== 'unknown' && type !== 'na' && type !== 'null');
+              const concrete = argumentTypes.filter(type => type !== 'unknown' && type !== 'null');
               const elementType = concrete.length === 0
                 ? 'unknown'
                 : concrete.every(isNumericType)
