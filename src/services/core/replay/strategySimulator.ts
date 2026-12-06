@@ -147,9 +147,9 @@ function normalizeInstrumentRules(input?:Readonly<Record<string,SimulationInstru
       try{new Intl.DateTimeFormat('en-US',{timeZone:session.timezone});}
       catch{throw new Error(symbol+' session timezone must be a valid IANA timezone.');}
       if(session.weekdays?.some(day=>!Number.isInteger(day)||day<0||day>6))throw new Error(symbol+' session weekdays must be 0-6.');
-      if(session.holidays?.some(day=>!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)))throw new Error(symbol+' session holidays must use YYYY-MM-DD.');
+      if(session.holidays?.some(day=>!/^\d{4}-\d{2}-\d{2}$/.test(day)))throw new Error(symbol+' session holidays must use YYYY-MM-DD.');
       for(const [date,window] of Object.entries(session.specialSessions??{})){
-        if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||
            (window!==null&&(!Number.isInteger(window.openMinute)||!Number.isInteger(window.closeMinute)||
              window.openMinute<0||window.closeMinute<=window.openMinute||window.closeMinute>1440)))
           throw new Error(symbol+' contains an invalid special session for '+date+'.');
