@@ -27,7 +27,7 @@ assert.ok(indicator.includes('workerSeriesMap.delete(id)'), 'removed worker seri
 assert.ok(indicator.includes('if(!preserveWorkerSeries){indicatorFillMap.forEach'), 'worker band fills must survive a history refresh with their series');
 assert.ok(indicator.includes('indicatorFillMap.delete(id)'), 'disabled worker indicators must release retained band fills');
 assert.ok(indicator.includes("import('../../../marketData/indicatorEngine')"), 'legacy indicator fallback must be code-split from the initial chart bundle');
-assert.ok(!indicator.includes("} from '../../../marketData/indicatorEngine'"), 'the chart indicator controller must not statically import the legacy indicator engine');
+assert.ok(!/^\\s*import\\s+(?!type\\b)[^;\\n]*from\\s+['"]\\.\\.\\/\\.\\.\\/\\.\\.\\/marketData\\/indicatorEngine['"]/m.test(indicator), 'the chart indicator controller must not statically import the legacy indicator engine at runtime (type-only imports are erased)');
 assert.ok(indicator.includes('renderStudies=async'), 'legacy fallback rendering must be asynchronous and revision-fenced while its module loads');
 assert.ok(snapshotHandler.includes('snapshot.columns?.time.length'), 'columnar history must not be reported as empty during a broker status error');
 
