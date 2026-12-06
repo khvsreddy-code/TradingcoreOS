@@ -518,8 +518,11 @@ export class CoreSpiritModelOrchestrator {
     const cancelled = new Promise<never>((_, reject) => { rejectCancellation = reject; });
     const abort = () => {
       const reason = new Error('external model execution was cancelled');
-      controller.abort(reason);
+      // Settle the orchestrator's cancellation race before notifying the host.
+      // Adapters commonly reject synchronously from their abort listener; if the
+      // host is aborted first, that provider-specific error can mask cancellation.
       rejectCancellation(reason);
+      controller.abort(reason);
     };
     options.signal?.addEventListener('abort', abort, { once: true });
     const timeoutMs = Math.min(manifest.maxLatencyMs ?? this.timeoutMs, this.timeoutMs);
