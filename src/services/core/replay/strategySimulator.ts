@@ -509,7 +509,7 @@ export function runStrategySimulation(input:{
         continue;
       }
       if(stop&&target&&config.intrabarPolicy==='reject-ambiguous'){
-        record({eventType:'ambiguous_intrabar',orderId:id,signalId:b.intent.signalId,symbol:b.symbol,originalIntent:b.intent,currentIntent:b.intent,
+        record({eventType:'ambiguous_intrabar',orderId:b.intent.orderId,signalId:b.intent.signalId,symbol:b.symbol,originalIntent:b.intent,currentIntent:b.intent,
           reason:'Both stop and target were touched in one OHLC bar; sequence is not knowable from OHLC alone.',
           details:{policy:config.intrabarPolicy,stopLossPrice:b.stop??null,takeProfitPrice:b.target??null},timestampMs:frame.time,barIndex:frame.index,phase:'intrabar'});
         continue;
@@ -526,7 +526,7 @@ export function runStrategySimulation(input:{
       if(qty<=0)continue;
       const synthetic:SimulationIntent=Object.freeze({...b.intent,orderId:id,side,type:'market',quantity:b.remaining,
         limitPrice:undefined,stopPrice:undefined,stopLossPrice:undefined,takeProfitPrice:undefined});
-      execute({orderId:id,signalId:b.intent.signalId,symbol:b.symbol,side,qty,price,original:b.intent,current:synthetic,
+      execute({orderId:b.intent.orderId,signalId:b.intent.signalId,symbol:b.symbol,side,qty,price,original:b.intent,current:synthetic,
         requestedTotal:b.remaining,remainingAfter:Math.max(0,b.remaining-qty),feeState:b,time:frame.time,barIndex:frame.index,phase,
         protective:true,partial:qty<b.remaining,tag:targetExit?'take-profit':b.trailingActive&&b.trailActivation!==undefined?'trailing-stop':'stop-loss'});
       b.remaining=lotFloor(b.remaining-qty,lotSizeFor(b.symbol));liquidity.set(b.symbol,lotFloor(available-qty,lotSizeFor(b.symbol)));
