@@ -1,13 +1,9 @@
 import type { HistoricalCandle } from '../../../brokers/BrokerAdapter';
 import type { IndicatorConfig } from '../../../marketData/indicatorEngine';
-import {
-  advancedIndicatorModel, anchoredVwap, bosChoch, cpr, classicPivots, developingDayLevels,
-  dynamicSupportResistance, equalHighLow, extendedCpr, fairValueGaps, gapLevels, gapZones,
-  ichimoku, indianKeyLevels, liquidityPools, liquiditySweeps, marketStructure, macd, nr7,
-  openingRange, orderBlocks, periodPivots, pivots, priceActionEvents, previousDayLevels, swingLevels,
-  previousPeriodLevels, rsi, series, stochastic, supertrend, tradingCoreVPriceAction,
-  vwapDeviationBands,
-} from '../../../marketData/indicatorEngine';
+// The local legacy indicator renderer is loaded on demand. The worker path remains
+// in the initial chart bundle; Vela continues to own series and drawing rendering.
+let indicatorEngineModulePromise: Promise<typeof import('../../../marketData/indicatorEngine')> | undefined;
+const loadIndicatorEngine = () => indicatorEngineModulePromise ??= import('../../../marketData/indicatorEngine');
 import type { ChartDataPlane } from '../../../marketData/chartDataPlane';
 import { chartComputeCoordinator } from '../../../marketData/chartComputeCoordinator';
 import { isIncrementalIndicatorSupported } from '../../../marketData/incrementalIndicatorEngine';
@@ -144,7 +140,18 @@ export function createChartIndicatorController(deps: ChartIndicatorControllerDep
      }
      setChartMarkers(markerStyles);
    };
-  const renderStudies=(data:HistoricalCandle[], preserveWorkerSeries=false)=>{
+  let renderStudiesGeneration=0;
+  const renderStudies=async (data:HistoricalCandle[], preserveWorkerSeries=false)=>{
+     const generation=++renderStudiesGeneration;
+     if(!data.length)return;
+     let indicatorEngine:Awaited<ReturnType<typeof loadIndicatorEngine>>;
+     try {
+       indicatorEngine=await loadIndicatorEngine();
+     } catch(error) {
+       console.warn('[TradingCore] Local indicator fallback could not be loaded; committed worker output was retained.',error);
+       return;
+     }
+     if(generation!==renderStudiesGeneration||!lifecycle.current.isAlive()||!chart.current)return;
      clearChartMarkers();
   
      indicatorSeries.current.forEach(s=>{try{chart.current?.removeSeries(s)}catch{}});indicatorSeries.current=[];indicatorSeriesMap.clear();markerDataByIndicator.clear();if(!preserveWorkerSeries){indicatorFillMap.forEach(handles=>handles.forEach(h=>{try{h.remove()}catch{}}));indicatorFillMap.clear();}oscSeries.current.forEach(s=>{try{oscChart.current?.removeSeries(s as any)}catch{}});oscSeries.current=[];
@@ -155,57 +162,57 @@ export function createChartIndicatorController(deps: ChartIndicatorControllerDep
      for(const cfg of active){
        if(!chart.current)continue;
        if(['EMA','SMA','HMA','ATR','RSI','ADX','CCI','OBV','MFI','VWAP','Bollinger Bands','Keltner Channels','Donchian Channels','Supertrend','Ichimoku Cloud'].includes(cfg.kind))continue;
-       if(cfg.kind==='Market Structure'){const ms=marketStructure(data,cfg.period||3);const latest=ms.slice(-6);for(const x of latest){const s=chart.current.addSeries(LineSeries,{color:cfg.color||(x.type.includes('H')?'#ef4444':'#3b82f6'),lineWidth:Math.max(1,Math.min(6,cfg.lineWidth||1)),lineStyle:cfg.lineStyle||0,priceLineVisible:true,lastValueVisible:false});s.setData([{time:x.time as Time,value:x.price},{time:Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time,value:x.price}] as any);registerIndicatorSeries(cfg.id,s);}continue;}
-       if(cfg.kind==='Fair Value Gaps'){const zones=fairValueGaps(data);for(const z of zones.slice(-8)){for(const price of [z.upper,z.lower]){const s=chart.current.addSeries(LineSeries,{color:cfg.color||(z.kind==='bullish'?'#3b82f666':'#ef444466'),lineWidth:Math.max(1,Math.min(6,cfg.lineWidth||1)),lineStyle:cfg.lineStyle??2,priceLineVisible:false,lastValueVisible:false});const end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;s.setData([{time:z.time as Time,value:price},{time:end,value:price}] as any);registerIndicatorSeries(cfg.id,s);}}continue;}
-       if(cfg.kind==='Dynamic Support/Resistance'){const levels=dynamicSupportResistance(data,cfg.period||5).slice(-10);const end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;for(const x of levels){const s=chart.current.addSeries(LineSeries,{color:cfg.color||(x.side==='support'?'#3b82f6':'#ef4444'),lineWidth:Math.max(1,Math.min(6,cfg.lineWidth||1)),lineStyle:cfg.lineStyle??2,priceLineVisible:false,lastValueVisible:false});s.setData([{time:x.time as Time,value:x.price},{time:end,value:x.price}] as any);registerIndicatorSeries(cfg.id,s);}continue;}
-       if(cfg.kind==='Liquidity Sweeps'){const sweeps=liquiditySweeps(data,cfg.period||5).slice(-12);for(const x of sweeps){const s=chart.current.addSeries(LineSeries,{color:cfg.color||(x.side==='sell-side'?'#3b82f6':'#f59e0b'),lineWidth:Math.max(1,Math.min(6,cfg.lineWidth||2)),lineStyle:cfg.lineStyle??0,priceLineVisible:false,lastValueVisible:false});const end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;s.setData([{time:x.time as Time,value:x.price},{time:end,value:x.price}] as any);registerIndicatorSeries(cfg.id,s);}continue;}
-       if(cfg.kind==='Order Blocks'){const zones=orderBlocks(data,cfg.period||5).slice(-8);const end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;for(const z of zones){for(const price of [z.upper,z.lower]){const s=chart.current.addSeries(LineSeries,{color:cfg.color||(z.kind==='bullish'?'#38bdf8':'#fb7185'),lineWidth:Math.max(1,Math.min(6,cfg.lineWidth||1)),lineStyle:cfg.lineStyle??1,priceLineVisible:false,lastValueVisible:false});s.setData([{time:z.time as Time,value:price},{time:end,value:price}] as any);registerIndicatorSeries(cfg.id,s);}}continue;}
+       if(cfg.kind==='Market Structure'){const ms=indicatorEngine.marketStructure(data,cfg.period||3);const latest=ms.slice(-6);for(const x of latest){const s=chart.current.addSeries(LineSeries,{color:cfg.color||(x.type.includes('H')?'#ef4444':'#3b82f6'),lineWidth:Math.max(1,Math.min(6,cfg.lineWidth||1)),lineStyle:cfg.lineStyle||0,priceLineVisible:true,lastValueVisible:false});s.setData([{time:x.time as Time,value:x.price},{time:Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time,value:x.price}] as any);registerIndicatorSeries(cfg.id,s);}continue;}
+       if(cfg.kind==='Fair Value Gaps'){const zones=indicatorEngine.fairValueGaps(data);for(const z of zones.slice(-8)){for(const price of [z.upper,z.lower]){const s=chart.current.addSeries(LineSeries,{color:cfg.color||(z.kind==='bullish'?'#3b82f666':'#ef444466'),lineWidth:Math.max(1,Math.min(6,cfg.lineWidth||1)),lineStyle:cfg.lineStyle??2,priceLineVisible:false,lastValueVisible:false});const end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;s.setData([{time:z.time as Time,value:price},{time:end,value:price}] as any);registerIndicatorSeries(cfg.id,s);}}continue;}
+       if(cfg.kind==='Dynamic Support/Resistance'){const levels=indicatorEngine.dynamicSupportResistance(data,cfg.period||5).slice(-10);const end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;for(const x of levels){const s=chart.current.addSeries(LineSeries,{color:cfg.color||(x.side==='support'?'#3b82f6':'#ef4444'),lineWidth:Math.max(1,Math.min(6,cfg.lineWidth||1)),lineStyle:cfg.lineStyle??2,priceLineVisible:false,lastValueVisible:false});s.setData([{time:x.time as Time,value:x.price},{time:end,value:x.price}] as any);registerIndicatorSeries(cfg.id,s);}continue;}
+       if(cfg.kind==='Liquidity Sweeps'){const sweeps=indicatorEngine.liquiditySweeps(data,cfg.period||5).slice(-12);for(const x of sweeps){const s=chart.current.addSeries(LineSeries,{color:cfg.color||(x.side==='sell-side'?'#3b82f6':'#f59e0b'),lineWidth:Math.max(1,Math.min(6,cfg.lineWidth||2)),lineStyle:cfg.lineStyle??0,priceLineVisible:false,lastValueVisible:false});const end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;s.setData([{time:x.time as Time,value:x.price},{time:end,value:x.price}] as any);registerIndicatorSeries(cfg.id,s);}continue;}
+       if(cfg.kind==='Order Blocks'){const zones=indicatorEngine.orderBlocks(data,cfg.period||5).slice(-8);const end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;for(const z of zones){for(const price of [z.upper,z.lower]){const s=chart.current.addSeries(LineSeries,{color:cfg.color||(z.kind==='bullish'?'#38bdf8':'#fb7185'),lineWidth:Math.max(1,Math.min(6,cfg.lineWidth||1)),lineStyle:cfg.lineStyle??1,priceLineVisible:false,lastValueVisible:false});s.setData([{time:z.time as Time,value:price},{time:end,value:price}] as any);registerIndicatorSeries(cfg.id,s);}}continue;}
        if(cfg.kind==='CPR' || cfg.kind==='Key Levels' || cfg.kind==='Opening Range' || cfg.kind==='Weekly Levels' || cfg.kind==='Swing Levels' || cfg.kind==='Gap Levels'){
-         const levels=cfg.kind==='CPR'?cpr(data):cfg.kind==='Key Levels'?indianKeyLevels(data):cfg.kind==='Opening Range'?openingRange(data,cfg.period||15):cfg.kind==='Swing Levels'?swingLevels(data,cfg.period||3):gapLevels(data);
+         const levels=cfg.kind==='CPR'?indicatorEngine.cpr(data):cfg.kind==='Key Levels'?indicatorEngine.indianKeyLevels(data):cfg.kind==='Opening Range'?indicatorEngine.openingRange(data,cfg.period||15):cfg.kind==='Swing Levels'?indicatorEngine.swingLevels(data,cfg.period||3):indicatorEngine.gapLevels(data);
          const end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;
          for(const x of levels){const s=chart.current.addSeries(LineSeries,{color:cfg.color||(x.side==='support'?'#3b82f6':x.side==='resistance'?'#ef4444':'#60a5fa'),lineWidth:x.label.includes('CPR')?2:1,lineStyle: x.label.includes('GAP')?1:2,priceLineVisible:false,lastValueVisible:true});s.setData([{time:x.time as Time,value:x.price},{time:end,value:x.price}] as any);registerIndicatorSeries(cfg.id,s);}
          continue;
        }
        if(['Previous Day Levels','Previous Week Levels','Previous Month Levels','Opening Range Pro','Developing Day High/Low','Equal Highs/Lows','Liquidity Pools','CPR R1-R5 / S1-S5','Camarilla Pivots','Fibonacci Pivots','Weekly Pivots','Monthly Pivots'].includes(cfg.kind)){
          let levels:any[]=[];
-         if(cfg.kind==='Previous Day Levels') levels=previousDayLevels(data);
-         else if(cfg.kind==='Previous Week Levels') levels=previousPeriodLevels(data,'week');
-         else if(cfg.kind==='Previous Month Levels') levels=previousPeriodLevels(data,'month');
-         else if(cfg.kind==='Opening Range Pro') levels=openingRange(data,cfg.period||30);
-         else if(cfg.kind==='Developing Day High/Low') levels=developingDayLevels(data);
-         else if(cfg.kind==='Equal Highs/Lows') levels=equalHighLow(data,cfg.period||3);
-         else if(cfg.kind==='Liquidity Pools') levels=liquidityPools(data,cfg.period||5);
-         else if(cfg.kind==='CPR R1-R5 / S1-S5') levels=extendedCpr(data);
-         else if(cfg.kind==='Camarilla Pivots') { const x=periodPivots(data,'week','classic'); levels=x.map((v:any)=>({...v,label:`CAM ${v.label}`})); }
-         else if(cfg.kind==='Fibonacci Pivots') levels=periodPivots(data,'week','fib');
-         else if(cfg.kind==='Weekly Pivots') levels=periodPivots(data,'week','classic');
-         else if(cfg.kind==='Monthly Pivots') levels=periodPivots(data,'month','classic');
+         if(cfg.kind==='Previous Day Levels') levels=indicatorEngine.previousDayLevels(data);
+         else if(cfg.kind==='Previous Week Levels') levels=indicatorEngine.previousPeriodLevels(data,'week');
+         else if(cfg.kind==='Previous Month Levels') levels=indicatorEngine.previousPeriodLevels(data,'month');
+         else if(cfg.kind==='Opening Range Pro') levels=indicatorEngine.openingRange(data,cfg.period||30);
+         else if(cfg.kind==='Developing Day High/Low') levels=indicatorEngine.developingDayLevels(data);
+         else if(cfg.kind==='Equal Highs/Lows') levels=indicatorEngine.equalHighLow(data,cfg.period||3);
+         else if(cfg.kind==='Liquidity Pools') levels=indicatorEngine.liquidityPools(data,cfg.period||5);
+         else if(cfg.kind==='CPR R1-R5 / S1-S5') levels=indicatorEngine.extendedCpr(data);
+         else if(cfg.kind==='Camarilla Pivots') { const x=indicatorEngine.periodPivots(data,'week','classic'); levels=x.map((v:any)=>({...v,label:`CAM ${v.label}`})); }
+         else if(cfg.kind==='Fibonacci Pivots') levels=indicatorEngine.periodPivots(data,'week','fib');
+         else if(cfg.kind==='Weekly Pivots') levels=indicatorEngine.periodPivots(data,'week','classic');
+         else if(cfg.kind==='Monthly Pivots') levels=indicatorEngine.periodPivots(data,'month','classic');
          const start=Math.floor(new Date(data[0].timestamp).getTime()/1000) as Time,end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;
          for(const x of levels){const ss=chart.current.addSeries(LineSeries,{color:cfg.color||(x.side==='support'?'#3b82f6':x.side==='resistance'?'#ef4444':'#60a5fa'),lineWidth:x.label==='P'||x.label==='TC'||x.label==='BC'?2:1,lineStyle:2,priceLineVisible:false,lastValueVisible:true});ss.setData([{time:(x.time||start) as Time,value:x.price},{time:end,value:x.price}] as any);registerIndicatorSeries(cfg.id,ss);} continue;
        }
        if(cfg.kind==='Gap Zones'){
-         const zones=gapZones(data); const end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;
+         const zones=indicatorEngine.gapZones(data); const end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;
          for(const z of zones){for(const price of [z.upper,z.lower]){const ss=chart.current.addSeries(LineSeries,{color:z.kind==='bullish'?'#3b82f699':'#ef444499',lineWidth:2,lineStyle:1,priceLineVisible:false,lastValueVisible:false});ss.setData([{time:z.time as Time,value:price},{time:end,value:price}] as any);registerIndicatorSeries(cfg.id,ss);}}
          continue;
        }
        if(['BOS / CHOCH','Breakout / Retest','Failed Breakout','Rejection Candles','Inside Bar Breakout','Engulfing Patterns','Pin Bars','NR7 Volatility Contraction'].includes(cfg.kind)){
-         const ev=priceActionEvents(data); const structure=cfg.kind==='BOS / CHOCH'?bosChoch(data,cfg.period||3):[]; let all:any[]=cfg.kind==='BOS / CHOCH'?structure:ev.filter(x=>{if(cfg.kind==='Rejection Candles')return x.label.startsWith('REJECTION');if(cfg.kind==='Inside Bar Breakout')return x.label.startsWith('INSIDE');if(cfg.kind==='Engulfing Patterns')return x.label.startsWith('ENGULF');if(cfg.kind==='Pin Bars')return x.label.startsWith('PIN');return false;});
-         if(cfg.kind==='NR7 Volatility Contraction') all=nr7(data);
-         if(cfg.kind==='Breakout / Retest' || cfg.kind==='Failed Breakout'){const sw=dynamicSupportResistance(data,cfg.period||5);for(let i=1;i<data.length;i++){const prev=data[i-1],cur=data[i],t=Math.floor(new Date(cur.timestamp).getTime()/1000);for(const lv of sw.slice(-12)){if(prev.close<=lv.price&&cur.close>lv.price)all.push({time:t,price:lv.price,label:'BREAK ↑',side:'bullish'});if(prev.close>=lv.price&&cur.close<lv.price)all.push({time:t,price:lv.price,label:'BREAK ↓',side:'bearish'});if(cfg.kind==='Failed Breakout'){if(prev.high>lv.price&&prev.close<lv.price&&cur.close<lv.price)all.push({time:t,price:lv.price,label:'FAILED ↓',side:'bearish'});if(prev.low<lv.price&&prev.close>lv.price&&cur.close>lv.price)all.push({time:t,price:lv.price,label:'FAILED ↑',side:'bullish'});}}}}
+         const ev=indicatorEngine.priceActionEvents(data); const structure=cfg.kind==='BOS / CHOCH'?indicatorEngine.bosChoch(data,cfg.period||3):[]; let all:any[]=cfg.kind==='BOS / CHOCH'?structure:ev.filter(x=>{if(cfg.kind==='Rejection Candles')return x.label.startsWith('REJECTION');if(cfg.kind==='Inside Bar Breakout')return x.label.startsWith('INSIDE');if(cfg.kind==='Engulfing Patterns')return x.label.startsWith('ENGULF');if(cfg.kind==='Pin Bars')return x.label.startsWith('PIN');return false;});
+         if(cfg.kind==='NR7 Volatility Contraction') all=indicatorEngine.nr7(data);
+         if(cfg.kind==='Breakout / Retest' || cfg.kind==='Failed Breakout'){const sw=indicatorEngine.dynamicSupportResistance(data,cfg.period||5);for(let i=1;i<data.length;i++){const prev=data[i-1],cur=data[i],t=Math.floor(new Date(cur.timestamp).getTime()/1000);for(const lv of sw.slice(-12)){if(prev.close<=lv.price&&cur.close>lv.price)all.push({time:t,price:lv.price,label:'BREAK ↑',side:'bullish'});if(prev.close>=lv.price&&cur.close<lv.price)all.push({time:t,price:lv.price,label:'BREAK ↓',side:'bearish'});if(cfg.kind==='Failed Breakout'){if(prev.high>lv.price&&prev.close<lv.price&&cur.close<lv.price)all.push({time:t,price:lv.price,label:'FAILED ↓',side:'bearish'});if(prev.low<lv.price&&prev.close>lv.price&&cur.close>lv.price)all.push({time:t,price:lv.price,label:'FAILED ↑',side:'bullish'});}}}}
          const end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;
          for(const x of all.slice(-30)){ chartMarkers.push({indicatorId:cfg.id,time:x.time as Time,position:x.side==='bullish'?'belowBar':'aboveBar',color:cfg.color||(x.side==='bullish'?'#3b82f6':'#ef4444'),shape:x.side==='bullish'?'arrowUp':'arrowDown',text:x.label}); }
          continue;
        }
        if(cfg.kind==='FVG + Mitigation' || cfg.kind==='Order Blocks + Mitigation'){
-         const zones=cfg.kind==='FVG + Mitigation'?fairValueGaps(data):orderBlocks(data,cfg.period||5); const end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;
+         const zones=cfg.kind==='FVG + Mitigation'?indicatorEngine.fairValueGaps(data):indicatorEngine.orderBlocks(data,cfg.period||5); const end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;
          for(const z of zones.slice(-10)){let mitigated=false;const zi=data.findIndex(x=>Math.floor(new Date(x.timestamp).getTime()/1000)===z.time);for(let i=Math.max(0,zi);i<data.length;i++){if(data[i].low<=z.upper&&data[i].high>=z.lower){mitigated=true;break;}}const alpha=mitigated?'44':'99';for(const price of [z.upper,z.lower]){const ss=chart.current.addSeries(LineSeries,{color:cfg.color||`#94a3b8${alpha}`,lineWidth:mitigated?1:2,lineStyle:mitigated?2:0,priceLineVisible:false,lastValueVisible:false});ss.setData([{time:z.time as Time,value:price},{time:end,value:price}] as any);registerIndicatorSeries(cfg.id,ss);}} continue;
        }
        if(cfg.kind==='VWAP Deviation Bands'){
-         const bands=vwapDeviationBands(data,cfg.multiplier||1,cfg.source||'hlc3');for(const key of ['middle','upper','lower'] as const){const ss=line(chart.current,key==='middle'?(cfg.color||'#c084fc'):(key==='upper'?(cfg.upperColor||cfg.color||'#a78bfa'):(cfg.lowerColor||cfg.color||'#a78bfa')),key==='middle'?(cfg.lineWidth||2):Math.max(1,(cfg.lineWidth||2)-1),cfg.lineStyle||0);ss.setData(bands.map(x=>({time:x.time as Time,value:x[key]})) as any);registerIndicatorSeries(cfg.id,ss);}continue;
+         const bands=indicatorEngine.vwapDeviationBands(data,cfg.multiplier||1,cfg.source||'hlc3');for(const key of ['middle','upper','lower'] as const){const ss=line(chart.current,key==='middle'?(cfg.color||'#c084fc'):(key==='upper'?(cfg.upperColor||cfg.color||'#a78bfa'):(cfg.lowerColor||cfg.color||'#a78bfa')),key==='middle'?(cfg.lineWidth||2):Math.max(1,(cfg.lineWidth||2)-1),cfg.lineStyle||0);ss.setData(bands.map(x=>({time:x.time as Time,value:x[key]})) as any);registerIndicatorSeries(cfg.id,ss);}continue;
        }
-       if(cfg.kind==='Anchored VWAP'){const ss=line(chart.current,cfg.color||'#f97316',cfg.lineWidth||2,cfg.lineStyle||0);ss.setData(anchoredVwap(data,cfg.period||5,cfg.source||'hlc3') as any);registerIndicatorSeries(cfg.id,ss);continue;}
+       if(cfg.kind==='Anchored VWAP'){const ss=line(chart.current,cfg.color||'#f97316',cfg.lineWidth||2,cfg.lineStyle||0);ss.setData(indicatorEngine.anchoredVwap(data,cfg.period||5,cfg.source||'hlc3') as any);registerIndicatorSeries(cfg.id,ss);continue;}
        if(['Adaptive Ehlers','ATR Percentile Bands','CVD Profiles','Delta Sigma Heatmap','Dual Phase Reversal','Fractional EMA Kalman Filter','Harmonic Lab','HTF 3 Candle System','HTF Volume Spike & Imbalance Projection','Initial Balance Auction Intelligence','LTF Volume Microburst Bubbles','Market Structure Dashboard','Neural Weight Oscillator','OrderBlock AI','Pivot Consolidation Zone','Stoploss Cascades','Trend Pressure','Trend Target Ribbon','Trinity','Volatility Shock Half Life Monitor','Volume Delta Footprint','Wyckoff'].includes(cfg.kind)){
-         const result=advancedIndicatorModel(data,cfg.kind,cfg);
+         const result=indicatorEngine.advancedIndicatorModel(data,cfg.kind,cfg);
          const lineColors=[cfg.color||'#38bdf8',cfg.upperColor||'#a78bfa',cfg.lowerColor||'#f59e0b','#3b82f6','#e879f9'];
          Object.entries(result.lines).forEach(([name,pts],idx)=>{
            const ss=line(chart.current,lineColors[idx%lineColors.length],cfg.lineWidth||2,cfg.lineStyle||0);
@@ -223,7 +230,7 @@ export function createChartIndicatorController(deps: ChartIndicatorControllerDep
          continue;
        }
        if(cfg.kind==='TradingCore V Price Action'){
-         const result=tradingCoreVPriceAction(data,cfg.period||5,cfg.multiplier||2,cfg.lookback||200);
+         const result=indicatorEngine.tradingCoreVPriceAction(data,cfg.period||5,cfg.multiplier||2,cfg.lookback||200);
          const start=Math.floor(new Date(data[0].timestamp).getTime()/1000) as Time,end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;
          for(const x of result.levels.slice(0,12)){
            const col=x.side==='support'?'#3b82f6':x.side==='resistance'?'#ef4444':'#60a5fa';
@@ -239,7 +246,7 @@ export function createChartIndicatorController(deps: ChartIndicatorControllerDep
          }
          continue;
        }
-       if(cfg.kind==='Pivot Points'){const pv=classicPivots(data).length?classicPivots(data):pivots(data),start=Math.floor(new Date(data[0].timestamp).getTime()/1000) as Time,end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;for(const x of pv){const s=chart.current.addSeries(LineSeries,{color:cfg.color||'#f59e0b',lineWidth:cfg.lineWidth||1,lineStyle:cfg.lineStyle??2,priceLineVisible:true,lastValueVisible:true});s.setData([{time:start,value:x.value},{time:end,value:x.value}] as any);registerIndicatorSeries(cfg.id,s);}continue;}
+       if(cfg.kind==='Pivot Points'){const pv=indicatorEngine.classicPivots(data).length?indicatorEngine.classicPivots(data):indicatorEngine.pivots(data),start=Math.floor(new Date(data[0].timestamp).getTime()/1000) as Time,end=Math.floor(new Date(data[data.length-1].timestamp).getTime()/1000) as Time;for(const x of pv){const s=chart.current.addSeries(LineSeries,{color:cfg.color||'#f59e0b',lineWidth:cfg.lineWidth||1,lineStyle:cfg.lineStyle??2,priceLineVisible:true,lastValueVisible:true});s.setData([{time:start,value:x.value},{time:end,value:x.value}] as any);registerIndicatorSeries(cfg.id,s);}continue;}
      }
      const markerGroups=new Map<string,any[]>(); for(const marker of chartMarkers){const id=String(marker.indicatorId||'');if(!id)continue;const arr=markerGroups.get(id)||[];arr.push(marker);markerGroups.set(id,arr);} markerDataByIndicator.clear(); markerGroups.forEach((value,key)=>markerDataByIndicator.set(key,value)); setChartMarkers(chartMarkers.map(({indicatorId:_id,...marker})=>marker)); applyIndicatorAppearanceOnly();
    };
