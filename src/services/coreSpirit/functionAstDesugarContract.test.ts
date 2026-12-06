@@ -30,9 +30,9 @@ const functionCallSiteSource=[
   '  let fast = smooth(close);',
   '  let slow = smooth(open);',
   '}',
-].join('\\n');
+].join('\ n');
 const functionCallSiteResult=new CoreSpiritCompiler().compileSource(functionCallSiteSource,'function-callsite-history-contract');
-assert.ok(functionCallSiteResult.ir,functionCallSiteResult.diagnostics.map(d=>d.code+': '+d.message).join('\\n'));
+assert.ok(functionCallSiteResult.ir,functionCallSiteResult.diagnostics.map(d=>d.code+': '+d.message).join('\ n'));
 const functionCallSiteInstructions=functionCallSiteResult.ir!.entry.instructions.filter(i=>i.op==='call'&&i.name==='ema');
 assert.equal(functionCallSiteInstructions.length,2,'each inlined function invocation must create its own EMA instruction');
 assert.notEqual(functionCallSiteInstructions[0]!.callId,functionCallSiteInstructions[1]!.callId,
