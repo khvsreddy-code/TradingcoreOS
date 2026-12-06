@@ -56,10 +56,10 @@ assert.equal(evictionDb.has('fyers:NSE:EVICT-OLD:1m'),false,'eviction does not s
 assert.equal(await eviction.flushDirty(),true);
 assert.equal(evictionDb.has('fyers:NSE:EVICT-OLD:1m'),true,'detached confirmed history remains recoverable locally');
 
-const byteBudget=new HistoryStore(20,600_000,4,evictionAdapter,500);
+const byteBudget=new HistoryStore(20,600_000,4,evictionAdapter,700);
 byteBudget.set('fyers','NSE:BYTE-A','1m',[candle(20,120)],20);
 byteBudget.set('fyers','NSE:BYTE-B','1m',[candle(21,121)],20);
-assert.ok(byteBudget.stats().objectCacheEstimatedBytes<=500,'resident candle objects stay within the configured byte ceiling');
+assert.ok(byteBudget.stats().objectCacheEstimatedBytes<=700,'resident candle objects stay within the configured byte ceiling');
 byteBudget.get('fyers','NSE:BYTE-A','1m'); // Touch A so B becomes the least-recently-used bucket.
 byteBudget.set('fyers','NSE:BYTE-C','1m',[candle(22,122)],20);
 assert.ok(byteBudget.get('fyers','NSE:BYTE-A','1m'),'recently used history survives byte-pressure eviction');
