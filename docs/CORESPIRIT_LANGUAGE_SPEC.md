@@ -40,7 +40,7 @@ Missing values remain missing through warmup and unavailable dependencies. They 
 
 Historical traversal, replay and realtime evaluation share the CoreSpirit runtime. A developing bar is revisioned. The runtime must restore the previous committed snapshot before evaluating a corrected revision, keep intrabar state separate from persistent state, and commit only when the host confirms the bar. Reload/replay determinism is required for the same source, data revision and execution policy.
 
-A bar evaluation is an atomic transaction. If an instruction, builtin, request, strategy command or visual emission fails, diagnostics may be returned, but partial outputs and mutations must not escape as a successful evaluation.
+A bar evaluation is an atomic transaction. If an instruction, builtin, request, strategy command or visual emission fails, diagnostics may be returned, but partial outputs and mutations must not escape as a successful evaluation. Persistent collection access uses copy-on-write snapshots that preserve aliases across arrays, maps, sets and plain CoreSpirit records; typed-container and full mutation-surface differential coverage remain part of conformance testing.
 
 ## 6. Data requests
 
