@@ -28,6 +28,7 @@ assert.throws(
 );
 const overLimitBars = Array(CORE_SPIRIT_SHARED_MAX_CHART_BARS + 1).fill(bar(0));
 const guardMarket = new CoreSpiritSharedMarketBuffer(256, false);
+const seedBars = [bar(0), bar(1)];
 assert.throws(
   () => guardMarket.writeBars(overLimitBars, 1),
   /maximum of 250000 chart bars/i,
@@ -41,7 +42,6 @@ assert.throws(() => guardMarket.writeBars(seedBars, 1, 1, 0), /dirty range must 
   'dirty ranges must not be reversed');
 
 const market = new CoreSpiritSharedMarketBuffer(256, true);
-const seedBars = [bar(0), bar(1)];
 const seed = market.writeBars(seedBars, 1, 0, seedBars.length);
 assert.equal(seed.capacity, 256, 'small chart contexts should start with a small power-of-two allocation');
 assert.equal(seed.length, 2);
