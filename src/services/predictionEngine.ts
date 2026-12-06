@@ -1,55 +1,13 @@
-import { HistoricalCandle } from './brokers/BrokerAdapter';
-
-export type PredictionModelType = 'direction'|'trend'|'breakout'|'volatility'|'options';
-export type PredictionAlgorithm = 'xgboost'|'random_forest'|'logistic_regression'|'gradient_boosting'|'tft'|'nbeats'|'patchtst'|'lstm'|'tcn'|'lightgbm'|'catboost'|'hmm'|'conformal_ensemble'|'timemixer'|'arima'|'sarima'|'ets'|'prophet'|'svr'|'knn'|'bilstm'|'cnn_lstm'|'lstm_gru'|'transformer'|'sentiment_hybrid'|'garch'|'quantile_forest';
-export interface PredictionModelDefinition { id:string; name:string; algorithm:PredictionAlgorithm; purpose:string; status:'ready'|'planned'; description:string; execution:'research-heuristic'|'trained-server'; }
-export const PREDICTION_MODELS:PredictionModelDefinition[] = [
- {id:'xgb-direction',name:'XGBoost Direction',algorithm:'xgboost',purpose:'Next-bar directional probability',status:'ready',description:'Trained Python XGBoost artifact only; unavailable until a compatible artifact is installed for this symbol/timeframe.',execution:'trained-server'},
- {id:'rf-direction',name:'Random Forest Direction',algorithm:'random_forest',purpose:'Robust directional vote',status:'ready',description:'Multi-threshold tree voting for directional classification.',execution:'research-heuristic'},
- {id:'logistic-direction',name:'Logistic Regression',algorithm:'logistic_regression',purpose:'Transparent directional baseline',status:'ready',description:'Interpretable probability model using normalized market features.',execution:'research-heuristic'},
- {id:'gb-volatility',name:'Gradient Boosting Volatility',algorithm:'gradient_boosting',purpose:'Expected-move regime',status:'ready',description:'Boosted volatility score and forward range estimator.',execution:'research-heuristic'},
- {id:'xgb-breakout',name:'XGBoost Breakout',algorithm:'xgboost',purpose:'Breakout probability',status:'ready',description:'Local rule-based research heuristic; not a trained XGBoost artifact.',execution:'research-heuristic'},
- {id:'momentum-regime',name:'Momentum Regime',algorithm:'gradient_boosting',purpose:'Trend continuation',status:'ready',description:'Scores acceleration, EMA slope and directional persistence.',execution:'research-heuristic'},
- {id:'mean-reversion',name:'Mean Reversion',algorithm:'logistic_regression',purpose:'Reversion probability',status:'ready',description:'Detects stretched price, volatility expansion and snap-back conditions.',execution:'research-heuristic'},
- {id:'trend-strength',name:'Trend Strength',algorithm:'random_forest',purpose:'Trend persistence',status:'ready',description:'Votes across short, medium and long trend structure.',execution:'research-heuristic'},
- {id:'range-breakout',name:'Range Breakout Pro',algorithm:'gradient_boosting',purpose:'Breakout + retest',status:'ready',description:'Combines range compression, breakout pressure and participation.',execution:'research-heuristic'},
- {id:'volatility-regime',name:'Volatility Regime',algorithm:'gradient_boosting',purpose:'Volatility state',status:'ready',description:'Classifies low, normal and high-volatility conditions.',execution:'research-heuristic'},
- {id:'price-action',name:'Price Action Structure',algorithm:'random_forest',purpose:'Structure direction',status:'ready',description:'Uses recent highs, lows, body pressure and rejection behavior.',execution:'research-heuristic'},
- {id:'options-flow',name:'Options Flow Bias',algorithm:'gradient_boosting',purpose:'Options-aware bias',status:'ready',description:'Price-direction proxy designed to combine with OI/PCR analytics when available.',execution:'research-heuristic'},
- {id:'ensemble-voting',name:'Core Ensemble Voting',algorithm:'gradient_boosting',purpose:'Multi-model consensus',status:'ready',description:'Consensus layer across direction, trend, breakout and volatility models.',execution:'research-heuristic'},
- {id:'tft-multihorizon',name:'Temporal Fusion Transformer',algorithm:'tft',purpose:'Multi-horizon direction + range',status:'ready',description:'Attention-inspired multi-horizon proxy using short, medium and long market features.',execution:'research-heuristic'},
- {id:'nbeats-trend',name:'N-BEATS Trend',algorithm:'nbeats',purpose:'Trend decomposition',status:'ready',description:'Residual trend/seasonality-style proxy for directional continuation and projected path.',execution:'research-heuristic'},
- {id:'patchtst-pattern',name:'PatchTST Pattern',algorithm:'patchtst',purpose:'Local pattern forecast',status:'ready',description:'Patch-based sequence proxy that compares recent price blocks and momentum structure.',execution:'research-heuristic'},
- {id:'lstm-sequence',name:'LSTM Sequence',algorithm:'lstm',purpose:'Sequential momentum',status:'ready',description:'Sequence-memory proxy for persistence, acceleration and reversal pressure.',execution:'research-heuristic'},
- {id:'tcn-momentum',name:'Temporal Convolution Network',algorithm:'tcn',purpose:'Fast momentum structure',status:'ready',description:'Multi-window convolution-style proxy for short-term momentum and impulse detection.',execution:'research-heuristic'},
- {id:'lightgbm-regime',name:'LightGBM Regime',algorithm:'lightgbm',purpose:'Regime classification',status:'ready',description:'Gradient-tree style regime proxy emphasizing volatility, volume and trend interactions.',execution:'research-heuristic'},
- {id:'catboost-direction',name:'CatBoost Direction',algorithm:'catboost',purpose:'Robust directional blend',status:'ready',description:'Categorical/feature-interaction proxy for directional probability across market states.',execution:'research-heuristic'},
- {id:'hmm-regime',name:'Hidden Markov Regime',algorithm:'hmm',purpose:'Market-state transition',status:'ready',description:'State-transition proxy for trending, ranging and volatility regime changes.',execution:'research-heuristic'},
- {id:'timemixer-multiscale',name:'TimeMixer Multi-Scale',algorithm:'timemixer',purpose:'Multi-scale forecast',status:'ready',description:'Multi-resolution mixing proxy combining fast, medium and slow price structure.',execution:'research-heuristic'},
- {id:'conformal-range',name:'Conformal Prediction Range',algorithm:'conformal_ensemble',purpose:'Adaptive uncertainty range',status:'ready',description:'Adaptive residual-style interval proxy that widens during regime shifts and volatility expansion.',execution:'research-heuristic'},
- {id:'arima-direction',name:'ARIMA Direction',algorithm:'arima',purpose:'Autoregressive short-horizon forecast',status:'ready',description:'Lightweight browser implementation using differenced returns and autoregressive drift.',execution:'research-heuristic'},
- {id:'sarima-seasonal',name:'SARIMA Seasonal',algorithm:'sarima',purpose:'Seasonal index forecast',status:'ready',description:'Seasonality-aware browser implementation for recurring intraday structure.',execution:'research-heuristic'},
- {id:'ets-trend',name:'ETS Trend',algorithm:'ets',purpose:'Exponential trend smoothing',status:'ready',description:'Error-trend-seasonality style exponential smoothing proxy.',execution:'research-heuristic'},
- {id:'prophet-trend',name:'Prophet Trend',algorithm:'prophet',purpose:'Trend + seasonality',status:'ready',description:'Trend/seasonality decomposition proxy inspired by additive forecasting.',execution:'research-heuristic'},
- {id:'svr-direction',name:'Support Vector Regression',algorithm:'svr',purpose:'Non-linear return forecast',status:'ready',description:'RBF-kernel similarity proxy over normalized market features.',execution:'research-heuristic'},
- {id:'knn-pattern',name:'KNN Pattern Match',algorithm:'knn',purpose:'Historical pattern analogue',status:'ready',description:'Nearest-pattern analogue proxy over recent return sequences.',execution:'research-heuristic'},
- {id:'bilstm-sequence',name:'Bidirectional LSTM',algorithm:'bilstm',purpose:'Sequence direction',status:'ready',description:'Bidirectional sequence-memory proxy using forward and reverse momentum structure.',execution:'research-heuristic'},
- {id:'cnn-lstm-hybrid',name:'CNN-LSTM Hybrid',algorithm:'cnn_lstm',purpose:'Local pattern + sequence',status:'ready',description:'Local-window pattern extractor blended with sequential momentum.',execution:'research-heuristic'},
- {id:'lstm-gru-hybrid',name:'LSTM-GRU Hybrid',algorithm:'lstm_gru',purpose:'Gated sequence blend',status:'ready',description:'Combined long-memory and gated-recurrence style momentum proxy.',execution:'research-heuristic'},
- {id:'transformer-attention',name:'Transformer Attention',algorithm:'transformer',purpose:'Multi-context sequence forecast',status:'ready',description:'Attention-style weighted multi-window context proxy.',execution:'research-heuristic'},
- {id:'sentiment-hybrid',name:'News + Sentiment Hybrid',algorithm:'sentiment_hybrid',purpose:'Price + sentiment framework',status:'ready',description:'Hybrid model hook combining price/volume with an external sentiment feature when available; falls back to market-only features.',execution:'research-heuristic'},
- {id:'garch-volatility',name:'GARCH Volatility',algorithm:'garch',purpose:'Conditional volatility',status:'ready',description:'Conditional-variance proxy for volatility expansion and expected range.',execution:'research-heuristic'},
- {id:'quantile-forest-range',name:'Quantile Forest Range',algorithm:'quantile_forest',purpose:'Prediction interval',status:'ready',description:'Quantile-style research heuristic for asymmetric upside/downside uncertainty; not a trained quantile-forest artifact.',execution:'research-heuristic'},
- {id:'production-xgboost-direction',name:'Production XGBoost Direction',algorithm:'xgboost',purpose:'Trained server-side directional probability',status:'planned',description:'Genuine trained XGBoost artifact served by the TradingCoreOS ML service.',execution:'trained-server'},
- {id:'production-lstm-sequence',name:'Production LSTM Sequence',algorithm:'lstm',purpose:'Trained server-side sequence probability',status:'planned',description:'Genuine PyTorch LSTM artifact served by the TradingCoreOS ML service.',execution:'trained-server'},
- {id:'production-transformer',name:'Production Transformer',algorithm:'transformer',purpose:'Trained server-side attention probability',status:'planned',description:'Genuine PyTorch Transformer artifact served by the TradingCoreOS ML service.',execution:'trained-server'},
-];
-export const DEFAULT_PREDICTION_MODEL_IDS=['production-xgboost-direction','production-lstm-sequence','production-transformer','xgb-breakout','trend-strength'];
-export const getPredictionModel=(id:string)=>PREDICTION_MODELS.find(m=>m.id===id)||PREDICTION_MODELS[0];
-const PREDICTION_STORAGE_KEY = 'tradingcore:prediction-models:v2';
-const PREDICTION_LEGACY_STORAGE_KEY = 'tradingcore_prediction_models';
-export function getSavedPredictionModelIds(){try{if(typeof window==='undefined')return DEFAULT_PREDICTION_MODEL_IDS;const raw=window.localStorage.getItem(PREDICTION_STORAGE_KEY) || window.localStorage.getItem(PREDICTION_LEGACY_STORAGE_KEY);const ids=raw?JSON.parse(raw):DEFAULT_PREDICTION_MODEL_IDS;if(!window.localStorage.getItem(PREDICTION_STORAGE_KEY) && raw) window.localStorage.setItem(PREDICTION_STORAGE_KEY, JSON.stringify(ids));return Array.isArray(ids)&&ids.length?ids.filter((id:string)=>PREDICTION_MODELS.some(m=>m.id===id)):DEFAULT_PREDICTION_MODEL_IDS;}catch{return DEFAULT_PREDICTION_MODEL_IDS;}}
-export function savePredictionModelIds(ids:string[]){try{if(typeof window==='undefined')return;window.localStorage.setItem(PREDICTION_STORAGE_KEY,JSON.stringify(ids));window.dispatchEvent(new CustomEvent('tradingcore:prediction-models-changed',{detail:ids}));}catch{}}
+import {HistoricalCandle} from './brokers/BrokerAdapter';
+import {
+  PREDICTION_MODELS,
+  getPredictionModel,
+  type PredictionAlgorithm,
+  type PredictionModelDefinition,
+  type PredictionModelType,
+} from './predictionModelCatalog';
+export * from './predictionModelCatalog';
+export {getSavedPredictionModelIds,savePredictionModelIds} from './predictionModelPreferences';
 
 export interface PredictionFeature { name:string; value:number; weight:number; contribution:number; direction:'bullish'|'bearish'|'neutral'; }
 export interface PredictionResult {
