@@ -29,6 +29,12 @@ assert.ok(indicator.includes('indicatorFillMap.delete(id)'), 'disabled worker in
 assert.ok(indicator.includes("import('../../../marketData/indicatorEngine')"), 'legacy indicator fallback must be code-split from the initial chart bundle');
 assert.ok(!/^\\s*import\\s+(?!type\\b)[^;\\n]*from\\s+['"]\\.\\.\\/\\.\\.\\/\\.\\.\\/marketData\\/indicatorEngine['"]/m.test(indicator), 'the chart indicator controller must not statically import the legacy indicator engine at runtime (type-only imports are erased)');
 assert.ok(indicator.includes('renderStudies=async'), 'legacy fallback rendering must be asynchronous and revision-fenced while its module loads');
+assert.ok(prediction.includes("import('../../../predictionEngine')"), 'prediction model metadata must be deferred until a prediction overlay is requested');
+assert.ok(prediction.includes("import('../../../marketData/chartPredictionCoordinator')"), 'prediction orchestration must be deferred until a prediction overlay is requested');
+assert.ok(!/^\\s*import\\s+(?!type\\b)[^;\\n]*from\\s+['"](?:\.\.\/)+predictionEngine['"]/m.test(prediction), 'prediction engine must not be a static chart dependency');
+assert.ok(!/^\\s*import\\s+(?!type\\b)[^;\\n]*from\\s+['"](?:\.\.\/)+chartPredictionCoordinator['"]/m.test(prediction), 'prediction coordinator must not be a static chart dependency');
+assert.ok(workspace.includes("lazy(() => import('./components/brokers/BrokerSettingsModal')"), 'broker settings code must be loaded only when its modal is opened');
+assert.ok(!/^\\s*import\\s+(?!type\\b)[^;\\n]*from\\s+['"]\.\/components\/brokers\/BrokerSettingsModal['"]/m.test(workspace), 'broker settings must not be in the initial live chart module graph');
 assert.ok(snapshotHandler.includes('snapshot.columns?.time.length'), 'columnar history must not be reported as empty during a broker status error');
 
 const workerStart = indicator.indexOf('const requestIndicatorWorker=');
