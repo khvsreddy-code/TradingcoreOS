@@ -501,7 +501,8 @@ assert.deepEqual(statsCompiled.diagnostics.filter(item=>item.severity==='error')
   'stats calls must compile through the shared CoreSpirit compiler: '+statsCompiled.diagnostics.map(item=>item.message).join('; '));
 assert.ok(statsCompiled.ir,'stats source must produce canonical typed IR');
 const statsExecution=new CoreSpiritRuntime({sourceId:'corespirit-stats-runtime'}).executeIr(statsCompiled.ir,pineTaBars);
-assert.equal(statsExecution.state.locals.average,2.5);
+assert.equal(statsCompiled.ir.entry.instructions.filter(item=>item.op==='call').map(item=>item.name).filter(name=>name.startsWith('stats.')).length,4,'stats namespace calls must retain their canonical qualified runtime names');
+assert.equal(statsExecution.state.locals.average,2.5,'stats.mean execution diagnostics='+JSON.stringify(statsExecution.diagnostics)+'; IR calls='+JSON.stringify(statsCompiled.ir.entry.instructions.filter(item=>item.op==='call')));
 close(statsExecution.state.locals.spread,Math.sqrt(1.25));
 assert.equal(statsExecution.state.locals.pearson,1);
 assert.ok(statsExecution.state.locals.probability>0.97);
