@@ -1,4 +1,5 @@
 import type { HistoricalCandle } from '../../../brokers/BrokerAdapter';
+import { PREDICTION_MODELS } from '../../../predictionModelCatalog';
 import type { IChartApi } from '../velaNativeChartKernel';
 
 type Ref<T> = { current: T };
@@ -80,16 +81,12 @@ export function createChartPredictionController(deps: ChartPredictionControllerD
     // Keep the initial Vela chart graph focused on candles, realtime and studies.
     // Load model metadata and the prediction coordinator only when an overlay is
     // actually requested by the user or workspace configuration.
-    let predictionModule: typeof import('../../../predictionEngine');
     let coordinatorModule: typeof import('../../../marketData/chartPredictionCoordinator');
     try {
-      [predictionModule, coordinatorModule] = await Promise.all([
-        import('../../../predictionEngine'),
-        import('../../../marketData/chartPredictionCoordinator'),
-      ]);
+      coordinatorModule = await import('../../../marketData/chartPredictionCoordinator');
     } catch (error) {
       if (job === predictionJob.current) {
-        console.warn('[TradingCore] Prediction overlay modules could not be loaded; chart output was left unchanged.', error);
+        console.warn('[TradingCore] Prediction orchestration could not be loaded; chart output was left unchanged.', error);
       }
       return;
     }
@@ -114,7 +111,7 @@ export function createChartPredictionController(deps: ChartPredictionControllerD
     if (!chart.current || job !== predictionJob.current || !production) return;
 
     for (const [index, id] of ids.entries()) {
-      const model = predictionModule.PREDICTION_MODELS.find(item => item.id === id);
+      const model = PREDICTION_MODELS.find(item => item.id === id);
       if (!model) continue;
 
       const source: any =
