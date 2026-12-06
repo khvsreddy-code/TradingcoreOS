@@ -1,6 +1,4 @@
 import type { HistoricalCandle } from '../../../brokers/BrokerAdapter';
-import { PREDICTION_MODELS } from '../../../predictionEngine';
-import { chartPredictionCoordinator } from '../../../marketData/chartPredictionCoordinator';
 import type { IChartApi } from '../velaNativeChartKernel';
 
 type Ref<T> = { current: T };
@@ -78,8 +76,17 @@ export function createChartPredictionController(deps: ChartPredictionControllerD
     // create a proxy or synthetic estimate while that history is unavailable.
     if (data.length < 80 || predictionModelIds.length === 0) return;
 
+    // Prediction catalogs and orchestration are optional chart capabilities.
+    // Keep the initial Vela chart graph focused on candles, realtime and studies.
+    // Load model metadata and the prediction coordinator only when an overlay is
+    // actually requested by the user or workspace configuration.
+    const [predictionModule, coordinatorModule] = await Promise.all([
+      import('../../../predictionEngine'),
+      import('../../../marketData/chartPredictionCoordinator'),
+    ]);
+    if (!chart.current || job !== predictionJob.current) return;
     const ids = [...new Set(predictionModelIds)].slice(0, 24);
-    const production = await chartPredictionCoordinator.runProduction(
+    const production = await coordinatorModule.chartPredictionCoordinator.runProduction(
       chartDatasetKey,
       dataRevisionRef.current,
       data,
@@ -90,7 +97,7 @@ export function createChartPredictionController(deps: ChartPredictionControllerD
     if (!chart.current || job !== predictionJob.current || !production) return;
 
     for (const [index, id] of ids.entries()) {
-      const model = PREDICTION_MODELS.find(item => item.id === id);
+      const model = predictionModule.PREDICTION_MODELS.find(item => item.id === id);
       if (!model) continue;
 
       const source: any =
