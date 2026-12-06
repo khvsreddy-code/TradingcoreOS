@@ -24,7 +24,7 @@ import { INDICATOR_LIBRARY, type IndicatorConfig } from '../../services/marketDa
 import { getIndicators, saveIndicators, getAutomations, type AutomationConfig } from '../../services/workspace/workspaceState';
 import { buildIndicatorComputationSignature, buildIndicatorAppearanceSnapshot, getIndicatorDefaultPatch } from '../../services/coreSpirit/indicatorSettingsSchema';
 import { CandleAppearance, loadCandleAppearance, saveCandleAppearance, volumeColor } from '../../services/core/chart/candleAppearance';
-import { getSavedPredictionModelIds, savePredictionModelIds } from '../../services/predictionEngine';
+import { getSavedPredictionModelIds, savePredictionModelIds } from '../../services/predictionModelPreferences';
 import { canonicalInstrumentKey, chartIntervals as intervals, loadChartState, chartStateKey } from '../../services/core/chart/chartRuntimeSupport';
 import type { createChartAnalyticsController } from '../../services/core/chart/ChartAnalyticsController';
 import type { createChartInteractionController } from '../../services/core/chart/ChartInteractionController';
