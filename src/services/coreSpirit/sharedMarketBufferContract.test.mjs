@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import {
   CORE_SPIRIT_SHARED_HEADER_BYTES,
+  CORE_SPIRIT_SHARED_MAX_CHART_BARS,
   CoreSpiritSharedMarketBuffer,
+  canUseCoreSpiritSharedMarketBuffer,
   readCoreSpiritSharedMarketDescriptor,
 } from './sharedMarketBuffer.ts';
 
@@ -15,6 +17,28 @@ function bar(index, price = 100 + index) {
     volume: 1_000 + index,
   };
 }
+
+assert.equal(canUseCoreSpiritSharedMarketBuffer(-1), false, 'negative history sizes must not be advertised as eligible shared buffers');
+assert.equal(canUseCoreSpiritSharedMarketBuffer(1.5), false, 'fractional history sizes must not be advertised as eligible shared buffers');
+assert.equal(canUseCoreSpiritSharedMarketBuffer(CORE_SPIRIT_SHARED_MAX_CHART_BARS + 1), false, 'history beyond the shared-buffer ceiling must be rejected');
+assert.throws(
+  () => new CoreSpiritSharedMarketBuffer(CORE_SPIRIT_SHARED_MAX_CHART_BARS + 1, false),
+  /initial capacity.*between 1 and/i,
+  'constructor capacity must be bounded before allocating memory',
+);
+const overLimitBars = Array(CORE_SPIRIT_SHARED_MAX_CHART_BARS + 1).fill(bar(0));
+const guardMarket = new CoreSpiritSharedMarketBuffer(256, false);
+assert.throws(
+  () => guardMarket.writeBars(overLimitBars, 1),
+  /maximum of 250000 chart bars/i,
+  'direct writes must enforce the chart-bar ceiling even when callers bypass the eligibility helper',
+);
+assert.throws(() => guardMarket.writeBars(seedBars, -1), /non-negative 32-bit integer/i,
+  'dataset versions must fit the shared Int32 header');
+assert.throws(() => guardMarket.writeBars(seedBars, 1, Number.NaN, 1), /dirty range must be finite and ordered/i,
+  'dirty range inputs must be finite');
+assert.throws(() => guardMarket.writeBars(seedBars, 1, 1, 0), /dirty range must be finite and ordered/i,
+  'dirty ranges must not be reversed');
 
 const market = new CoreSpiritSharedMarketBuffer(256, true);
 const seedBars = [bar(0), bar(1)];
