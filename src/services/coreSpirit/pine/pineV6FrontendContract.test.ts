@@ -150,7 +150,7 @@ assert.equal(surfaceInputs[0]?.tooltip,'Moving average length');
 assert.deepEqual(surfaceInputs[2]?.options,['fast','slow']);
 const inputCalls=inputCompiled.ir!.entry.instructions.filter(item=>item.op==='call'&&item.name==='__input');
 assert.equal(inputCalls.length,4,'every Pine input declaration must lower through the existing native __input ABI');
-assert.ok(inputCalls.every(item=>item.args.length===3),'the native input ABI receives key, default and declared kind');
+assert.ok(inputCalls.every(item=>item.op==='call'&&item.args.length===3),'the native input ABI receives key, default and declared kind');
 const inputRuntime=new CoreSpiritRuntime({
   sourceId:'pine-input-settings-runtime',
   executionTier:'reference',
