@@ -89,18 +89,19 @@ for (const executionTier of ['reference','optimized']) {
 console.log('CORESPIRIT_FAILED_HISTORICAL_PASS_ATOMICITY_OK');
 
 const visualStateSource = [
-  '//@version=6',
-  'indicator("Failed visual state rollback")',
-  'let panel = ui.panel("Rollback UI")',
-  'panel.number("ATR", 14)',
-  'let workspace = app.create("Rollback App")',
-  'app.chart("main")',
-  'visual.line("line-1", time, close, time, close)',
-  'plot(1)',
-  'plot(2)',
+  'edition@1.2',
+  'indicator "Failed visual state rollback" {',
+  '  let panel = ui.panel("Rollback UI");',
+  '  panel.number("ATR", 14);',
+  '  let workspace = app.create("Rollback App");',
+  '  app.chart("main");',
+  '  visual.line("line-1", time, close, time, close);',
+  '  plot(1);',
+  '  plot(2);',
+  '}',
 ].join('\n');
 const visualStateCompiled = new CoreSpiritCompiler().compileSource(
-  visualStateSource,'failed-visual-state-rollback',{frontend:'pine-v6'}
+  visualStateSource,'failed-visual-state-rollback'
 );
 assert.ok(visualStateCompiled.ir,
   visualStateCompiled.diagnostics.map(item=>item.code+': '+item.message).join('\n'));
