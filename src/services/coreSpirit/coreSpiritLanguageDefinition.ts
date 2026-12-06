@@ -442,6 +442,17 @@ export const CORE_SPIRIT_LANGUAGE_REQUIREMENTS: readonly CoreSpiritLanguageRequi
     knownGaps:['The namespace registry includes catalog and unresolved entries; full namespace coverage and differential behavior are not complete.','Builtin manifest entries are not promoted to executable until dispatch and runtime evidence are proven.'],
   },
   {
+    id:'native-public-namespace-surface',domain:'namespace feature inventory',
+    normativeBehavior:'The public native namespace surface is explicitly inventoried by namespace, implementation source, reference/runtime evidence, required semantic dimensions and maturity. Catalog metadata and Pine compatibility registry entries never imply native CoreSpirit implementation or conformance.',
+    implementationFiles:['src/services/coreSpirit/nativeLanguageSurface.ts','src/services/coreSpirit/standardLibraryNamespaces.ts','src/services/coreSpirit/standardLibrary.ts'],
+    referenceTests:['src/services/coreSpirit/nativeLanguageSurfaceContract.test.mjs','src/services/coreSpirit/coreSpiritBuiltinManifestContract.test.mjs'],
+    runtimeTests:['src/services/coreSpirit/numericalKernelsContract.test.mjs','src/services/coreSpirit/requestSecurityCompatibilityContract.test.mjs','src/services/coreSpirit/pineStrategyBacktestHostContract.test.mjs'],
+    documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
+    requiredEvidence:['compile','reference-vm','optimized-vm','historical','realtime','replay','reload','benchmark','host'],
+    status:'partially_conformant',
+    knownGaps:['The 15 required namespaces have individual conservative maturity statuses; full namespace coverage is not established by registration count.','Input, timeframe and log namespace surfaces remain catalog-only; many drawing constructors/mutators remain catalog-only with Vela as the sole owner.','Pine v6 inventory is a compatibility reference and cannot be promoted as proof of native CoreSpirit behavior.'],
+  },
+  {
     id:'market-data-and-requests',domain:'data access',
     normativeBehavior:'All external data is host-owned. Requests are keyed by canonical instrument/timeframe/field/alignment identity, deduplicated and quota-limited; samples must pass causal time, confirmation, identity and freshness validation. Lower-timeframe arrays preserve timestamps and missing slots.',
     implementationFiles:['src/services/coreSpirit/dataResolver.ts','src/services/coreSpirit/requestExecutionEngine.ts','src/services/coreSpirit/multiSymbolTimeframe.ts','src/services/coreSpirit/runtime.ts','src/services/core/data/marketDataGraph.ts'],
@@ -551,7 +562,7 @@ export function validateCoreSpiritLanguageRequirements(): string[] {
   const requiredDomains = [
     'language syntax','type system','series semantics','execution model','functions and collections',
     'standard library','data access','visuals','interactive inputs','strategy execution',
-    'events and alerts','resource safety','diagnostics','modules',
+    'events and alerts','resource safety','diagnostics','modules','namespace feature inventory',
   ];
   for (const domain of requiredDomains) {
     if (!CORE_SPIRIT_LANGUAGE_REQUIREMENTS.some(requirement => requirement.domain === domain)) {
