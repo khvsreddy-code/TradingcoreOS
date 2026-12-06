@@ -17,7 +17,7 @@ const financed=runStrategySimulation({strategyId:'margin-and-pyramiding',sourceP
   lotSize:1,maxPositionQuantity:3000,maxGrossExposure:500000,maxGrossExposureMultiple:5,allowShort:false,
   pyramiding:1,marginLongPercent:50,marginShortPercent:100},
 });
-const firstFill=financed.ledger.find(event=>event.eventType==='fill'&&event.orderId==='entry-1');
+const firstFill=financed.ledger.find(event=>(event.eventType==='fill'||event.eventType==='partial_fill')&&event.orderId==='entry-1');
 assert.equal(firstFill?.filledQuantity,2000,'50% initial margin caps gross position to 2x equity');
 assert.ok(financed.ledger.some(event=>event.eventType==='order_rejected'&&event.orderId==='entry-2'&&/pyramiding/.test(event.reason??'')));
 
