@@ -950,19 +950,32 @@ export class ChartDataPlane {
   private mergeOlder(rows: HistoricalCandle[], reason: 'older-history', requestedLimit?: number): HistoricalCandle[] {
     const startedAt = globalThis.performance?.now?.() ?? Date.now();
     const previousRevision = this.state.revision;
+    const wasColumnar = Boolean(this.state.columns);
     const currentRows = this.state.candles.length
       ? this.state.candles
       : this.getCompatibilityCandles(MAX_HISTORY_CANDLES);
     const previousLength = currentRows.length;
     const merged = normalizeHistory([...rows, ...currentRows]);
     if (!merged.length) return this.state.candles;
-    this.state.candles = merged;
-    this.state.columns = undefined;
-    this.state.compatibilityCandles = merged;
-    this.state.compatibilityRevision = -1;
-    marketDataGraph.syncBase(this.instrumentKey, this.timeframe, this.state.candles);
     this.state.revision += 1;
-    this.syncCanonical();
+
+    if (wasColumnar) {
+      // Backfill changes the canonical timeline, not the chart's storage contract.
+      // Reconcile the prepend into the existing typed tape and keep Vela on its
+      // columnar snapshot; do not demote every chart to the object-row fallback.
+      this.canonicalPlane.reconcileHistoricalCandleRows(merged);
+      this.state.columns = this.columnarSnapshot();
+      this.state.candles = [];
+      this.state.compatibilityCandles = merged;
+      this.state.compatibilityRevision = this.state.revision;
+    } else {
+      this.state.candles = merged;
+      this.state.columns = undefined;
+      this.state.compatibilityCandles = merged;
+      this.state.compatibilityRevision = -1;
+      this.syncCanonical();
+    }
+    marketDataGraph.syncBase(this.instrumentKey, this.timeframe, merged);
     const olderAdded = Math.max(0, merged.length - previousLength);
     const change = this.makeCandleChange('backfill', previousRevision, 0, this.canonicalPlane.length, startedAt);
     this.emit({ type: 'snapshot', reason, snapshot: this.snapshot(), change, olderAdded, requestedLimit });
