@@ -8,6 +8,24 @@ export type CoreSpiritFunctionDesugarResult = Readonly<{
 }>;
 type Environment=ReadonlyMap<string,CoreSpiritAstNode>;
 
+function sourceNodeIdentity(node:CoreSpiritAstNode):string {
+  return node.metadata?.nodeId ?? (node.span
+    ? node.type+':'+node.span.start+':'+node.span.end
+    : node.type+':generated');
+}
+function attachInvocationIdentity<T extends CoreSpiritAstNode>(node:T,parent:string|undefined):T {
+  if(!parent)return node;
+  node.metadata={
+    sourceId:node.metadata?.sourceId??'coreSpirit',
+    frontend:node.metadata?.frontend??'corescript',
+    nodeId:node.metadata?.nodeId??sourceNodeIdentity(node),
+    dependencies:node.metadata?.dependencies??[],
+    ...node.metadata,
+    callSiteIdentity:parent+'/'+sourceNodeIdentity(node),
+  };
+  return node;
+}
+
 const EFFECTFUL_CALLS=new Set([
   'plot','plotshape','plotchar','plotarrow','plotcandle','plotbar','show',
   'entry','exit','buy','sell','order','orderintent','alert','alertcondition',
@@ -86,16 +104,16 @@ export function desugarCoreSpiritFunctions(ast:CoreSpiritAst):CoreSpiritFunction
     functions.set(node.name,node);
   }
 
-  const expand=(node:CoreSpiritAstNode,env:Environment,stack:readonly string[],depth:number):CoreSpiritAstNode=>{
+  const expand=(node:CoreSpiritAstNode,env:Environment,stack:readonly string[],depth:number,invocationPath?:string):CoreSpiritAstNode=>{
     if(depth>64){report(diagnostics,node,'FUNCTION_EXPANSION_DEPTH','Function AST expansion exceeded 64 nested nodes.');return clone(node);}
     if(node.type==='identifier'){
       const value=env.get(node.name);
       return value?clone(value):clone(node);
     }
     if(node.type==='call'){
-      const args=node.args.map(arg=>expand(arg,env,stack,depth+1));
+      const args=node.args.map(arg=>expand(arg,env,stack,depth+1,invocationPath));
       const definition=functions.get(node.name);
-      if(!definition)return {...node,args};
+      if(!definition)return attachInvocationIdentity({...node,args},invocationPath);
       if(stack.includes(node.name)){
         report(diagnostics,node,'FUNCTION_RECURSION',`Recursive function call '${[...stack,node.name].join(' -> ')}' is unsupported in the pure expression-function tier.`);
         return {...node,args};
@@ -108,6 +126,8 @@ export function desugarCoreSpiritFunctions(ast:CoreSpiritAst):CoreSpiritFunction
         report(diagnostics,node,'FUNCTION_ARGUMENT_COUNT',`Function '${node.name}' expects ${definition.parameters.length} arguments but received ${args.length}.`);
         return {...node,args};
       }
+      const functionInvocationPath=(invocationPath?invocationPath+'/':'')+
+        'fn:'+node.name+':'+sourceNodeIdentity(node);
       const bindings=new Map<string,CoreSpiritAstNode>();
       definition.parameters.forEach((parameter,index)=>{
         const argument=clone(args[index]!);
@@ -122,7 +142,7 @@ export function desugarCoreSpiritFunctions(ast:CoreSpiritAst):CoreSpiritFunction
           if(bindings.has(statement.name)){report(diagnostics,statement,'FUNCTION_DUPLICATE_LOCAL',`Function '${node.name}' redeclares '${statement.name}'.`);continue;}
           const foundEffect=effect(statement.expression);
           if(foundEffect)report(diagnostics,statement,'FUNCTION_SIDE_EFFECT',`Pure function '${node.name}' cannot perform effectful operation '${foundEffect}'.`);
-          bindings.set(statement.name,expand(statement.expression,bindings,[...stack,node.name],depth+1));
+          bindings.set(statement.name,expand(statement.expression,bindings,[...stack,node.name],depth+1,functionInvocationPath));
           continue;
         }
         if(statement.type==='return'){
@@ -146,15 +166,15 @@ export function desugarCoreSpiritFunctions(ast:CoreSpiritAst):CoreSpiritFunction
       return result;
     }
     switch(node.type){
-      case 'unary':return {...node,operand:expand(node.operand,env,stack,depth+1)};
-      case 'binary':return {...node,left:expand(node.left,env,stack,depth+1),right:expand(node.right,env,stack,depth+1)};
-       case 'conditional':return {...node,condition:expand(node.condition,env,stack,depth+1),whenTrue:expand(node.whenTrue,env,stack,depth+1),whenFalse:expand(node.whenFalse,env,stack,depth+1)};
-       case 'switch':return {...node,subject:node.subject?expand(node.subject,env,stack,depth+1):undefined,arms:node.arms.map(arm=>({...arm,matches:arm.matches.map(match=>expand(match,env,stack,depth+1)),value:expand(arm.value,env,stack,depth+1)})),defaultValue:node.defaultValue?expand(node.defaultValue,env,stack,depth+1):undefined};
-      case 'member':return {...node,target:expand(node.target,env,stack,depth+1)};
-      case 'memberCall':return {...node,target:expand(node.target,env,stack,depth+1),args:node.args.map(arg=>expand(arg,env,stack,depth+1))};
-      case 'index':return {...node,target:expand(node.target,env,stack,depth+1),index:expand(node.index,env,stack,depth+1)};
-      case 'arrayLiteral':return {...node,elements:node.elements.map(item=>expand(item,env,stack,depth+1))};
-      case 'mapLiteral':return {...node,entries:node.entries.map(entry=>({...entry,value:expand(entry.value,env,stack,depth+1)}))};
+      case 'unary':return {...node,operand:expand(node.operand,env,stack,depth+1,invocationPath)};
+      case 'binary':return {...node,left:expand(node.left,env,stack,depth+1,invocationPath),right:expand(node.right,env,stack,depth+1,invocationPath)};
+      case 'conditional':return {...node,condition:expand(node.condition,env,stack,depth+1,invocationPath),whenTrue:expand(node.whenTrue,env,stack,depth+1,invocationPath),whenFalse:expand(node.whenFalse,env,stack,depth+1,invocationPath)};
+      case 'switch':return {...node,subject:node.subject?expand(node.subject,env,stack,depth+1,invocationPath):undefined,arms:node.arms.map(arm=>({...arm,matches:arm.matches.map(match=>expand(match,env,stack,depth+1,invocationPath)),value:expand(arm.value,env,stack,depth+1,invocationPath)})),defaultValue:node.defaultValue?expand(node.defaultValue,env,stack,depth+1,invocationPath):undefined};
+      case 'member':return {...node,target:expand(node.target,env,stack,depth+1,invocationPath)};
+      case 'memberCall':return attachInvocationIdentity({...node,target:expand(node.target,env,stack,depth+1,invocationPath),args:node.args.map(arg=>expand(arg,env,stack,depth+1,invocationPath))},invocationPath);
+      case 'index':return {...node,target:expand(node.target,env,stack,depth+1,invocationPath),index:expand(node.index,env,stack,depth+1,invocationPath)};
+      case 'arrayLiteral':return {...node,elements:node.elements.map(item=>expand(item,env,stack,depth+1,invocationPath))};
+      case 'mapLiteral':return {...node,entries:node.entries.map(entry=>({...entry,value:expand(entry.value,env,stack,depth+1,invocationPath)}))};
       case 'number':case 'string':case 'boolean':case 'null':return {...node};
       default:report(diagnostics,node,'FUNCTION_INVALID_EXPRESSION',`Unsupported expression node '${node.type}' in a pure function.`);return clone(node);
     }
