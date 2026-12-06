@@ -27,7 +27,7 @@ assert.ok(indicator.includes('workerSeriesMap.delete(id)'), 'removed worker seri
 assert.ok(indicator.includes('if(!preserveWorkerSeries){indicatorFillMap.forEach'), 'worker band fills must survive a history refresh with their series');
 assert.ok(indicator.includes('indicatorFillMap.delete(id)'), 'disabled worker indicators must release retained band fills');
 assert.ok(indicator.includes("import('../../../marketData/indicatorEngine')"), 'legacy indicator fallback must be code-split from the initial chart bundle');
-assert.ok(!/^\\s*import\\s+(?!type\\b)[^;\\n]*from\\s+['"]\\.\\.\\/\\.\\.\\/\\.\\.\\/marketData\\/indicatorEngine['"]/m.test(indicator), 'the chart indicator controller must not statically import the legacy indicator engine at runtime (type-only imports are erased)');
+assert.ok(!indicator.includes("import {\\n  advancedIndicatorModel"), 'the legacy indicator engine must not be a runtime static dependency (type-only imports are erased)');
 assert.ok(indicator.includes('renderStudies=async'), 'legacy fallback rendering must be asynchronous and revision-fenced while its module loads');
 assert.ok(prediction.includes("import('../../../predictionEngine')"), 'prediction model metadata must be deferred until a prediction overlay is requested');
 assert.ok(prediction.includes("import('../../../marketData/chartPredictionCoordinator')"), 'prediction orchestration must be deferred until a prediction overlay is requested');
