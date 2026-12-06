@@ -102,7 +102,7 @@ export const CORE_SPIRIT_NATIVE_NAMESPACE_REQUIREMENTS:readonly CoreSpiritNative
     ['compile','reference-vm','optimized-vm','historical','realtime','replay','reload','benchmark','host']),
   req('native-time','time','UTC timestamps, timezone-aware calendar values, sessions, exchange calendars and timeframe conversion.','partially_conformant',
     ['src/services/coreSpirit/runtime.ts','src/services/coreSpirit/standardLibraryNamespaces.ts','src/services/marketData/sessionCalendarStore.ts','src/services/coreSpirit/requestExecutionEngine.ts'],
-    ['src/velaTimeZoneTicksContract.test.ts','src/services/marketData/sessionCalendarStore.test.ts','src/velaTimezoneDstContract.test.ts'],
+    ['src/velaTimeZoneTicksContract.test.ts','src/services/marketData/sessionCalendarStore.test.ts','src/services/coreSpirit/requestSecurityCompatibilityContract.test.mjs'],
     ['The complete IANA timezone/session edge-case matrix and every timeframe calendar conversion are not yet verified.','Provider/exchange holiday data and daylight-saving transitions require explicit host fixtures.']),
   req('native-syminfo','syminfo','Canonical instrument identity, venue, currency, tick/contract size and exchange metadata.','host_limited',
     ['src/services/coreSpirit/runtime.ts','src/services/coreSpirit/marketData.ts','src/services/coreSpirit/dataResolver.ts'],
