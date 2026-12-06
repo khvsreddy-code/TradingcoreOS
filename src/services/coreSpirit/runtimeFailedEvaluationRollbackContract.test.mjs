@@ -193,6 +193,7 @@ const leakedAlerts = [];
 alertBus.on('script.alert',event=>leakedAlerts.push(event));
 const alertRuntime = new CoreSpiritRuntime({
   sourceId:'failed-alert-emission',
+  executionMode:'realtime',
   executionTier:'reference',
   maxOutputsPerBar:1,
 },alertBus);
@@ -221,6 +222,7 @@ const successfulAlerts = [];
 successfulAlertBus.on('script.alert',event=>successfulAlerts.push(event));
 const successfulAlertRuntime = new CoreSpiritRuntime({
   sourceId:'successful-alert-emission',
+  executionMode:'realtime',
   executionTier:'reference',
 },successfulAlertBus);
 successfulAlertRuntime.loadIr(successfulAlertCompiled.ir);
