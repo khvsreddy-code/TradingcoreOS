@@ -45,6 +45,7 @@ function assert(condition, message) { if (!condition) throw new Error(message); 
 
 const captures = [];
 const baselineChecks = [];
+const visualFailures = [];
 async function capture(name, route, width, height, authenticated = true, beforeScreenshot) {
   authenticatedContext = authenticated;
   run(['close'], true);
@@ -120,10 +121,10 @@ async function capture(name, route, width, height, authenticated = true, beforeS
     assert(mismatchPercent !== null, 'Could not parse screenshot diff output for ' + fileName + ': ' + diff.output);
     const passed = mismatchPercent <= maxMismatchPercent;
     baselineChecks.push({name, file: fileName, baseline: baselinePath, diff: diffPath, mismatchPercent, maxMismatchPercent, passed});
-    assert(passed, name + ': screenshot mismatch ' + mismatchPercent + '% exceeds ' + maxMismatchPercent + '%; review the diff artifact and approve an updated baseline if intended.');
+    if (!passed) visualFailures.push(name + ': screenshot mismatch ' + mismatchPercent + '% exceeds ' + maxMismatchPercent + '%; review the diff artifact and approve an updated baseline if intended.');
   } else {
     baselineChecks.push({name, file: fileName, baseline: baselinePath, missing: true, passed: !requireBaselines});
-    if (requireBaselines) throw new Error('Reviewed visual baseline is missing: ' + baselinePath + '. Use the capture artifact, review it, and add the approved PNG to the repository.');
+    if (requireBaselines) visualFailures.push(name + ': reviewed visual baseline is missing at ' + baselinePath + '. Review the capture artifact and commit the approved PNG.');
   }
   return page;
 }
@@ -204,6 +205,7 @@ try {
   };
   writeFileSync(join(outputDir, 'manifest.json'), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result, null, 2));
+  if (visualFailures.length) throw new Error('UI visual baseline checks failed after all route captures:\n- ' + visualFailures.join('\n- '));
 } finally {
   run(['close'], true);
 }
