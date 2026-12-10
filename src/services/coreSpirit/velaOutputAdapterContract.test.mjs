@@ -290,6 +290,22 @@ dispatcher.accept([
 ], 'test');
 assert.equal(dispatcher.frame().signals.length, 1, 'stable signal identity updates one retained object');
 
+// Polygon and customVisual are part of the typed visual ABI and are understood by
+// Vela's output layer. The dispatcher must retain them by stable id instead of
+// silently dropping them before the chart can paint them.
+dispatcher.accept([
+  { kind: 'polygon', id: 'supply-region', points: [{ time: t0, price: 12 }, { time: t0 + 300, price: 13 }, { time: t0 + 600, price: 12 }], geometry: { kind: 'polygon', points: [] }, style: { color: '#f97316', fillOpacity: 0.2 } },
+  { kind: 'customVisual', id: 'forecast-cone', geometry: { kind: 'polygon', points: [{ kind: 'point', space: 'time', x: t0, y: 12 }, { kind: 'point', space: 'time', x: t0 + 600, y: 14 }, { kind: 'point', space: 'time', x: t0 + 600, y: 10 }] }, metadata: { sourceRevision: 1 } },
+], 'test');
+assert.deepEqual(dispatcher.frame().visuals.map(item => item.id), ['supply-region', 'forecast-cone'],
+  'rich visual outputs must be retained for the Vela renderer');
+dispatcher.accept([
+  { kind: 'polygon', id: 'supply-region', points: [{ time: t0, price: 12 }, { time: t0 + 300, price: 13 }, { time: t0 + 900, price: 12 }], geometry: { kind: 'polygon', points: [] }, style: { color: '#f97316', fillOpacity: 0.2 } },
+  { kind: 'customVisual', id: 'forecast-cone', geometry: { kind: 'polygon', points: [{ kind: 'point', space: 'time', x: t0, y: 12 }, { kind: 'point', space: 'time', x: t0 + 900, y: 14 }, { kind: 'point', space: 'time', x: t0 + 900, y: 10 }] }, metadata: { sourceRevision: 2 } },
+], 'test');
+assert.equal(dispatcher.frame().visuals.length, 2, 'visual revisions update stable identities rather than append duplicates');
+assert.equal(dispatcher.frame().visuals.find(item => item.id === 'forecast-cone')?.metadata?.sourceRevision, 2);
+
 const engineSource = readFileSync('src/CoreSpiritVelaEngine.ts', 'utf8');
 const outputController = readFileSync('src/services/coreSpirit/chartOutputController.ts', 'utf8');
 const outputLayer = readFileSync('src/services/core/chart/coreSpiritVelaOutputLayer.ts', 'utf8');
