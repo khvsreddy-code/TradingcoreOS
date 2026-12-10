@@ -615,7 +615,7 @@ export function CoreSpiritDock({ onClose, onAddToChart, embedded = false, onFull
           </button>
           <button
             type="button"
-            onClick={() => void runCurrent()
+            onClick={() => void runCurrent()}
             disabled={busy !== null}
             className="inline-flex h-7 items-center gap-1.5 rounded bg-[#2962ff] px-2.5 text-[10px] font-semibold text-white hover:bg-[#3974ff] disabled:cursor-not-allowed disabled:opacity-50"
             title="Compile & Run the current CoreScript"
