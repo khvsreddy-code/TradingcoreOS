@@ -96,6 +96,13 @@ export function analyzeCoreSpirit(ast:CoreSpiritAst, options:CoreSpiritSemanticO
         return isPersistentStateType(resolved) ? elementType(resolved) : resolved;
 
       case 'member': {
+        if(n.target.type==='identifier'&&n.target.name==='timeframe'){
+          if(n.member==='period')return 'string';
+          if(n.member==='multiplier')return 'number';
+          if(['isseconds','isminutes','isintraday','isdaily','isweekly','ismonthly','isdwm'].includes(n.member))return 'boolean';
+          report(n,`Unknown native timeframe value 'timeframe.${n.member}'`,'UNKNOWN_TIMEFRAME_MEMBER');
+          return 'unknown';
+        }
         if(options.frontend==='pine-v6'&&n.target.type==='identifier'&&n.target.name==='alert'&&
           ['freq_all','freq_once_per_bar','freq_once_per_bar_close'].includes(n.member)) return 'string';
         if(options.frontend==='pine-v6'&&n.target.type==='identifier'&&n.target.name==='strategy'&&

@@ -1950,7 +1950,7 @@ export class CoreSpiritRuntime {
     const lengthArgument = name === 'atr' ? args[0] : args[1];
     const defaultLength = name === 'change' ? 1 : 14;
     const length = Math.max(1,Math.floor(Number(lengthArgument ?? defaultLength)));
-    const memoizable = !['__array','__map','__collection_index','__collection_member','__collection_method','__pine_barstate_value','array','map','len'].includes(name)
+    const memoizable = !['__array','__map','__collection_index','__collection_member','__collection_method','__pine_barstate_value','__timeframe_value','array','map','len'].includes(name)
       && !name.startsWith('pine.str.') && !name.startsWith('pine.color.')
       && !name.startsWith('pine.array.') && !name.startsWith('pine.matrix.') && !name.startsWith('pine.map.')
       && !name.startsWith('stats.');
@@ -1959,12 +1959,12 @@ export class CoreSpiritRuntime {
       : '';
     if (memoizable && this.indicatorMemo.has(memoKey)) return this.indicatorMemo.get(memoKey);
     const finish = (value: unknown) => { if(memoizable) this.indicatorMemo.set(memoKey, value); return value; };
-    if(name==='__pine_timeframe_value'){
+    if(name==='__timeframe_value'){
       const raw=String(this.options.timeframe??'1').trim();
       const match=/^(\d+)\s*(S|s|sec|second|seconds|m|min|minute|minutes|H|h|hr|hour|hours|D|d|day|days|W|w|week|weeks|M|month|months)?$/.exec(raw);
-      if(!match)throw new Error(`Cannot resolve Pine timeframe values from unsupported chart timeframe '${raw}'.`);
+      if(!match)throw new Error(`Cannot resolve native timeframe values from unsupported chart timeframe '${raw}'.`);
       const amount=Number(match[1]);
-      if(!Number.isSafeInteger(amount)||amount<=0)throw new Error(`Pine timeframe multiplier must be a positive safe integer; received '${raw}'.`);
+      if(!Number.isSafeInteger(amount)||amount<=0)throw new Error(`Native timeframe multiplier must be a positive safe integer; received '${raw}'.`);
       const suffix=match[2]??'m';
       const lower=suffix.toLowerCase();
       const unit=suffix==='M'||lower==='month'||lower==='months'?'month':
@@ -1987,7 +1987,7 @@ export class CoreSpiritRuntime {
         case 'isweekly':return finish(unit==='week');
         case 'ismonthly':return finish(unit==='month');
         case 'isdwm':return finish(unit==='day'||unit==='week'||unit==='month');
-        default:throw new Error(`Unsupported executable Pine timeframe value '${member}'`);
+        default:throw new Error(`Unsupported native timeframe value '${member}'`);
       }
     }
     if(name==='__pine_barstate_value'){

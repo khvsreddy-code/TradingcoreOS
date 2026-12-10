@@ -262,6 +262,7 @@ const contracts = [
   ['corespirit-out-of-sample-economics', ['src/coreSpiritOutOfSampleEconomicsContract.test.mjs', true]],
   ['corespirit-copilot-compile-before-run', ['src/coreSpiritCopilotContract.test.mjs', false]],
   ['corespirit-timeframe-temporal-alignment', ['src/services/coreSpirit/timeframeAlignmentTemporalContract.test.mjs', true]],
+  ['corespirit-native-timeframe-namespace', ['src/services/coreSpirit/nativeTimeframeNamespaceContract.test.mjs', true]],
   ['market-data-graph', ['src/services/core/data/marketDataGraphContract.test.ts', true]],
   ['frontend-performance', ['src/frontendPerformanceContract.test.mjs', false]],
   ['fyers-order-latency', ['src/fyersOrderLatencyContract.test.mjs', false]],

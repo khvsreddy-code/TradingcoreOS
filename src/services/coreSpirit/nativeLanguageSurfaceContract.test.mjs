@@ -44,6 +44,7 @@ for(const requirement of CORE_SPIRIT_NATIVE_NAMESPACE_REQUIREMENTS){
 assert.equal(CORE_SPIRIT_NATIVE_NAMESPACE_REQUIREMENTS.find(item=>item.namespace==='input')?.status,'catalog_only');
 assert.equal(CORE_SPIRIT_NATIVE_NAMESPACE_REQUIREMENTS.find(item=>item.namespace==='request')?.status,'host_limited');
 assert.equal(CORE_SPIRIT_NATIVE_NAMESPACE_REQUIREMENTS.find(item=>item.namespace==='strategy')?.status,'partially_conformant');
+assert.equal(CORE_SPIRIT_NATIVE_NAMESPACE_REQUIREMENTS.find(item=>item.namespace==='timeframe')?.status,'partially_conformant');
 assert.deepEqual(CORE_SPIRIT_DRAWING_NAMESPACE_REQUIREMENTS.map(item=>item.namespace),['line','box','label','table','polyline','linefill']);
 for(const drawing of CORE_SPIRIT_DRAWING_NAMESPACE_REQUIREMENTS){
   assert.equal(drawing.owner,'Vela','drawing object lifecycle must remain owned by Vela');
