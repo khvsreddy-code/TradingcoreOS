@@ -85,7 +85,7 @@ assert.ok(coreSpirit.includes('subscribe'));
 assert.ok(coreSpirit.includes('persistSource'));
 
 const overlay=read('src/components/workspace/ChartOverlay.tsx');
-assert.ok(overlay.includes('coreSpiritState'));
+assert.ok(live.includes('coreSpiritStore'), 'LiveChart must own and wire the CoreSpirit source store');
 assert.ok(overlay.includes('IndicatorSettingsPanel'));
 assert.ok(overlay.length < 30000, `ChartOverlay unexpectedly large: ${overlay.length}`);
 
