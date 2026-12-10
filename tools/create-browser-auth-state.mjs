@@ -36,9 +36,23 @@ const supabase = createClient(supabaseUrl, supabaseKey, {
   },
 });
 
-const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+let signInResult;
+for (let attempt = 1; attempt <= 3; attempt += 1) {
+  signInResult = await supabase.auth.signInWithPassword({ email, password });
+  if (!signInResult.error) break;
+
+  const { error } = signInResult;
+  const transientNetworkFailure = !error.status || error.status >= 500 ||
+    /fetch failed|network|timeout/i.test(error.message);
+  if (!transientNetworkFailure || attempt === 3) {
+    throw new Error(`Supabase CI test-account sign-in failed: ${error.message}`);
+  }
+
+  await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+}
+const { data, error } = signInResult;
 if (error) {
-  throw new Error(`Supabase CI test-account sign-in failed: ${error.message}`);
+  throw new Error(`Supabase CI test-account sign-in failed after retries: ${error.message}`);
 }
 if (!data.session?.access_token || !data.session?.refresh_token || !data.user?.id) {
   throw new Error('Supabase did not issue a complete session. Check that the CI test account is confirmed and is not blocked by MFA.');
