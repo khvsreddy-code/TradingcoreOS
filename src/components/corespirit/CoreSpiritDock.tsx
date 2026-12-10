@@ -606,7 +606,16 @@ export function CoreSpiritDock({ onClose, onAddToChart, embedded = false, onFull
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <button
             type="button"
-            onClick={() => void runCurrent()}
+            onClick={() => void monacoAdapterRef.current?.editor.getAction('editor.action.formatDocument')?.run()}
+            disabled={editorStatus !== 'ready' || busy !== null}
+            className="inline-flex h-7 items-center gap-1 rounded border border-[#354052] bg-[#202736] px-2 text-[10px] font-medium text-[#c8d0de] hover:bg-[#293448] disabled:cursor-not-allowed disabled:opacity-50"
+            title="Format source (Shift+Alt+F)"
+          >
+            <PencilLine size={12}/> Format
+          </button>
+          <button
+            type="button"
+            onClick={() => void runCurrent()
             disabled={busy !== null}
             className="inline-flex h-7 items-center gap-1.5 rounded bg-[#2962ff] px-2.5 text-[10px] font-semibold text-white hover:bg-[#3974ff] disabled:cursor-not-allowed disabled:opacity-50"
             title="Compile & Run the current CoreScript"
