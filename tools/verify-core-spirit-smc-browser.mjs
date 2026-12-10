@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFile, unlink } from 'node:fs/promises';
+import { mkdir, readFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { inflateSync } from 'node:zlib';
@@ -8,6 +8,9 @@ import { evaluateCoreSpiritBrowserBudgets } from './core-spirit-browser-budgets.
 
 const baseUrl = (process.env.TCO_BROWSER_URL || 'http://localhost:5173/live').trim();
 const requireAuth = process.env.TCO_REQUIRE_AUTH === 'true';
+const browserStateFile = String(process.env.TCO_BROWSER_STATE_FILE || '').trim();
+const browserArtifactDir = String(process.env.TCO_BROWSER_ARTIFACT_DIR || '').trim();
+if (browserArtifactDir) await mkdir(resolve(browserArtifactDir), { recursive: true });
 const timeoutMs = Math.max(10_000, Math.min(90_000, Number(process.env.TCO_SMC_BROWSER_TIMEOUT_MS || 38_000)));
 const requireGoldenImage = process.env.TCO_SMC_REQUIRE_GOLDEN_IMAGE === 'true';
 const configuredGoldenImage = process.env.TCO_SMC_GOLDEN_IMAGE?.trim();
@@ -20,7 +23,8 @@ if (!match) throw new Error('Could not load the bundled SMC acceptance source fr
 const smcSource = match[1];
 
 function run(args) {
-  const result = spawnSync('agent-browser', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const globalArgs = browserStateFile ? ['--state', browserStateFile] : [];
+  const result = spawnSync('agent-browser', [...globalArgs, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (result.error) throw result.error;
   if (result.status !== 0) {
     throw new Error(`agent-browser ${args.join(' ')} failed: ${result.stderr || result.stdout || 'unknown error'}`);
@@ -209,13 +213,15 @@ async function waitForPageContent(timeout = 20_000) {
 
 const screenshotPaths = [];
 function takeScreenshot(name) {
-  const path = join(tmpdir(), 'tco-smc-' + process.pid + '-' + name + '.png');
+  const path = browserArtifactDir
+    ? join(resolve(browserArtifactDir), 'tco-smc-' + name + '.png')
+    : join(tmpdir(), 'tco-smc-' + process.pid + '-' + name + '.png');
   run(['screenshot', path]);
   screenshotPaths.push(path);
   return path;
 }
 async function screenshotBytes(path) { return readFile(path); }
-async function cleanScreenshots() { await Promise.all(screenshotPaths.map(path => unlink(path).catch(() => undefined))); }
+async function cleanScreenshots() { if (browserArtifactDir) return; await Promise.all(screenshotPaths.map(path => unlink(path).catch(() => undefined))); }
 
 try {
   run(['open', baseUrl]);
@@ -250,17 +256,19 @@ try {
   const dockDeadline = Date.now() + 8_000;
   while (Date.now() < dockDeadline) {
     dockState = evaluateJson(`(() => {
+      const toggle = document.querySelector('[aria-label="Open CoreSpirit Studio"], [aria-label="Toggle CoreSpirit coding terminal"]');
+      const editorModel = () => window.monaco?.editor?.getModels?.().find(model => model.getLanguageId() === 'corespirit');
       let editor = document.querySelector('textarea[aria-label="CoreSpirit source editor"]');
-      const toggle = document.querySelector('[aria-label="Toggle CoreSpirit coding terminal"]');
-      if (!editor && toggle && window.__TCO_SMC_DOCK_TOGGLE_CLICKED__ !== true) {
+      if (!editor && !editorModel() && toggle && window.__TCO_SMC_DOCK_TOGGLE_CLICKED__ !== true) {
         toggle.click();
         window.__TCO_SMC_DOCK_TOGGLE_CLICKED__ = true;
       }
       editor = document.querySelector('textarea[aria-label="CoreSpirit source editor"]');
+      const source = editor?.value || editorModel()?.getValue() || '';
       return {
-        editorVisible: !!editor,
-        sourceLoaded: !!editor && editor.value.includes('indicator("Smart Money Concepts [CoreSpirit]")') && editor.value.includes('showFairValueGaps'),
-        hasCompileButton: Array.from(document.querySelectorAll('button')).some(button => (button.innerText || '').includes('Compile & Run')),
+        editorVisible: !!editor || !!editorModel(),
+        sourceLoaded: source.includes('indicator("Smart Money Concepts [CoreSpirit]")') && source.includes('showFairValueGaps'),
+        hasCompileButton: !!document.querySelector('button[title^="Compile & Run"]'),
         chartCanvases: Array.from(document.querySelectorAll('.vela-workspace canvas')).filter(canvas => {
           const rect = canvas.getBoundingClientRect();
           return rect.width > 0 && rect.height > 0;
@@ -340,7 +348,7 @@ try {
   // retained-scene commit path. Output-ready latency alone can hide UI stalls.
   evaluate("(() => {\n  const monitor = { startedAt: performance.now(), lastFrameAt: null, frameGaps: [], longTasks: [], active: true, rafId: 0, observer: null, longTaskSupported: false };\n  window.__TCO_SMC_MAIN_THREAD_MONITOR__ = monitor;\n  const supported = typeof PerformanceObserver !== 'undefined' && Array.isArray(PerformanceObserver.supportedEntryTypes) && PerformanceObserver.supportedEntryTypes.includes('longtask');\n  if (supported) {\n    try {\n      monitor.observer = new PerformanceObserver(list => {\n        for (const entry of list.getEntries()) { monitor.longTasks.push(Number(entry.duration)); if (monitor.longTasks.length > 4096) monitor.longTasks.shift(); }\n      });\n      monitor.observer.observe({ type: 'longtask', buffered: true });\n      monitor.longTaskSupported = true;\n    } catch { monitor.observer = null; }\n  }\n  const sampleFrame = timestamp => {\n    if (!monitor.active) return;\n    if (monitor.lastFrameAt !== null) { monitor.frameGaps.push(timestamp - monitor.lastFrameAt); if (monitor.frameGaps.length > 4096) monitor.frameGaps.shift(); }\n    monitor.lastFrameAt = timestamp;\n    monitor.rafId = requestAnimationFrame(sampleFrame);\n  };\n  monitor.rafId = requestAnimationFrame(sampleFrame);\n  return { armed: true, longTaskSupported: monitor.longTaskSupported };\n})()");
   evaluate(`(() => {
-    const button = Array.from(document.querySelectorAll('button')).find(item => (item.innerText || '').includes('Compile & Run'));
+    const button = document.querySelector('button[title^="Compile & Run"]');
     if (!button || button.disabled) throw new Error('Compile & Run is missing or disabled.');
     window.__TCO_SMC_FIRST_RUN_STARTED_AT__ = performance.now();
     window.__TCO_SMC_HEAP_BEFORE_FIRST_RUN__ = performance.memory ? performance.memory.usedJSHeapSize : null;
@@ -353,7 +361,7 @@ try {
   let status = 'waiting';
   while (Date.now() < deadline) {
     last = evaluateJson(`({
-      success: (document.body.innerText || '').includes('is now running on the active Vela chart'),
+      success: /is (?:now )?running on the active Vela chart/.test(document.body.innerText || ''),
       body: (document.body.innerText || '').slice(-1600),
       commits: window.__TCO_SMC_VISUAL_COMMITS__ || [],
       canvases: Array.from(document.querySelectorAll('.vela-workspace canvas')).filter(canvas => {
@@ -399,6 +407,109 @@ try {
       })`);
       assert(persisted.versionedDraft && persisted.legacyDraft,
         'Successful Compile & Run did not persist the SMC source into the versioned and legacy editor-draft keys.');
+
+      // Prove a failed edit leaves the previously rendered chart scene intact.
+      const validOutputBeforeFailure = evaluateJson(`() => {
+        const cell = window.__TCO_VELA__?.workspace?.active;
+        const instances = Array.isArray(cell?.instances) ? cell.instances : [];
+        const matches = instances.filter(instance => instance?.entry?.language === 'corespirit' &&
+          instance?.entry?.name === 'Smart Money Concepts [CoreSpirit]' &&
+          String(instance?.id || '').startsWith('tco-corespirit-'));
+        const commits = window.__TCO_SMC_VISUAL_COMMITS__ || [];
+        const commit = [...commits].reverse().find(item => Number(item.objectCount) > 0);
+        return { ids: matches.map(item => item.id), visualCommitCount: commits.length,
+          outputRevision: commit?.outputRevision ?? null, streamId: commit?.streamId ?? null,
+          objectCount: commit?.objectCount ?? null, kindCounts: commit?.kindCounts ?? null };
+      })()`);
+      assert(validOutputBeforeFailure.ids.length === 1 && Number(validOutputBeforeFailure.objectCount) > 0,
+        'Cannot test failure preservation without one committed CoreSpirit chart output.');
+      evaluate(`() => {
+        const invalidSource = 'indicator("Regression failure")\\nplot(';
+        window.__TCO_SMC_VALID_SOURCE__ = localStorage.getItem('tradingcore:corespirit:v1:editor') || localStorage.getItem('tradingcore:corespirit:editor') || '';
+        const model = window.monaco?.editor?.getModels?.().find(item => item.getLanguageId() === 'corespirit');
+        const textarea = document.querySelector('textarea[aria-label="CoreSpirit source editor"]');
+        if (model) model.setValue(invalidSource);
+        else if (textarea) {
+          textarea.value = invalidSource;
+          textarea.dispatchEvent(new Event('input', {bubbles:true}));
+        } else throw new Error('CoreSpirit source editor is not available for the failure-preservation check.');
+        const button = document.querySelector('button[title^="Compile & Run"]');
+        if (!button || button.disabled) throw new Error('Compile & Run is unavailable for the failure-preservation check.');
+        button.click();
+        return 'INVALID_SOURCE_SUBMITTED';
+      })()`);
+      let failureState = null;
+      const failureDeadline = Date.now() + timeoutMs;
+      while (Date.now() < failureDeadline) {
+        failureState = evaluateJson(`() => ({
+          failed: (document.body.innerText || '').includes('Compile failed'),
+          buttonBusy: !!document.querySelector('button[title^="Compile & Run"]')?.disabled,
+          errorOverlay: !!document.querySelector('[data-nextjs-dialog], .vite-error-overlay, #webpack-dev-server-client-overlay')
+        })()`);
+        if (failureState.errorOverlay) throw new Error('Framework error overlay appeared during the invalid CoreSpirit compile.');
+        if (failureState.failed && !failureState.buttonBusy) break;
+        await pause(150);
+      }
+      assert(failureState?.failed && !failureState.buttonBusy,
+        'Malformed CoreSpirit source did not produce a completed compile-failed state.');
+      const outputAfterFailure = evaluateJson(`() => {
+        const cell = window.__TCO_VELA__?.workspace?.active;
+        const instances = Array.isArray(cell?.instances) ? cell.instances : [];
+        const matches = instances.filter(instance => instance?.entry?.language === 'corespirit' &&
+          instance?.entry?.name === 'Smart Money Concepts [CoreSpirit]' &&
+          String(instance?.id || '').startsWith('tco-corespirit-'));
+        const commits = window.__TCO_SMC_VISUAL_COMMITS__ || [];
+        const commit = [...commits].reverse().find(item => Number(item.objectCount) > 0);
+        return {ids:matches.map(item => item.id), visualCommitCount:commits.length,
+          outputRevision:commit?.outputRevision ?? null, streamId:commit?.streamId ?? null,
+          objectCount:commit?.objectCount ?? null, kindCounts:commit?.kindCounts ?? null};
+      })()`);
+      assert(JSON.stringify(outputAfterFailure.ids) === JSON.stringify(validOutputBeforeFailure.ids) &&
+        outputAfterFailure.visualCommitCount === validOutputBeforeFailure.visualCommitCount &&
+        outputAfterFailure.outputRevision === validOutputBeforeFailure.outputRevision &&
+        outputAfterFailure.streamId === validOutputBeforeFailure.streamId &&
+        outputAfterFailure.objectCount === validOutputBeforeFailure.objectCount &&
+        JSON.stringify(outputAfterFailure.kindCounts) === JSON.stringify(validOutputBeforeFailure.kindCounts),
+        'A failed CoreSpirit compile changed or replaced the last valid chart output.');
+      evaluate(`() => {
+        const validSource = window.__TCO_SMC_VALID_SOURCE__ || '';
+        const model = window.monaco?.editor?.getModels?.().find(item => item.getLanguageId() === 'corespirit');
+        const textarea = document.querySelector('textarea[aria-label="CoreSpirit source editor"]');
+        if (model) model.setValue(validSource);
+        else if (textarea) {
+          textarea.value = validSource;
+          textarea.dispatchEvent(new Event('input', {bubbles:true}));
+        } else throw new Error('CoreSpirit source editor disappeared after compile failure.');
+        const button = document.querySelector('button[title^="Compile & Run"]');
+        if (!button || button.disabled) throw new Error('Compile & Run did not recover after the failed compile.');
+        button.click();
+        return 'VALID_SOURCE_RESTORED';
+      })()`);
+      let restoredOutput = null;
+      const restoreOutputDeadline = Date.now() + timeoutMs;
+      while (Date.now() < restoreOutputDeadline) {
+        restoredOutput = evaluateJson(`() => ({
+          success: /is (?:now )?running on the active Vela chart/.test(document.body.innerText || ''),
+          busy: !!document.querySelector('button[title^="Compile & Run"]')?.disabled,
+          commits: (window.__TCO_SMC_VISUAL_COMMITS__ || []).length
+        })()`);
+        if (restoredOutput.success && !restoredOutput.busy &&
+            restoredOutput.commits > validOutputBeforeFailure.visualCommitCount) break;
+        await pause(150);
+      }
+      assert(restoredOutput?.success && restoredOutput.commits > validOutputBeforeFailure.visualCommitCount,
+        'Restoring valid CoreSpirit source did not render a fresh chart output after the failure check.');
+      const failurePreservation = {
+        passed: true,
+        failureStage: 'Compile failed',
+        priorOutputRevision: validOutputBeforeFailure.outputRevision,
+        outputRevisionAfterFailure: outputAfterFailure.outputRevision,
+        visualCommitCountBefore: validOutputBeforeFailure.visualCommitCount,
+        visualCommitCountAfterFailure: outputAfterFailure.visualCommitCount,
+        stableInstanceIds: outputAfterFailure.ids,
+        validSourceReapplied: true,
+      };
+
       // A second real Compile & Run must keep the same logical indicator instance.
       const initialInstanceState = evaluateJson(`(() => {
         const cell = window.__TCO_VELA__?.workspace?.active;
@@ -413,7 +524,7 @@ try {
         'The first SMC run must attach exactly one stable CoreSpirit instance to the active Vela cell.');
       const commitsBeforeReplay = evaluateJson('(window.__TCO_SMC_VISUAL_COMMITS__ || []).length');
       evaluate(`(() => {
-        const button = Array.from(document.querySelectorAll('button')).find(item => (item.innerText || '').includes('Compile & Run'));
+        const button = document.querySelector('button[title^="Compile & Run"]');
         if (!button || button.disabled) throw new Error('Compile & Run is missing or disabled during idempotency check.');
         window.__TCO_SMC_RECOMPILE_STARTED_AT__ = performance.now();
         window.__TCO_SMC_HEAP_BEFORE_RECOMPILE__ = performance.memory ? performance.memory.usedJSHeapSize : null;
@@ -426,7 +537,7 @@ try {
       while (Date.now() < recompileDeadline) {
         replayState = evaluateJson(`(() => {
           const body = document.body.innerText || '';
-          const button = Array.from(document.querySelectorAll('button')).find(item => (item.innerText || '').includes('Compile & Run'));
+          const button = document.querySelector('button[title^="Compile & Run"]');
           const commits = window.__TCO_SMC_VISUAL_COMMITS__ || [];
           const cell = window.__TCO_VELA__?.workspace?.active;
           const instances = Array.isArray(cell?.instances) ? cell.instances : [];
@@ -496,7 +607,7 @@ try {
       for (let repeat = 0; repeat < 3; repeat += 1) {
         const commitCountBefore = evaluateJson('(window.__TCO_SMC_VISUAL_COMMITS__ || []).length');
         evaluate(`(() => {
-          const button = Array.from(document.querySelectorAll('button')).find(item => (item.innerText || '').includes('Compile & Run'));
+          const button = document.querySelector('button[title^="Compile & Run"]');
           if (!button || button.disabled) throw new Error('Compile & Run is missing or disabled during repeated browser performance sample.');
           window.__TCO_SMC_RECOMPILE_STARTED_AT__ = performance.now();
           window.__TCO_SMC_HEAP_BEFORE_RECOMPILE__ = performance.memory ? performance.memory.usedJSHeapSize : null;
@@ -510,7 +621,7 @@ try {
         while (Date.now() < sampleDeadline) {
           sampleState = evaluateJson(`(() => {
             const body = document.body.innerText || '';
-            const button = Array.from(document.querySelectorAll('button')).find(item => (item.innerText || '').includes('Compile & Run'));
+            const button = document.querySelector('button[title^="Compile & Run"]');
             const commits = window.__TCO_SMC_VISUAL_COMMITS__ || [];
             const cell = window.__TCO_VELA__?.workspace?.active;
             const instances = Array.isArray(cell?.instances) ? cell.instances : [];
@@ -904,6 +1015,7 @@ try {
         resizeVerification,
         multiPaneRendering,
         recompileIdempotency,
+        failurePreservation,
       };
       // Reload after the successful chart commit and confirm that the source
       // saved by the real Compile & Run path is the source restored by the dock.
@@ -913,15 +1025,17 @@ try {
       const restoreDeadline = Date.now() + 8_000;
       while (Date.now() < restoreDeadline) {
         const restoreState = evaluateJson(`(() => {
+          const editorModel = () => window.monaco?.editor?.getModels?.().find(model => model.getLanguageId() === 'corespirit');
           const editor = document.querySelector('textarea[aria-label="CoreSpirit source editor"]');
-          const toggle = document.querySelector('[aria-label="Toggle CoreSpirit coding terminal"]');
-          if (!editor && toggle && window.__TCO_SMC_RESTORE_TOGGLE_CLICKED__ !== true) {
+          const toggle = document.querySelector('[aria-label="Open CoreSpirit Studio"], [aria-label="Toggle CoreSpirit coding terminal"]');
+          if (!editor && !editorModel() && toggle && window.__TCO_SMC_RESTORE_TOGGLE_CLICKED__ !== true) {
             toggle.click();
             window.__TCO_SMC_RESTORE_TOGGLE_CLICKED__ = true;
           }
           const restoredEditor = document.querySelector('textarea[aria-label="CoreSpirit source editor"]');
+          const restoredSource = restoredEditor?.value || editorModel()?.getValue() || '';
           return {
-            sourceMatches: !!restoredEditor && restoredEditor.value === ${JSON.stringify(smcSource)},
+            sourceMatches: restoredSource === ${JSON.stringify(smcSource)},
             workspace: !!document.querySelector('.vela-workspace'),
             errorOverlay: !!document.querySelector('[data-nextjs-dialog], .vite-error-overlay, #webpack-dev-server-client-overlay')
           };

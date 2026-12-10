@@ -1,0 +1,133 @@
+name: TradingCoreOS UI and Browser Evidence
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tradingcoreos-ui-evidence-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: evaluate-browser-evidence-gate
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.gate.outputs.enabled }}
+    steps:
+      - name: Evaluate browser evidence gate
+        id: gate
+        shell: bash
+        run: |
+          if [ "${{ vars.TCO_BROWSER_PERF_ENABLED }}" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Set TCO_BROWSER_PERF_ENABLED=true and configure the CI Supabase test-account secrets to run authenticated UI evidence."
+          fi
+
+  ui-browser-evidence:
+    name: ui-browser-evidence
+    needs: gate
+    if: needs.gate.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TCO_BROWSER_BASE_URL: http://127.0.0.1:4173/live
+      TCO_BROWSER_URL: http://127.0.0.1:4173/live
+      TCO_BROWSER_STATE_FILE: ${{ runner.temp }}/tco-ui-browser-state.json
+      TCO_BROWSER_SUPABASE_URL: ${{ secrets.TCO_BROWSER_SUPABASE_URL }}
+      TCO_BROWSER_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TCO_BROWSER_SUPABASE_PUBLISHABLE_KEY }}
+      TCO_BROWSER_TEST_EMAIL: ${{ secrets.TCO_BROWSER_TEST_EMAIL }}
+      TCO_BROWSER_TEST_PASSWORD: ${{ secrets.TCO_BROWSER_TEST_PASSWORD }}
+      VITE_SUPABASE_URL: ${{ secrets.TCO_BROWSER_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TCO_BROWSER_SUPABASE_PUBLISHABLE_KEY }}
+      TCO_UI_OUTPUT_DIR: ui-browser-evidence/routes
+      TCO_UI_BASELINE_DIR: visual-baselines/ui
+      TCO_UI_REQUIRE_BASELINES: ${{ vars.TCO_UI_REQUIRE_BASELINES || 'false' }}
+      TCO_UI_MAX_MISMATCH_PERCENT: ${{ vars.TCO_UI_MAX_MISMATCH_PERCENT || '1.5' }}
+      TCO_BROWSER_ARTIFACT_DIR: ui-browser-evidence/corespirit-smc
+      TCO_BROWSER_LAYOUTS: '1,4,8'
+      TCO_BROWSER_CHROMIUM_ARGS: '--enable-precise-memory-info'
+      TCO_REQUIRE_AUTH: 'true'
+      TCO_BROWSER_SETTLE_MS: '5000'
+      TCO_BROWSER_SOAK_MS: '30000'
+      TCO_MAX_P95_FRAME_MS: '16.7'
+      TCO_MAX_TICK_TO_COMPUTE_P95_MS: '8'
+      TCO_MAX_TICK_TO_PATCH_P95_MS: '16.7'
+      TCO_MAX_TICK_TO_RENDER_P95_MS: '16.7'
+      TCO_MAX_LONG_TASKS_DURING_SOAK: '0'
+      TCO_REQUIRE_HEAP_METRICS: 'true'
+      TCO_MAX_HEAP_TREND_GROWTH_BYTES: '33554432'
+      TCO_MIN_HEAP_SAMPLE_WINDOW_MS: '10000'
+      TCO_REQUIRE_SHARED_MEMORY: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --include=dev
+      - name: Check browser harness syntax
+        run: |
+          node --check tools/create-browser-auth-state.mjs
+          node --check tools/verify-ui-browser-regression.mjs
+          node --check tools/verify-core-spirit-smc-browser.mjs
+      - name: Build production application with CI Supabase configuration
+        run: npm run build
+      - name: Start production preview
+        shell: bash
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/tco-ui-preview.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/tco-ui-preview.pid"
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4173/live >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/tco-ui-preview.log"
+          exit 1
+      - name: Create ephemeral authenticated browser state
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$TCO_BROWSER_SUPABASE_URL" || { echo "Set repository secret TCO_BROWSER_SUPABASE_URL."; exit 1; }
+          test -n "$TCO_BROWSER_SUPABASE_PUBLISHABLE_KEY" || { echo "Set repository secret TCO_BROWSER_SUPABASE_PUBLISHABLE_KEY."; exit 1; }
+          test -n "$TCO_BROWSER_TEST_EMAIL" || { echo "Set repository secret TCO_BROWSER_TEST_EMAIL."; exit 1; }
+          test -n "$TCO_BROWSER_TEST_PASSWORD" || { echo "Set repository secret TCO_BROWSER_TEST_PASSWORD."; exit 1; }
+          umask 077
+          node tools/create-browser-auth-state.mjs
+      - name: Install pinned browser and Chromium
+        run: |
+          npm install --global agent-browser@0.38.2
+          agent-browser install --with-deps
+      - name: Capture routes and compare reviewed visual baselines
+        run: npm run verify:ui:browser
+      - name: Verify CoreSpirit plot, failure preservation, interactions, and runtime metrics
+        run: node tools/verify-core-spirit-smc-browser.mjs
+      - name: Verify live 1 / 4 / 8 chart frame and worker budgets
+        run: npm run verify:browser:strict 2>&1 | tee browser-performance-matrix.txt
+      - name: Archive UI and browser measurement evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-browser-evidence-${{ github.sha }}
+          path: |
+            ui-browser-evidence/
+            artifacts/tco-chart-matrix/
+            browser-performance-matrix.txt
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Remove ephemeral credentials and preview process
+        if: always()
+        shell: bash
+        run: |
+          if [ -n "${TCO_BROWSER_STATE_FILE:-}" ]; then rm -f -- "$TCO_BROWSER_STATE_FILE"; fi
+          if [ -f "$RUNNER_TEMP/tco-ui-preview.pid" ]; then kill "$(cat "$RUNNER_TEMP/tco-ui-preview.pid")" 2>/dev/null || true; fi
+
