@@ -17,17 +17,17 @@ import {
   pineV6BuiltinIsExecutable,
 } from './pineBuiltinRegistry.ts';
 import { CORE_SPIRIT_LIBRARY_NAMESPACE_ENTRIES, resolveCoreSpiritLibraryCall } from './standardLibraryNamespaces.ts';
-import { executeCoreSpiritPineMathBuiltin } from './pineMathBuiltins.ts';
-import { executeCoreSpiritPineStringBuiltin } from './pineStringBuiltins.ts';
-import { executeCoreSpiritPineColorBuiltin } from './pineColorBuiltins.ts';
+import { executeCoreSpiritMathBuiltin } from './coreSpiritMathBuiltins.ts';
+import { executeCoreSpiritStringBuiltin } from './coreSpiritStringBuiltins.ts';
+import { executeCoreSpiritColorBuiltin } from './coreSpiritColorBuiltins.ts';
 import { CoreSpiritCompiler } from './compiler.ts';
 import { compileCoreSpirit } from './coreSpiritPipeline.ts';
 import { CoreSpiritRuntime } from './runtime.ts';
-import { executeCoreSpiritPineArrayBuiltin } from './pineArrayBuiltins.ts';
-import { executeCoreSpiritPineMatrixBuiltin } from './pineMatrixBuiltins.ts';
-import { executeCoreSpiritPineMapBuiltin } from './pineMapBuiltins.ts';
+import { executeCoreSpiritArrayBuiltin } from './coreSpiritArrayBuiltins.ts';
+import { executeCoreSpiritMatrixBuiltin } from './coreSpiritMatrixBuiltins.ts';
+import { executeCoreSpiritMapBuiltin } from './coreSpiritMapBuiltins.ts';
 import { executeCoreSpiritStatsBuiltin } from './statsBuiltins.ts';
-import { executeCoreSpiritPineTimeBuiltin } from './pineTimeBuiltins.ts';
+import { executeCoreSpiritTimeBuiltin } from './coreSpiritTimeBuiltins.ts';
 
 const close = (actual, expected, epsilonOrMessage = 1e-9, message) => {
   const epsilon = typeof epsilonOrMessage === 'number' ? epsilonOrMessage : 1e-9;
@@ -222,41 +222,41 @@ assert.throws(() => executeCoreSpiritNumericalKernel('matrixDecomposition', [[1]
 console.log('CoreSpirit numerical kernel contract: OK');
 
 // Pine v6 string and color kernels plus typed namespace compiler lowering.
-const pineString = (name,args) => executeCoreSpiritPineStringBuiltin('pine.str.' + name,args).value;
-assert.equal(pineString('upper',['Nifty 50']),'NIFTY 50');
-assert.equal(pineString('lower',['NIFTY 50']),'nifty 50');
-assert.equal(pineString('length',['A🙂B']),3,'string length counts Unicode code points');
-assert.equal(pineString('substring',['A🙂BC',1,3]),'🙂B');
-assert.equal(pineString('replace',['a-b-a','a','x']),'x-b-a');
-assert.equal(pineString('replace_all',['a-b-a','a','x']),'x-b-x');
-assert.deepEqual(pineString('split',['NIFTY,BANKNIFTY',',']),['NIFTY','BANKNIFTY']);
-assert.equal(pineString('contains',['BANKNIFTY','NIFTY']),true);
-assert.equal(pineString('startswith',['BANKNIFTY','BANK']),true);
-assert.equal(pineString('endswith',['BANKNIFTY','NIFTY']),true);
-assert.equal(pineString('pos',['NIFTY BANKNIFTY','BANK']),6);
-assert.equal(pineString('pos',['NIFTY BANKNIFTY','SENSEX']),null);
-assert.equal(pineString('trim',[' \tNIFTY 50\n']),'NIFTY 50');
-assert.equal(pineString('trim',['\u00A0NIFTY 50\u00A0']),'NIFTY 50','trim handles Unicode whitespace');
-assert.equal(pineString('repeat',['AB',3,'-']),'AB-AB-AB');
-assert.equal(pineString('tonumber',['-123.50']),-123.5);
-assert.equal(pineString('tonumber',['₹123.50']),null);
-assert.equal(pineString('tostring',[1.234567891]),'1.23456789');
-assert.equal(pineString('tostring',[1.2345,'0.00']),'1.23');
-assert.equal(pineString('format',['{0} / {1}',42,true]),'42 / true');
-assert.equal(pineString('format',['Value: {0,number,#.00}',12.5]),'Value: 12.50');
-assert.throws(() => pineString('repeat',['A',50_000]),/string length limit/);
+const stringResult = (name,args) => executeCoreSpiritStringBuiltin('pine.str.' + name,args).value;
+assert.equal(stringResult('upper',['Nifty 50']),'NIFTY 50');
+assert.equal(stringResult('lower',['NIFTY 50']),'nifty 50');
+assert.equal(stringResult('length',['A🙂B']),3,'string length counts Unicode code points');
+assert.equal(stringResult('substring',['A🙂BC',1,3]),'🙂B');
+assert.equal(stringResult('replace',['a-b-a','a','x']),'x-b-a');
+assert.equal(stringResult('replace_all',['a-b-a','a','x']),'x-b-x');
+assert.deepEqual(stringResult('split',['NIFTY,BANKNIFTY',',']),['NIFTY','BANKNIFTY']);
+assert.equal(stringResult('contains',['BANKNIFTY','NIFTY']),true);
+assert.equal(stringResult('startswith',['BANKNIFTY','BANK']),true);
+assert.equal(stringResult('endswith',['BANKNIFTY','NIFTY']),true);
+assert.equal(stringResult('pos',['NIFTY BANKNIFTY','BANK']),6);
+assert.equal(stringResult('pos',['NIFTY BANKNIFTY','SENSEX']),null);
+assert.equal(stringResult('trim',[' \tNIFTY 50\n']),'NIFTY 50');
+assert.equal(stringResult('trim',['\u00A0NIFTY 50\u00A0']),'NIFTY 50','trim handles Unicode whitespace');
+assert.equal(stringResult('repeat',['AB',3,'-']),'AB-AB-AB');
+assert.equal(stringResult('tonumber',['-123.50']),-123.5);
+assert.equal(stringResult('tonumber',['₹123.50']),null);
+assert.equal(stringResult('tostring',[1.234567891]),'1.23456789');
+assert.equal(stringResult('tostring',[1.2345,'0.00']),'1.23');
+assert.equal(stringResult('format',['{0} / {1}',42,true]),'42 / true');
+assert.equal(stringResult('format',['Value: {0,number,#.00}',12.5]),'Value: 12.50');
+assert.throws(() => stringResult('repeat',['A',50_000]),/string length limit/);
 
-const pineColor = (name,args) => executeCoreSpiritPineColorBuiltin('pine.color.' + name,args).value;
-assert.equal(pineColor('rgb',[255,0,16]),'#FF0010FF');
-assert.equal(pineColor('rgb',[255,0,16,40]),'#FF001099');
-assert.equal(pineColor('new',['#FF0010FF',40]),'#FF001099');
-assert.equal(pineColor('r',['#FF0010FF']),255);
-assert.equal(pineColor('g',['#FF0010FF']),0);
-assert.equal(pineColor('b',['#FF0010FF']),16);
-assert.equal(pineColor('t',['#FF001099']),40);
-assert.equal(pineColor('new',['color.red',100]),'#F2364500');
-assert.equal(pineColor('from_gradient',[0.5,0,1,'#000000','#FFFFFF']),'#808080FF');
-assert.equal(pineColor('from_gradient',[2,0,1,'#000000','#FFFFFF']),'#FFFFFFFF');
+const colorResult = (name,args) => executeCoreSpiritColorBuiltin('pine.color.' + name,args).value;
+assert.equal(colorResult('rgb',[255,0,16]),'#FF0010FF');
+assert.equal(colorResult('rgb',[255,0,16,40]),'#FF001099');
+assert.equal(colorResult('new',['#FF0010FF',40]),'#FF001099');
+assert.equal(colorResult('r',['#FF0010FF']),255);
+assert.equal(colorResult('g',['#FF0010FF']),0);
+assert.equal(colorResult('b',['#FF0010FF']),16);
+assert.equal(colorResult('t',['#FF001099']),40);
+assert.equal(colorResult('new',['color.red',100]),'#F2364500');
+assert.equal(colorResult('from_gradient',[0.5,0,1,'#000000','#FFFFFF']),'#808080FF');
+assert.equal(colorResult('from_gradient',[2,0,1,'#000000','#FFFFFF']),'#FFFFFFFF');
 
 for (const name of [
   'format','tostring','tonumber','length','substring','replace','replace_all','split',
@@ -280,12 +280,12 @@ assert.equal(getPineV6BuiltinDefinition('color','red'),undefined,
 assert.equal(resolveCoreSpiritLibraryCall('str','match')?.entry.status,'catalog',
   'regex matching remains blocked until Pine regex semantics are independently implemented');
 
-const pineStringAst=new CoreSpiritParser('let upper = str.upper("market")').parse();
-const pineStringAnalysis=analyzeCoreSpirit(pineStringAst,{frontend:'pine-v6'});
-assert.deepEqual(pineStringAnalysis.diagnostics,[],'Pine namespace calls must type-check against the API registry');
-const pineStringCompile=new CoreSpiritCompiler().compile(pineStringAst,'pine-string-call-contract',{frontend:'pine-v6'});
-assert.deepEqual(pineStringCompile.diagnostics,[],'Pine namespace calls must compile');
-assert.ok(pineStringCompile.ir?.entry.instructions.some(item=>item.op==='call'&&item.name==='pine.str.upper'),
+const stringResultAst=new CoreSpiritParser('let upper = str.upper("market")').parse();
+const stringResultAnalysis=analyzeCoreSpirit(stringResultAst,{frontend:'pine-v6'});
+assert.deepEqual(stringResultAnalysis.diagnostics,[],'Pine namespace calls must type-check against the API registry');
+const stringResultCompile=new CoreSpiritCompiler().compile(stringResultAst,'pine-string-call-contract',{frontend:'pine-v6'});
+assert.deepEqual(stringResultCompile.diagnostics,[],'Pine namespace calls must compile');
+assert.ok(stringResultCompile.ir?.entry.instructions.some(item=>item.op==='call'&&item.name==='pine.str.upper'),
   'compiler must lower str.upper to its runtime builtin');
 
 // Executable Pine namespace coverage: HMA, CCI and Williams %R use the CoreSpirit
@@ -331,26 +331,26 @@ close(wprExecution.execution.state.locals.wprValue,-25,
   'ta.wpr must use the rolling high/low range and current close');
 
 // Pine arrays share bounded CoreScript storage and expose checked mutable-array operations.
-const pineArray=[3,1,2];
-executeCoreSpiritPineArrayBuiltin('pine.array.push',[pineArray,4]);
-assert.deepEqual(pineArray,[3,1,2,4]);
-executeCoreSpiritPineArrayBuiltin('pine.array.sort',[pineArray,'ascending']);
-assert.deepEqual(pineArray,[1,2,3,4]);
-assert.equal(executeCoreSpiritPineArrayBuiltin('pine.array.binary_search',[pineArray,3]).value,2);
-assert.equal(executeCoreSpiritPineArrayBuiltin('pine.array.binary_search_leftmost',[pineArray,2.5]).value,1);
-assert.equal(executeCoreSpiritPineArrayBuiltin('pine.array.binary_search_rightmost',[pineArray,2.5]).value,2);
-const pineArrayCopy=executeCoreSpiritPineArrayBuiltin('pine.array.copy',[pineArray]).value;
-executeCoreSpiritPineArrayBuiltin('pine.array.set',[pineArrayCopy,0,99]);
-assert.equal(pineArray[0],1,'array.copy must produce independent mutation identity');
-assert.throws(()=>executeCoreSpiritPineArrayBuiltin('pine.array.get',[pineArray,99]),/outside the array/);
-assert.throws(()=>executeCoreSpiritPineArrayBuiltin('pine.array.from',[1,'two']),/common element type/);
-assert.throws(()=>executeCoreSpiritPineArrayBuiltin('pine.array.new',[16385]),/must be an integer between 0 and 16384/);
+const arrayResult=[3,1,2];
+executeCoreSpiritArrayBuiltin('pine.array.push',[arrayResult,4]);
+assert.deepEqual(arrayResult,[3,1,2,4]);
+executeCoreSpiritArrayBuiltin('pine.array.sort',[arrayResult,'ascending']);
+assert.deepEqual(arrayResult,[1,2,3,4]);
+assert.equal(executeCoreSpiritArrayBuiltin('pine.array.binary_search',[arrayResult,3]).value,2);
+assert.equal(executeCoreSpiritArrayBuiltin('pine.array.binary_search_leftmost',[arrayResult,2.5]).value,1);
+assert.equal(executeCoreSpiritArrayBuiltin('pine.array.binary_search_rightmost',[arrayResult,2.5]).value,2);
+const arrayResultCopy=executeCoreSpiritArrayBuiltin('pine.array.copy',[arrayResult]).value;
+executeCoreSpiritArrayBuiltin('pine.array.set',[arrayResultCopy,0,99]);
+assert.equal(arrayResult[0],1,'array.copy must produce independent mutation identity');
+assert.throws(()=>executeCoreSpiritArrayBuiltin('pine.array.get',[arrayResult,99]),/outside the array/);
+assert.throws(()=>executeCoreSpiritArrayBuiltin('pine.array.from',[1,'two']),/common element type/);
+assert.throws(()=>executeCoreSpiritArrayBuiltin('pine.array.new',[16385]),/must be an integer between 0 and 16384/);
 for(const member of ['new','from','get','set','push','pop','size','clear','copy','shift','unshift','insert','remove','reverse','sort','sort_indices','slice','includes','indexof','lastindexof','concat','fill','first','last','join','sum','avg','min','max','some','every','binary_search','binary_search_leftmost','binary_search_rightmost']){
   const definition=getPineV6BuiltinDefinition('array',member);
   assert.ok(definition&&pineV6BuiltinIsExecutable(definition),'array.'+member+' must be registered as executable');
   assert.equal(resolveCoreSpiritLibraryCall('array',member)?.entry.status,'builtin','array.'+member+' must resolve through the namespace registry');
 }
-const pineArraySource=[
+const arrayResultSource=[
   '//@version=6',
   'indicator("Pine array runtime contract")',
   'let values = array.from(3, 1, 2)',
@@ -361,41 +361,41 @@ const pineArraySource=[
   'plot(firstValue)',
   'plot(count)',
 ].join('\n');
-const pineArrayCompiled=new CoreSpiritCompiler().compileSource(pineArraySource,'pine-array-runtime-contract',{frontend:'pine-v6'});
-assert.deepEqual(pineArrayCompiled.diagnostics.filter(item=>item.severity==='error'),[],
-  'Pine arrays must compile through the shared compiler: '+pineArrayCompiled.diagnostics.map(item=>item.message).join('; '));
-assert.ok(pineArrayCompiled.ir,'Pine array source must produce canonical IR');
-const pineArrayExecution=new CoreSpiritRuntime({sourceId:'pine-array-runtime-contract'}).executeIr(pineArrayCompiled.ir,pineTaBars);
-assert.equal(pineArrayExecution.state.locals.firstValue,1);
-assert.equal(pineArrayExecution.state.locals.count,4);
-assert.deepEqual(pineArrayExecution.state.locals.values,[1,2,3,4]);
+const arrayResultCompiled=new CoreSpiritCompiler().compileSource(arrayResultSource,'pine-array-runtime-contract',{frontend:'pine-v6'});
+assert.deepEqual(arrayResultCompiled.diagnostics.filter(item=>item.severity==='error'),[],
+  'Pine arrays must compile through the shared compiler: '+arrayResultCompiled.diagnostics.map(item=>item.message).join('; '));
+assert.ok(arrayResultCompiled.ir,'Pine array source must produce canonical IR');
+const arrayResultExecution=new CoreSpiritRuntime({sourceId:'pine-array-runtime-contract'}).executeIr(arrayResultCompiled.ir,pineTaBars);
+assert.equal(arrayResultExecution.state.locals.firstValue,1);
+assert.equal(arrayResultExecution.state.locals.count,4);
+assert.deepEqual(arrayResultExecution.state.locals.values,[1,2,3,4]);
 
 // Pine matrix adapter: shared dense Float64Array storage, checked shape/index
 // semantics, partial-pivot determinant/inverse, and row/column range filling.
-const pineMatrix=executeCoreSpiritPineMatrixBuiltin('pine.matrix.new',[2,2,0]).value;
-executeCoreSpiritPineMatrixBuiltin('pine.matrix.set',[pineMatrix,0,0,4]);
-executeCoreSpiritPineMatrixBuiltin('pine.matrix.set',[pineMatrix,0,1,7]);
-executeCoreSpiritPineMatrixBuiltin('pine.matrix.set',[pineMatrix,1,0,2]);
-executeCoreSpiritPineMatrixBuiltin('pine.matrix.set',[pineMatrix,1,1,6]);
-assert.equal(executeCoreSpiritPineMatrixBuiltin('pine.matrix.rows',[pineMatrix]).value,2);
-assert.equal(executeCoreSpiritPineMatrixBuiltin('pine.matrix.columns',[pineMatrix]).value,2);
-assert.equal(executeCoreSpiritPineMatrixBuiltin('pine.matrix.get',[pineMatrix,0,1]).value,7);
-close(executeCoreSpiritPineMatrixBuiltin('pine.matrix.det',[pineMatrix]).value,10);
-const pineMatrixInverse=executeCoreSpiritPineMatrixBuiltin('pine.matrix.inv',[pineMatrix]).value;
-close(pineMatrixInverse.data[0],0.6);
-close(pineMatrixInverse.data[1],-0.7);
-close(pineMatrixInverse.data[2],-0.2);
-close(pineMatrixInverse.data[3],0.4);
-const identityMatrix=executeCoreSpiritPineMatrixBuiltin('pine.matrix.mult',[pineMatrix,pineMatrixInverse]).value;
-assert.equal(executeCoreSpiritPineMatrixBuiltin('pine.matrix.is_identity',[identityMatrix]).value,true);
-close(executeCoreSpiritPineMatrixBuiltin('pine.matrix.trace',[identityMatrix]).value,2);
-const matrixCopy=executeCoreSpiritPineMatrixBuiltin('pine.matrix.copy',[pineMatrix]).value;
-executeCoreSpiritPineMatrixBuiltin('pine.matrix.fill',[matrixCopy,5,0,2,0,1]);
+const matrixResult=executeCoreSpiritMatrixBuiltin('pine.matrix.new',[2,2,0]).value;
+executeCoreSpiritMatrixBuiltin('pine.matrix.set',[matrixResult,0,0,4]);
+executeCoreSpiritMatrixBuiltin('pine.matrix.set',[matrixResult,0,1,7]);
+executeCoreSpiritMatrixBuiltin('pine.matrix.set',[matrixResult,1,0,2]);
+executeCoreSpiritMatrixBuiltin('pine.matrix.set',[matrixResult,1,1,6]);
+assert.equal(executeCoreSpiritMatrixBuiltin('pine.matrix.rows',[matrixResult]).value,2);
+assert.equal(executeCoreSpiritMatrixBuiltin('pine.matrix.columns',[matrixResult]).value,2);
+assert.equal(executeCoreSpiritMatrixBuiltin('pine.matrix.get',[matrixResult,0,1]).value,7);
+close(executeCoreSpiritMatrixBuiltin('pine.matrix.det',[matrixResult]).value,10);
+const matrixResultInverse=executeCoreSpiritMatrixBuiltin('pine.matrix.inv',[matrixResult]).value;
+close(matrixResultInverse.data[0],0.6);
+close(matrixResultInverse.data[1],-0.7);
+close(matrixResultInverse.data[2],-0.2);
+close(matrixResultInverse.data[3],0.4);
+const identityMatrix=executeCoreSpiritMatrixBuiltin('pine.matrix.mult',[matrixResult,matrixResultInverse]).value;
+assert.equal(executeCoreSpiritMatrixBuiltin('pine.matrix.is_identity',[identityMatrix]).value,true);
+close(executeCoreSpiritMatrixBuiltin('pine.matrix.trace',[identityMatrix]).value,2);
+const matrixCopy=executeCoreSpiritMatrixBuiltin('pine.matrix.copy',[matrixResult]).value;
+executeCoreSpiritMatrixBuiltin('pine.matrix.fill',[matrixCopy,5,0,2,0,1]);
 assert.equal(matrixCopy.data[0],5);
 assert.equal(matrixCopy.data[2],5);
-assert.equal(pineMatrix.data[0],4,'matrix.copy must own independent storage');
-assert.throws(()=>executeCoreSpiritPineMatrixBuiltin('pine.matrix.get',[pineMatrix,2,0]),/must be an integer/);
-assert.throws(()=>executeCoreSpiritPineMatrixBuiltin('pine.matrix.inv',[
+assert.equal(matrixResult.data[0],4,'matrix.copy must own independent storage');
+assert.throws(()=>executeCoreSpiritMatrixBuiltin('pine.matrix.get',[matrixResult,2,0]),/must be an integer/);
+assert.throws(()=>executeCoreSpiritMatrixBuiltin('pine.matrix.inv',[
   Object.freeze({kind:'matrix',rows:2,columns:2,data:Float64Array.from([1,2,2,4])}),
 ]),/singular matrix/);
 for(const member of ['new','rows','columns','get','set','add','mult','transpose','det','inv','sum','avg','copy','fill','trace','is_diagonal','is_identity','is_symmetric','is_zero','is_equal']){
@@ -406,20 +406,20 @@ for(const member of ['new','rows','columns','get','set','add','mult','transpose'
 
 // Pine map adapter: primitive keys, insertion-order iteration, previous-value
 // returns, missing-key behavior and independent shallow copies.
-const pineMap=executeCoreSpiritPineMapBuiltin('pine.map.new',[]).value;
-assert.equal(executeCoreSpiritPineMapBuiltin('pine.map.put',[pineMap,'alpha',1]).value,null);
-assert.equal(executeCoreSpiritPineMapBuiltin('pine.map.put',[pineMap,2,'two']).value,null);
-assert.equal(executeCoreSpiritPineMapBuiltin('pine.map.put',[pineMap,'alpha',3]).value,1);
-assert.equal(executeCoreSpiritPineMapBuiltin('pine.map.get',[pineMap,'alpha']).value,3);
-assert.equal(executeCoreSpiritPineMapBuiltin('pine.map.contains',[pineMap,'missing']).value,false);
-assert.equal(executeCoreSpiritPineMapBuiltin('pine.map.size',[pineMap]).value,2);
-assert.deepEqual(executeCoreSpiritPineMapBuiltin('pine.map.keys',[pineMap]).value,['alpha',2]);
-assert.deepEqual(executeCoreSpiritPineMapBuiltin('pine.map.values',[pineMap]).value,[3,'two']);
-const pineMapCopy=executeCoreSpiritPineMapBuiltin('pine.map.copy',[pineMap]).value;
-assert.equal(executeCoreSpiritPineMapBuiltin('pine.map.remove',[pineMapCopy,'alpha']).value,3);
-assert.equal(executeCoreSpiritPineMapBuiltin('pine.map.contains',[pineMap,'alpha']).value,true,
+const mapResult=executeCoreSpiritMapBuiltin('pine.map.new',[]).value;
+assert.equal(executeCoreSpiritMapBuiltin('pine.map.put',[mapResult,'alpha',1]).value,null);
+assert.equal(executeCoreSpiritMapBuiltin('pine.map.put',[mapResult,2,'two']).value,null);
+assert.equal(executeCoreSpiritMapBuiltin('pine.map.put',[mapResult,'alpha',3]).value,1);
+assert.equal(executeCoreSpiritMapBuiltin('pine.map.get',[mapResult,'alpha']).value,3);
+assert.equal(executeCoreSpiritMapBuiltin('pine.map.contains',[mapResult,'missing']).value,false);
+assert.equal(executeCoreSpiritMapBuiltin('pine.map.size',[mapResult]).value,2);
+assert.deepEqual(executeCoreSpiritMapBuiltin('pine.map.keys',[mapResult]).value,['alpha',2]);
+assert.deepEqual(executeCoreSpiritMapBuiltin('pine.map.values',[mapResult]).value,[3,'two']);
+const mapResultCopy=executeCoreSpiritMapBuiltin('pine.map.copy',[mapResult]).value;
+assert.equal(executeCoreSpiritMapBuiltin('pine.map.remove',[mapResultCopy,'alpha']).value,3);
+assert.equal(executeCoreSpiritMapBuiltin('pine.map.contains',[mapResult,'alpha']).value,true,
   'map.copy must preserve independent mutation identity');
-assert.throws(()=>executeCoreSpiritPineMapBuiltin('pine.map.put',[pineMap,{},'bad']),/primitive key/);
+assert.throws(()=>executeCoreSpiritMapBuiltin('pine.map.put',[mapResult,{},'bad']),/primitive key/);
 for(const member of ['new','put','get','remove','contains','keys','values','size','clear','copy','put_all']){
   const definition=getPineV6BuiltinDefinition('map',member);
   assert.ok(definition&&pineV6BuiltinIsExecutable(definition),'map.'+member+' must be executable');
@@ -512,24 +512,24 @@ assert.ok(statsExecution.state.locals.probability>0.97);
 // IANA timezone conversion. Exchange sessions reuse the canonical calendar.
 const timeBar='2026-11-30T09:15:00+05:30';
 const timeContext={timestamp:timeBar,timezone:'Asia/Kolkata'};
-assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.time',[],timeContext).value,Date.parse(timeBar));
-assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.year',[],timeContext).value,2026);
-assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.month',[],timeContext).value,11);
-assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.dayofmonth',[],timeContext).value,30);
-assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.dayofweek',[],timeContext).value,2);
-assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.hour',[],timeContext).value,9);
-assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.minute',[],timeContext).value,15);
-assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.timezone_offset',[],timeContext).value,330);
-assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.timezone_offset',['America/New_York'],timeContext).value,-300);
-assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.market_date',[],timeContext).value,'2026-11-30');
-assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.session_is_open',[],timeContext).value,true);
-assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.is_trading_day',[],timeContext).value,true);
-assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.timestamp',['Asia/Kolkata',2026,11,30,9,15,0],timeContext).value,
+assert.equal(executeCoreSpiritTimeBuiltin('pine.time.time',[],timeContext).value,Date.parse(timeBar));
+assert.equal(executeCoreSpiritTimeBuiltin('pine.time.year',[],timeContext).value,2026);
+assert.equal(executeCoreSpiritTimeBuiltin('pine.time.month',[],timeContext).value,11);
+assert.equal(executeCoreSpiritTimeBuiltin('pine.time.dayofmonth',[],timeContext).value,30);
+assert.equal(executeCoreSpiritTimeBuiltin('pine.time.dayofweek',[],timeContext).value,2);
+assert.equal(executeCoreSpiritTimeBuiltin('pine.time.hour',[],timeContext).value,9);
+assert.equal(executeCoreSpiritTimeBuiltin('pine.time.minute',[],timeContext).value,15);
+assert.equal(executeCoreSpiritTimeBuiltin('pine.time.timezone_offset',[],timeContext).value,330);
+assert.equal(executeCoreSpiritTimeBuiltin('pine.time.timezone_offset',['America/New_York'],timeContext).value,-300);
+assert.equal(executeCoreSpiritTimeBuiltin('pine.time.market_date',[],timeContext).value,'2026-11-30');
+assert.equal(executeCoreSpiritTimeBuiltin('pine.time.session_is_open',[],timeContext).value,true);
+assert.equal(executeCoreSpiritTimeBuiltin('pine.time.is_trading_day',[],timeContext).value,true);
+assert.equal(executeCoreSpiritTimeBuiltin('pine.time.timestamp',['Asia/Kolkata',2026,11,30,9,15,0],timeContext).value,
   Date.UTC(2026,10,30,3,45,0));
-assert.throws(()=>executeCoreSpiritPineTimeBuiltin('pine.time.timestamp',['Asia/Kolkata',2026,2,30],timeContext),/invalid calendar date/);
-assert.throws(()=>executeCoreSpiritPineTimeBuiltin('pine.time.year',['Invalid/Zone'],timeContext),/Invalid IANA timezone/);
+assert.throws(()=>executeCoreSpiritTimeBuiltin('pine.time.timestamp',['Asia/Kolkata',2026,2,30],timeContext),/invalid calendar date/);
+assert.throws(()=>executeCoreSpiritTimeBuiltin('pine.time.year',['Invalid/Zone'],timeContext),/Invalid IANA timezone/);
 const sundayContext={timestamp:'2026-11-29T12:00:00+05:30',timezone:'Asia/Kolkata'};
-assert.equal(executeCoreSpiritPineTimeBuiltin('pine.time.is_trading_day',[],sundayContext).value,false);
+assert.equal(executeCoreSpiritTimeBuiltin('pine.time.is_trading_day',[],sundayContext).value,false);
 for(const member of ['time','year','month','dayofmonth','dayofweek','weekofyear','hour','minute','second','timestamp','timezone_offset','market_date','session_phase','session_is_open','is_trading_day']){
   assert.equal(resolveCoreSpiritLibraryCall('time',member)?.entry.status,'builtin',
     'time.'+member+' must resolve through the canonical namespace');
@@ -557,13 +557,13 @@ for(const member of ['atan2','tanh','clamp','sigmoid']){
   assert.ok(definition&&pineV6BuiltinIsExecutable(definition),'math.'+member+' must be registered as executable');
   assert.equal(resolveCoreSpiritLibraryCall('math',member)?.entry.status,'builtin','math.'+member+' must resolve through canonical namespace');
 }
-close(executeCoreSpiritPineMathBuiltin('atan2',[1,1]).value,Math.PI/4);
-close(executeCoreSpiritPineMathBuiltin('tanh',[0.5]).value,Math.tanh(0.5));
-assert.equal(executeCoreSpiritPineMathBuiltin('clamp',[7,1,5]).value,5);
-assert.equal(executeCoreSpiritPineMathBuiltin('clamp',[-2,1,5]).value,1);
-close(executeCoreSpiritPineMathBuiltin('sigmoid',[0]).value,0.5);
-close(executeCoreSpiritPineMathBuiltin('sigmoid',[1,2]).value,1/(1+Math.exp(-2)));
-assert.throws(()=>executeCoreSpiritPineMathBuiltin('clamp',[1,5,2]),/must not exceed/);
+close(executeCoreSpiritMathBuiltin('atan2',[1,1]).value,Math.PI/4);
+close(executeCoreSpiritMathBuiltin('tanh',[0.5]).value,Math.tanh(0.5));
+assert.equal(executeCoreSpiritMathBuiltin('clamp',[7,1,5]).value,5);
+assert.equal(executeCoreSpiritMathBuiltin('clamp',[-2,1,5]).value,1);
+close(executeCoreSpiritMathBuiltin('sigmoid',[0]).value,0.5);
+close(executeCoreSpiritMathBuiltin('sigmoid',[1,2]).value,1/(1+Math.exp(-2)));
+assert.throws(()=>executeCoreSpiritMathBuiltin('clamp',[1,5,2]),/must not exceed/);
 
 // ta.roc is percentage-scaled and uses the existing lag-ring state, including
 // same-bar replacement and zero-denominator handling.
@@ -647,12 +647,12 @@ assert.equal(resolveCoreSpiritLibraryCall('ta','hma')?.entry.status,'builtin',
 assert.equal(resolveCoreSpiritLibraryCall('array','new')?.entry.status,'builtin',
   'array.new must resolve through its bounded collection runtime');
 assert.equal(resolveCoreSpiritLibraryCall('math','avg')?.builtin?.name,'avg');
-assert.equal(executeCoreSpiritPineMathBuiltin('avg',[2,4,6]).value,4);
-assert.equal(executeCoreSpiritPineMathBuiltin('floor',[2.9]).value,2);
-assert.equal(executeCoreSpiritPineMathBuiltin('ceil',[2.1]).value,3);
-assert.equal(executeCoreSpiritPineMathBuiltin('todegrees',[Math.PI]).value,180);
-assert.equal(executeCoreSpiritPineMathBuiltin('clamp',[12,0,10]).value,10);
-assert.equal(executeCoreSpiritPineMathBuiltin('sigmoid',[0]).value,0.5);
+assert.equal(executeCoreSpiritMathBuiltin('avg',[2,4,6]).value,4);
+assert.equal(executeCoreSpiritMathBuiltin('floor',[2.9]).value,2);
+assert.equal(executeCoreSpiritMathBuiltin('ceil',[2.1]).value,3);
+assert.equal(executeCoreSpiritMathBuiltin('todegrees',[Math.PI]).value,180);
+assert.equal(executeCoreSpiritMathBuiltin('clamp',[12,0,10]).value,10);
+assert.equal(executeCoreSpiritMathBuiltin('sigmoid',[0]).value,0.5);
 assert.equal(getPineV6BuiltinDefinition('math','sum')?.executionBuiltin,'sum');
 assert.equal(getPineV6BuiltinDefinition('math','clamp')?.executionBuiltin,'clamp',
   'Pine math.clamp must map to the bounded native implementation');
@@ -661,7 +661,7 @@ assert.equal(getPineV6BuiltinDefinition('math','sigmoid')?.executionBuiltin,'sig
 assert.equal(getPineV6BuiltinDefinition('math','atan2')?.executionBuiltin,'atan2',
   'Pine math.atan2 must map to the deterministic native implementation');
 
-assert.throws(() => executeCoreSpiritPineMathBuiltin('clamp',[1,5,2]),/minimum must not exceed maximum/);
+assert.throws(() => executeCoreSpiritMathBuiltin('clamp',[1,5,2]),/minimum must not exceed maximum/);
 
 // VWMA uses an O(1) rolling two-sum kernel and replaces the forming-bar pair.
 const vwmaState=new VWMAState(3);

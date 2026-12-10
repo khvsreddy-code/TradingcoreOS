@@ -29,14 +29,14 @@ import type { CoreSpiritExecutionVMHost } from './executionVM';
 import { CoreSpiritOptimizedExecutionVM, type CoreSpiritExecutionCacheVersions } from './optimizedExecutionVM';
 import { coreSpiritComponentRegistry } from './coreSpiritComponents';
 import { CORE_SPIRIT_STDLIB } from './standardLibrary';
-import { executeCoreSpiritPineMathBuiltin } from './pineMathBuiltins';
-import { executeCoreSpiritPineArrayBuiltin } from './pineArrayBuiltins';
+import { executeCoreSpiritMathBuiltin } from './coreSpiritMathBuiltins';
+import { executeCoreSpiritArrayBuiltin } from './coreSpiritArrayBuiltins';
 import { executeCoreSpiritStatsBuiltin } from './statsBuiltins';
-import { executeCoreSpiritPineTimeBuiltin } from './pineTimeBuiltins';
-import { executeCoreSpiritPineMatrixBuiltin } from './pineMatrixBuiltins';
-import { executeCoreSpiritPineMapBuiltin } from './pineMapBuiltins';
-import { executeCoreSpiritPineStringBuiltin } from './pineStringBuiltins';
-import { executeCoreSpiritPineColorBuiltin } from './pineColorBuiltins';
+import { executeCoreSpiritTimeBuiltin } from './coreSpiritTimeBuiltins';
+import { executeCoreSpiritMatrixBuiltin } from './coreSpiritMatrixBuiltins';
+import { executeCoreSpiritMapBuiltin } from './coreSpiritMapBuiltins';
+import { executeCoreSpiritStringBuiltin } from './coreSpiritStringBuiltins';
+import { executeCoreSpiritColorBuiltin } from './coreSpiritColorBuiltins';
 import { createCoreSpiritIntrabarIndex, coreSpiritIntrabarsForParent, type CoreSpiritIntrabarIndex } from './requestExecutionEngine';
 import { CORE_SPIRIT_COMPILER_VERSION, CORE_SPIRIT_OPTIMIZER_ABI, CORE_SPIRIT_RUNTIME_VERSION } from './VERSION';
 import type { CoreSpiritValueStore } from './executionValueStore';
@@ -2018,27 +2018,27 @@ export class CoreSpiritRuntime {
       if(value && typeof value==='object' && 'rows' in value && 'columns' in value) return finish(Number((value as any).rows)*Number((value as any).columns));
       throw new Error('len expects an array, map, string, vector or matrix');
     }
-    const pineArray=executeCoreSpiritPineArrayBuiltin(name,args);
-    if(pineArray.handled)return finish(pineArray.value??null);
-    const pineMatrix=executeCoreSpiritPineMatrixBuiltin(name,args);
-    if(pineMatrix.handled)return finish(pineMatrix.value??null);
-    const pineMap=executeCoreSpiritPineMapBuiltin(name,args);
-    if(pineMap.handled)return finish(pineMap.value??null);
+    const arrayResult=executeCoreSpiritArrayBuiltin(name,args);
+    if(arrayResult.handled)return finish(arrayResult.value??null);
+    const matrixResult=executeCoreSpiritMatrixBuiltin(name,args);
+    if(matrixResult.handled)return finish(matrixResult.value??null);
+    const mapResult=executeCoreSpiritMapBuiltin(name,args);
+    if(mapResult.handled)return finish(mapResult.value??null);
     const stats=executeCoreSpiritStatsBuiltin(name,args);
     if(stats.handled)return finish(stats.value??null);
-    const time=executeCoreSpiritPineTimeBuiltin(name,args,{
+    const time=executeCoreSpiritTimeBuiltin(name,args,{
       timestamp:bar.timestamp,
       timezone:this.timezone,
       sessionCalendar:this.sessionCalendar,
     });
     if(time.handled)return finish(time.value??null);
-    const pineString = executeCoreSpiritPineStringBuiltin(name,args);
-    if (pineString.handled) return finish(pineString.value ?? null);
-    const pineColor = executeCoreSpiritPineColorBuiltin(name,args);
-    if (pineColor.handled) return finish(pineColor.value ?? null);
+    const stringResult = executeCoreSpiritStringBuiltin(name,args);
+    if (stringResult.handled) return finish(stringResult.value ?? null);
+    const colorResult = executeCoreSpiritColorBuiltin(name,args);
+    if (colorResult.handled) return finish(colorResult.value ?? null);
     this.capabilityHost.assert(name);
-    const pineMath = executeCoreSpiritPineMathBuiltin(name,args);
-    if (pineMath.handled) return finish(pineMath.value ?? null);
+    const mathResult = executeCoreSpiritMathBuiltin(name,args);
+    if (mathResult.handled) return finish(mathResult.value ?? null);
     if (name === 'vector') return finish(coreSpiritVector(...args));
     if (name === 'matrix') return finish(coreSpiritMatrix(args[0], args[1], ...args.slice(2)));
     if (name === 'tensor') return finish(coreSpiritTensor(args[0], ...args.slice(1)));

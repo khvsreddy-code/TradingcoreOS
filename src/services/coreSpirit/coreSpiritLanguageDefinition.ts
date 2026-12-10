@@ -422,7 +422,7 @@ export const CORE_SPIRIT_LANGUAGE_REQUIREMENTS: readonly CoreSpiritLanguageRequi
   {
     id:'functions-scopes-and-collections',domain:'functions and collections',
     normativeBehavior:'Function signatures, argument and return types, scope/lifetime, mutation identity and collection bounds are explicit. Arrays, maps and matrices enforce homogeneous values, checked indices, bounded dimensions and deterministic copy/mutation behavior.',
-    implementationFiles:['src/services/coreSpirit/functionDesugar.ts','src/services/coreSpirit/semanticAnalyzer.ts','src/services/coreSpirit/coreScriptCollections.ts','src/services/coreSpirit/pineArrayBuiltins.ts','src/services/coreSpirit/pineMatrixBuiltins.ts','src/services/coreSpirit/pineMapBuiltins.ts'],
+    implementationFiles:['src/services/coreSpirit/functionDesugar.ts','src/services/coreSpirit/semanticAnalyzer.ts','src/services/coreSpirit/coreScriptCollections.ts','src/services/coreSpirit/coreSpiritArrayBuiltins.ts','src/services/coreSpirit/coreSpiritMatrixBuiltins.ts','src/services/coreSpirit/coreSpiritMapBuiltins.ts'],
     referenceTests:['src/services/coreSpirit/coreSpiritLanguageDefinitionContract.test.mjs','src/services/coreSpirit/numericalKernelsContract.test.mjs'],
     runtimeTests:['src/services/coreSpirit/functionAstDesugarContract.test.ts','src/services/coreSpirit/typedQuantAndHmm.test.ts'],
     documentation:['docs/CORESPIRIT_LANGUAGE_SPEC.md'],
