@@ -76,6 +76,8 @@ Build the visual stack in this order:
 
 This makes the friendly path visual-first (choose a known-good recipe, tune safe inputs, inspect why it drew) and the powerful path compositional (typed values, temporal semantics, reusable modules and bounded custom models).
 
+| P1 | Prediction Center selected planned trained models by default; local inference returned no result for them, then silently substituted a heuristic while retaining the selected model ID for the saved run. | Fixed: local research selection is now stored separately, server-only entries are disabled, active-result lookup has no cross-model fallback, and model cards identify untrained heuristics. Chart overlays remain on their artifact-only path. |
+
 ## System-wide quality gates
 
 1. Every route has a direct-link, refresh, loading, empty, error and unauthenticated/authenticated acceptance case.
@@ -89,6 +91,7 @@ This makes the friendly path visual-first (choose a known-good recipe, tune safe
 
 - Replaced inaccurate “ACTIVE” CoreSpirit IDE roadmap claims with specific Available/Partial/Host required maturity cards tied to the native language contract.
 - Removed raw route exception messages from the user-facing error boundary while retaining console diagnostics.
+- Isolated Prediction Center's local research choices from shared chart-model preferences and removed the silent fallback that could associate a heuristic result with a trained-model ID.
 - Updated the SMC editor note to describe the shared Monaco/model path and its textarea fallback accurately.
 - Added this product/technical audit with a phased visual-language and quality plan.
 
