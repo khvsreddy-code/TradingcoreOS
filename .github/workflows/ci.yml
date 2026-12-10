@@ -130,12 +130,19 @@ jobs:
     name: browser-performance
     needs: [validate, dependency-security]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     permissions:
       contents: read
     env:
       TCO_BROWSER_PERF_ENABLED: ${{ vars.TCO_BROWSER_PERF_ENABLED }}
       TCO_BROWSER_BASE_URL: ${{ vars.TCO_BROWSER_BASE_URL }}
+      TCO_BROWSER_URL: ${{ vars.TCO_BROWSER_BASE_URL }}
+      TCO_REQUIRE_AUTH: 'true'
+      TCO_UI_OUTPUT_DIR: ui-browser-evidence/routes
+      TCO_UI_BASELINE_DIR: visual-baselines/ui
+      TCO_UI_REQUIRE_BASELINES: ${{ vars.TCO_UI_REQUIRE_BASELINES || 'false' }}
+      TCO_UI_MAX_MISMATCH_PERCENT: ${{ vars.TCO_UI_MAX_MISMATCH_PERCENT || '1.5' }}
+      TCO_BROWSER_ARTIFACT_DIR: ui-browser-evidence/corespirit-smc
       TCO_BROWSER_LAYOUTS: '1,4,8'
       TCO_BROWSER_SUPABASE_URL: ${{ secrets.TCO_BROWSER_SUPABASE_URL }}
       TCO_BROWSER_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TCO_BROWSER_SUPABASE_PUBLISHABLE_KEY }}
@@ -192,14 +199,23 @@ jobs:
         run: |
           npm install --global agent-browser@0.38.2
           agent-browser install --with-deps
-      - name: Verify 1 / 4 / 5 / 8 chart layouts under live market load
+      - name: Capture routes and compare reviewed visual baselines
         if: steps.gate.outputs.enabled == 'true'
-        run: npm run verify:browser:strict 2>&1 | tee browser-performance-matrix.json
+        run: npm run verify:ui:browser
+      - name: Verify CoreSpirit plot, failure preservation, interactions, and runtime metrics
+        if: steps.gate.outputs.enabled == 'true'
+        run: node tools/verify-core-spirit-smc-browser.mjs
+      - name: Verify 1 / 4 / 8 chart layouts under live market load
+        if: steps.gate.outputs.enabled == 'true'
+        run: npm run verify:browser:strict 2>&1 | tee browser-performance-matrix.txt
       - name: Archive browser-performance evidence
         if: always() && steps.gate.outputs.enabled == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-performance-matrix-${{ github.sha }}
-          path: browser-performance-matrix.json
+          name: ui-browser-evidence-${{ github.sha }}
+          path: |
+            ui-browser-evidence/
+            artifacts/tco-chart-matrix/
+            browser-performance-matrix.txt
           if-no-files-found: warn
           retention-days: 30
