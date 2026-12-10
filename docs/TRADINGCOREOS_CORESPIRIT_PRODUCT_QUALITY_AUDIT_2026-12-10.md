@@ -94,6 +94,7 @@ This makes the friendly path visual-first (choose a known-good recipe, tune safe
 - Isolated Prediction Center's local research choices from shared chart-model preferences and removed the silent fallback that could associate a heuristic result with a trained-model ID.
 - Updated the SMC editor note to describe the shared Monaco/model path and its textarea fallback accurately.
 - Added this product/technical audit with a phased visual-language and quality plan.
+- Fixed the CoreSpirit dock Run-button JSX syntax error found by CI, and aligned the chart-store and authenticated browser-layout contracts with the current store ownership and the configured 1/4/8 layout matrix.
 
 ## Explicit limits of this audit
 
