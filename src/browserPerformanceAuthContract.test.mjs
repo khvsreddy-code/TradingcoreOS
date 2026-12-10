@@ -47,7 +47,7 @@ for (const key of [
 }
 
 assert.match(ci, /TCO_BROWSER_LAYOUTS: '1,4,8'/, 'normal CI must cover 1, 4 and 8 chart layouts');
-assert.match(ci, /TCO_UI_REQUIRE_BASELINES: \\$\\{\\{ vars\\.TCO_UI_REQUIRE_BASELINES \\|\\| 'true' \\}\\}/, 'normal CI must require reviewed route baselines by default');
+assert.ok(ci.includes("TCO_UI_REQUIRE_BASELINES: ${{ vars.TCO_UI_REQUIRE_BASELINES || 'true' }}"), 'normal CI must require reviewed route baselines by default');
 assert.ok(visualVerifier.includes('const visualFailures = [];') && visualVerifier.includes('UI visual baseline checks failed after all route captures:'), 'visual verifier must capture every route and persist a manifest before failing baseline checks');
 assert.match(ci, /node tools\/create-browser-auth-state\.mjs/, 'normal browser CI must create session state ephemerally');
 assert.match(soak, /npm ci --include=dev/, 'soak must install the project dependency used by the Supabase auth bootstrap');
