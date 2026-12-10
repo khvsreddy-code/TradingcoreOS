@@ -140,7 +140,7 @@ jobs:
       TCO_REQUIRE_AUTH: 'true'
       TCO_UI_OUTPUT_DIR: ui-browser-evidence/routes
       TCO_UI_BASELINE_DIR: visual-baselines/ui
-      TCO_UI_REQUIRE_BASELINES: ${{ vars.TCO_UI_REQUIRE_BASELINES || 'false' }}
+      TCO_UI_REQUIRE_BASELINES: ${{ vars.TCO_UI_REQUIRE_BASELINES || 'true' }}
       TCO_UI_MAX_MISMATCH_PERCENT: ${{ vars.TCO_UI_MAX_MISMATCH_PERCENT || '1.5' }}
       TCO_BROWSER_ARTIFACT_DIR: ui-browser-evidence/corespirit-smc
       TCO_BROWSER_LAYOUTS: '1,4,8'
