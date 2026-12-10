@@ -8,6 +8,7 @@ const soak = read('.github/workflows/browser-performance-soak.yml');
 const authBootstrap = read('tools/create-browser-auth-state.mjs');
 const matrix = read('tools/verify-chart-matrix.mjs');
 const contractRunner = read('tools/run-contracts.mjs');
+const visualVerifier = read('tools/verify-ui-browser-regression.mjs');
 
 assert.deepEqual(
   buildChartLayoutUrls('https://tradingcoreos.vercel.app/live?symbol=NSE%3ANIFTY50-INDEX&timeframe=5', [1, 4, 8]),
@@ -46,6 +47,8 @@ for (const key of [
 }
 
 assert.match(ci, /TCO_BROWSER_LAYOUTS: '1,4,8'/, 'normal CI must cover 1, 4 and 8 chart layouts');
+assert.match(ci, /TCO_UI_REQUIRE_BASELINES: \\$\\{\\{ vars\\.TCO_UI_REQUIRE_BASELINES \\|\\| 'true' \\}\\}/, 'normal CI must require reviewed route baselines by default');
+assert.ok(visualVerifier.includes('const visualFailures = [];') && visualVerifier.includes('UI visual baseline checks failed after all route captures:'), 'visual verifier must capture every route and persist a manifest before failing baseline checks');
 assert.match(ci, /node tools\/create-browser-auth-state\.mjs/, 'normal browser CI must create session state ephemerally');
 assert.match(soak, /npm ci --include=dev/, 'soak must install the project dependency used by the Supabase auth bootstrap');
 assert.match(soak, /node tools\/create-browser-auth-state\.mjs/, 'soak must use the same ephemeral Supabase auth bootstrap as CI');
