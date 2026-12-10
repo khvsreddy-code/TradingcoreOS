@@ -922,6 +922,7 @@ const browserRuntimeMetrics = useRef({
   useEffect(() => {
     const openBroker = () => setBrokerStatusOpen(true);
     const openProfile = () => workspaceRef.current?.togglePanel('tco.account', true);
+    const openCoreSpirit = () => workspaceRef.current?.togglePanel('tco.corespirit-code', true);
     const togglePrimary = () => {
       const workspace = workspaceRef.current;
       if (!workspace) return;
@@ -930,11 +931,13 @@ const browserRuntimeMetrics = useRef({
     const toggleJournal = () => { workspaceRef.current?.togglePanel('tco.journal'); };
     window.addEventListener('tco:open-broker', openBroker);
     window.addEventListener('tco:open-profile-panel', openProfile);
+    window.addEventListener('tco:open-corespirit-panel', openCoreSpirit);
     window.addEventListener('tco:toggle-primary-panel', togglePrimary);
     window.addEventListener('tco:toggle-journal-panel', toggleJournal);
     return () => {
       window.removeEventListener('tco:open-broker', openBroker);
       window.removeEventListener('tco:open-profile-panel', openProfile);
+      window.removeEventListener('tco:open-corespirit-panel', openCoreSpirit);
       window.removeEventListener('tco:toggle-primary-panel', togglePrimary);
       window.removeEventListener('tco:toggle-journal-panel', toggleJournal);
     };

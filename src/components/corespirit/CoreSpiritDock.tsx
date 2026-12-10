@@ -200,7 +200,7 @@ export function CoreSpiritDock({ onClose, onAddToChart, embedded = false, onFull
     const compile = compileCoreSpiritSourceOffThread
       || (await import('../../services/coreSpirit/coreSpiritCompilerClient')).compileCoreSpiritSourceOffThread;
     const initial = await compile(value, requestedVersion, 'corespirit-live-dock', { layer: 'script' });
-    // The textarea remains editable while workers run. Never publish diagnostics
+    // The editor remains editable while workers run. Never publish diagnostics
     // or apply an artifact from a compile whose source was superseded in the editor.
     if (requestedVersion !== sourceVersion.current) {
       const error = new Error('The source changed while CoreSpirit was compiling. Compile the latest source before applying it to the chart.');
@@ -486,6 +486,10 @@ export function CoreSpiritDock({ onClose, onAddToChart, embedded = false, onFull
   };
   const changeSourceRef = useRef(changeSource);
   changeSourceRef.current = changeSource;
+  const revealDiagnostic = (line?: number | null, column?: number | null) => {
+    if (line == null) return;
+    monacoAdapterRef.current?.revealPosition(line, column ?? 1);
+  };
 
   useEffect(() => {
     const model = editorModelRef.current;
@@ -712,13 +716,14 @@ export function CoreSpiritDock({ onClose, onAddToChart, embedded = false, onFull
                   <div className="space-y-2" role="log" aria-label="CoreSpirit compiler and runtime problems" aria-live="polite">
                     {lifecycleDiagnostics.length === 0 && diagnostics.length === 0 && <div className="py-3 text-[10px] text-[#77849a]">No problems detected for the current source revision.</div>}
                     {lifecycleDiagnostics.map((item, index) => (
-                      <div key={item.code + ':' + index} className="rounded border border-[#44323b] bg-[#211a24] px-2.5 py-2">
+                      <button type="button" key={item.code + ':' + index} onClick={() => revealDiagnostic(item.line, item.column)} disabled={item.line == null} className="block w-full rounded border border-[#44323b] bg-[#211a24] px-2.5 py-2 text-left disabled:cursor-default">
                         <div className="font-mono text-[9px] text-[#f0b5bb]">[{item.code}] {item.line == null ? '' : 'Line ' + item.line + (item.column == null ? '' : ':' + item.column) + ' · '}{item.outputId ? 'Output ' + item.outputId + ' · ' : ''}{item.message}</div>
                         {item.suggestedCorrection && <div className="mt-1 text-[9px] text-[#c6cbd5]">Suggested correction: {item.suggestedCorrection}</div>}
                         {item.previousOutputPreserved != null && <div className="mt-1 text-[8px] text-[#8792a4]">Previous chart state {item.previousOutputPreserved ? 'preserved' : 'not preserved'}.</div>}
-                      </div>
+                      </button>
                     ))}
-                    {diagnostics.map((message, index) => <div key={'diagnostic:' + index} className="border-b border-[#252b39] py-1.5 font-mono text-[9px] text-[#d3a7ab]">{message}</div>)}
+                    {(compileResult?.diagnostics ?? []).map((item, index) => <button type="button" key={'diagnostic:' + index} onClick={() => revealDiagnostic(item.line, item.column)} disabled={item.line == null} className="block w-full border-b border-[#252b39] py-1.5 text-left font-mono text-[9px] text-[#d3a7ab] disabled:cursor-default">{item.code ? '[' + item.code + '] ' : ''}{item.line == null ? '' : 'Line ' + item.line + (item.column == null ? '' : ':' + item.column) + ' · '}{item.message}</button>)}
+                    {diagnostics.length > 0 && !compileResult && diagnostics.map((message, index) => <div key={'diagnostic-text:' + index} className="border-b border-[#252b39] py-1.5 font-mono text-[9px] text-[#d3a7ab]">{message}</div>)}
                   </div>
                 )}
 

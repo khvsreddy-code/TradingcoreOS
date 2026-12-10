@@ -1,4 +1,4 @@
-import { Profiler, memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Profiler, memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { IChartApi, ISeriesApi } from '../../services/core/chart/velaNativeChartKernel';
 import type { CoreSpiritChartOutputController } from '../../services/coreSpirit/chartOutputController';
 import { CoreSpiritStore } from '../../services/coreSpirit/CoreSpiritStore';
@@ -91,12 +91,6 @@ export const LiveChart = memo(function LiveChart({instrumentKey,brokerId='unknow
   const coreSpiritOutput=useRef<CoreSpiritChartOutputController|null>(null);
   const coreSpiritRunId=useRef(0);
   const coreSpiritStore=useMemo(()=>new CoreSpiritStore(),[]);
-  const coreSpiritState=useSyncExternalStore(
-    listener=>coreSpiritStore.subscribe(listener),
-    ()=>coreSpiritStore.getSnapshot(),
-    ()=>coreSpiritStore.getSnapshot(),
-  );
-
   const persistedChart=useMemo(()=>loadChartState(brokerId,resolvedInstrumentKey),[brokerId,resolvedInstrumentKey]);
   const [timeframe,setTimeframe]=useState(persistedChart.timeframe);
   const [drawingTool,setDrawingTool]=useState<DrawingTool>('none');
@@ -219,11 +213,6 @@ export const LiveChart = memo(function LiveChart({instrumentKey,brokerId='unknow
     chart.current.drawings.undo();
     applyViewState();
   };
-  const openCoreSpirit=()=>{coreSpiritStore.setOpen(true);coreSpiritControllerRef.current?.open();};
-  const closeCoreSpirit=()=>coreSpiritStore.setOpen(false);
-  const setCoreSpiritSource=(source:string)=>coreSpiritStore.setSource(source);
-  const compileCoreSpirit=()=>{void coreSpiritControllerRef.current?.compile();};
-  const deployCoreSpirit=()=>{void coreSpiritControllerRef.current?.deploy();};
 
   useEffect(()=>{
     indicatorControllerRef.current?.setInputs({indicators,timeframe});
@@ -360,12 +349,6 @@ export const LiveChart = memo(function LiveChart({instrumentKey,brokerId='unknow
         setShowDepth={setShowDepth}
         showVolume={showVolume}
         setShowVolume={setShowVolume}
-        coreSpiritState={coreSpiritState}
-        setCoreSpiritSource={setCoreSpiritSource}
-        openCoreSpirit={openCoreSpirit}
-        compileCoreSpirit={compileCoreSpirit}
-        deployCoreSpirit={deployCoreSpirit}
-        closeCoreSpirit={closeCoreSpirit}
         analytics={analytics}
       />
     </>}

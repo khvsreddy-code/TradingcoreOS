@@ -1,5 +1,6 @@
 import type { CoreSpiritEditorModel } from './editorModel';
 import type { CoreSpiritCompileDiagnostic, CoreSpiritCompileSymbol } from './compiler';
+import { formatCoreSpiritSource } from './languageService';
 
 declare global { interface Window { require?: any; monaco?: any; } }
 
@@ -9,6 +10,7 @@ const MONACO_LOADER = `https://cdn.jsdelivr.net/npm/monaco-editor@${MONACO_VERSI
 export type CoreSpiritMonacoAdapter = {
   editor:any;
   setSource(source:string):void;
+  revealPosition(line:number, column?:number):void;
   setDiagnostics(diagnostics:readonly CoreSpiritCompileDiagnostic[], source?:string):void;
   setSymbolInfo(symbols:readonly CoreSpiritCompileSymbol[]):void;
   dispose():void;
@@ -96,7 +98,9 @@ export async function mountCoreSpiritMonaco(container: HTMLElement, model: CoreS
     if(!definition)return;
     return {uri:m.uri,range:new monaco.Range(definition.line,definition.column,definition.line,definition.column+definition.name.length)};
   }});
+  const formattingProvider=monaco.languages.registerDocumentFormattingEditProvider('corespirit',{provideDocumentFormattingEdits:(m:any)=>[{range:m.getFullModelRange(),text:formatCoreSpiritSource(m.getValue())}]});
   const editor=monaco.editor.create(container,{value:model.getSource(),language:'corespirit',theme:'corespirit-luxalgo-dark',automaticLayout:true,minimap:{enabled:false},fontSize:13,lineHeight:22,fontFamily:"'JetBrains Mono','SFMono-Regular',Consolas,monospace",padding:{top:10,bottom:10},lineNumbers:'on',wordWrap:'on',tabSize:2,quickSuggestions:true,suggestOnTriggerCharacters:true,scrollBeyondLastLine:false,scrollbar:{verticalScrollbarSize:8,horizontalScrollbarSize:8},cursorBlinking:'smooth',renderLineHighlight:'line',smoothScrolling:true,bracketPairColorization:{enabled:true},guides:{indentation:true,highlightActiveIndentation:true}});
+  editor.addAction({id:'corespirit.format-document',label:'Format CoreSpirit document',keybindings:[monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF],run:()=>editor.getAction('editor.action.formatDocument')?.run()});
   let suppressProgrammaticChange=false;
   const disposable=editor.onDidChangeModelContent(()=>{
     if(suppressProgrammaticChange){suppressProgrammaticChange=false;return;}
@@ -111,6 +115,7 @@ export async function mountCoreSpiritMonaco(container: HTMLElement, model: CoreS
   return {
     editor,
     setSource:(source)=>{if(editor.getValue()===source)return;suppressProgrammaticChange=true;editor.setValue(source);},
+    revealPosition:(line,column=1)=>{const position={lineNumber:Math.max(1,line),column:Math.max(1,column)};editor.revealPositionInCenter(position);editor.setPosition(position);editor.focus();},
     setSymbolInfo:(symbols)=>{symbolInfo=Object.freeze([...symbols]);},
     setDiagnostics:(diagnostics,source=model.getSource())=>{
       const activeModel=editor.getModel(); if(!activeModel)return;
@@ -130,7 +135,7 @@ export async function mountCoreSpiritMonaco(container: HTMLElement, model: CoreS
     },
     dispose:()=>{
       disposable.dispose();
-      completionProvider.dispose();hoverProvider.dispose();definitionProvider.dispose();
+      completionProvider.dispose();hoverProvider.dispose();definitionProvider.dispose();formattingProvider.dispose();
       const activeModel=editor.getModel();if(activeModel)monaco.editor.setModelMarkers(activeModel,'corespirit-compiler',[]);
       editor.dispose();
     },

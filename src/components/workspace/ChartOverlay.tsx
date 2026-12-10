@@ -1,4 +1,4 @@
-import { Activity, BarChart3, Code2, Eye, Layers3, PanelRight, Pencil, RotateCcw, Search, Settings2, Sparkles, Trash2, Volume2, X, Play, Zap } from 'lucide-react';
+import { Activity, BarChart3, Code2, Eye, Layers3, PanelRight, Pencil, RotateCcw, Search, Settings2, Sparkles, Trash2, Volume2, X } from 'lucide-react';
 import type { CandleAppearance } from '../../services/core/chart/candleAppearance';
 import { DEFAULT_CANDLE_APPEARANCE } from '../../services/core/chart/candleAppearance';
 import type { IndicatorConfig } from '../../services/marketData/indicatorEngine';
@@ -6,7 +6,6 @@ import { INDICATOR_LIBRARY } from '../../services/marketData/indicatorEngine';
 import { getIndicatorDefaultPatch } from '../../services/coreSpirit/indicatorSettingsSchema';
 import { IndicatorSettingsPanel } from '../indicators/IndicatorSettingsPanel';
 import { IndicatorCodeViewer } from '../indicators/IndicatorCodeViewer';
-import type { CoreSpiritChartStoreState } from '../../services/coreSpirit/CoreSpiritStore';
 import type { ChartAnalytics } from '../../services/marketData/levelEngine';
 import type { DrawingTool } from './drawingTypes';
 
@@ -15,7 +14,7 @@ export function ChartOverlay({
   indicators,indicatorCount,showIndicatorMenu,setShowIndicatorMenu,editingIndicator,setEditingIndicator,addIndicatorFromChart,patchIndicator,removeIndicator,viewingIndicator,setViewingIndicatorCode,
   predictionModelIds,predictionQuery,setPredictionQuery,showPredictionMenu,setShowPredictionMenu,savePredictionModelIds,setPredictionModelIds,
   drawingTool,showDrawingMenu,setShowDrawingMenu,selectDrawingTool,clearDrawings,undoDrawing,showLevels,setShowLevels,showOI,setShowOI,showDepth,setShowDepth,showVolume,setShowVolume,
-  coreSpiritState,setCoreSpiritSource,openCoreSpirit,compileCoreSpirit,deployCoreSpirit,closeCoreSpirit,analytics,
+  analytics,
 }: {
   resolvedInstrumentKey:string;
   timeframe:string;
@@ -57,12 +56,6 @@ export function ChartOverlay({
   setShowDepth:(value:boolean)=>void;
   showVolume:boolean;
   setShowVolume:(value:boolean)=>void;
-  coreSpiritState:CoreSpiritChartStoreState;
-  setCoreSpiritSource:(source:string)=>void;
-  openCoreSpirit:()=>void;
-  compileCoreSpirit:()=>void;
-  deployCoreSpirit:()=>void;
-  closeCoreSpirit:()=>void;
   analytics:ChartAnalytics|null;
 }) {
   return <>
@@ -137,15 +130,8 @@ export function ChartOverlay({
     </div>}
 
     <div className="absolute right-2 top-2 z-40 flex flex-col items-center gap-1 rounded-lg border border-[var(--tco-control)] bg-[var(--tco-surface-2)]/95 p-1 shadow-2xl">
-      <button title="CoreSpirit Editor" aria-label="CoreSpirit Editor" onClick={openCoreSpirit} className={`flex h-8 w-8 items-center justify-center rounded ${coreSpiritState.open?'bg-[#3b82f6]/20 text-[#93c5fd]':'text-[var(--tco-muted)] hover:bg-[var(--tco-hover)] hover:text-white'}`}><Code2 size={15}/></button>
+      <button title="Open CoreSpirit Studio" aria-label="Open CoreSpirit Studio" onClick={() => window.dispatchEvent(new Event('tco:open-corespirit-panel'))} className="flex h-8 w-8 items-center justify-center rounded text-[var(--tco-muted)] hover:bg-[var(--tco-hover)] hover:text-white"><Code2 size={15}/></button>
     </div>
-
-    {coreSpiritState.open&&<div className="absolute right-12 top-2 z-50 w-[min(520px,calc(100%-70px))] overflow-hidden rounded-xl border border-[var(--tco-control)] bg-[var(--tco-surface-blue)] shadow-2xl">
-      <div className="flex items-center gap-2 border-b border-[var(--tco-border)] px-3 py-2"><div className="flex-1"><div className="text-[10px] font-mono font-bold text-white">CoreSpirit Editor</div><div className="text-[8px] text-[var(--tco-dim)]">{resolvedInstrumentKey} · {timeframe}</div></div><button onClick={closeCoreSpirit}><X size={13}/></button></div>
-      <textarea value={coreSpiritState.source} onChange={e=>setCoreSpiritSource(e.target.value)} spellCheck={false} className="h-[300px] w-full resize-none bg-[var(--tco-code-bg-deep)] p-3 font-mono text-[11px] leading-5 text-[var(--tco-code-text)] outline-none"/>
-      <div className="flex items-center gap-2 border-t border-[var(--tco-border)] px-3 py-2"><button onClick={compileCoreSpirit} className="inline-flex items-center gap-1 rounded border border-[var(--tco-control)] px-2 py-1 text-[9px]"><Play size={11}/>Compile</button><button onClick={deployCoreSpirit} className="inline-flex items-center gap-1 rounded border border-[#3b82f6]/40 px-2 py-1 text-[9px] text-[#93c5fd]"><Zap size={11}/>Deploy</button><span className="ml-auto text-[8px] text-[var(--tco-dim)]">{coreSpiritState.status}</span></div>
-      {coreSpiritState.diagnostics.length>0&&<div className="max-h-24 overflow-auto border-t border-[var(--tco-border)] px-3 py-2 text-[8px] font-mono text-[#f59e0b]">{coreSpiritState.diagnostics.map((diagnostic,index)=><div key={index}>{diagnostic}</div>)}</div>}
-    </div>}
 
     {viewingIndicator&&<IndicatorCodeViewer item={viewingIndicator} onClose={()=>setViewingIndicatorCode(null)}/>}
     {analytics&&<div className="pointer-events-none absolute bottom-2 left-2 z-30 rounded border border-[var(--tco-control)] bg-[var(--tco-surface-2)]/85 px-2 py-1 font-mono text-[8px] text-[var(--tco-dim)]">ATR {analytics.atr?.toFixed?.(2)??'—'}</div>}
