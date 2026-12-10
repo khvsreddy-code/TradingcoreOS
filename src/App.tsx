@@ -41,6 +41,10 @@ class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, { error: Err
   state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) { return { error }; }
 
+  componentDidCatch(error: Error) {
+    console.error('Workspace route failed to render', error);
+  }
+
   render() {
     if (!this.state.error) return this.props.children;
     return (
@@ -48,7 +52,7 @@ class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, { error: Err
         <div className="mx-auto max-w-xl rounded-2xl border border-[#3b2530] bg-[var(--tco-surface)] p-6">
           <div className="text-[9px] font-mono uppercase tracking-widest text-[#ef4444]">Workspace route error</div>
           <h1 className="mt-2 text-xl font-bold">This module could not be loaded.</h1>
-          <p className="mt-2 text-xs leading-5 text-[var(--tco-muted)]">{this.state.error.message || 'Unknown runtime error'}</p>
+          <p className="mt-2 text-xs leading-5 text-[var(--tco-muted)]">We hit a problem loading this area. Return to the Command Center and try again.</p>
           <button
             type="button"
             onClick={this.props.onHome}

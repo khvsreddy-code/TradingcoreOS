@@ -51,6 +51,16 @@ const EXAMPLES: Array<[string, string]> = [
   ['Levels', `indicator("Range Levels")\n\nhi = highest(high, 20)\nlo = lowest(low, 20)\nplot(hi, name = "20-bar High")\nplot(lo, name = "20-bar Low")`],
   ['Interactive UI', `let panel = ui.panel("Market Structure")\npanel.number("ATR", atr(14))\npanel.button("Recalculate", recalibrate)\npanel.toggle("Show Liquidity", true, toggle_liquidity)\npanel.slider("Sensitivity", 1, 10, 5, set_sensitivity)`],
 ];
+const CORESPIRIT_CAPABILITIES = [
+  { area: 'Compile and run', status: 'Available', statusClass: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300', detail: 'Native CoreSpirit artifacts compile and run on the active chart through the shared Vela output path.' },
+  { area: 'Editor services', status: 'Available', statusClass: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300', detail: 'The IDE and chart dock share a source model and Monaco adapter, with diagnostics and revision-aware compile results; the dock retains a textarea fallback.' },
+  { area: 'Creative chart visuals', status: 'Partial', statusClass: 'border-amber-500/25 bg-amber-500/10 text-amber-200', detail: 'Plots, bands, shapes and semantic scene output exist. Native mutable drawing references, full plot references and complete pane, scale, display and overlay controls remain incomplete.' },
+  { area: 'Typed indicator inputs', status: 'Partial', statusClass: 'border-amber-500/25 bg-amber-500/10 text-amber-200', detail: 'Settings schemas exist, but a complete native declaration and host ABI for grouped, persisted, migratable inputs with predictable recomputation is not finished.' },
+  { area: 'Multi-symbol and timeframe data', status: 'Partial', statusClass: 'border-amber-500/25 bg-amber-500/10 text-amber-200', detail: 'Causal request paths exist; gaps, session/timezone alignment, lower-timeframe completeness and all replay/live correction cases still need conformance evidence.' },
+  { area: 'Strategy simulation', status: 'Partial', statusClass: 'border-amber-500/25 bg-amber-500/10 text-amber-200', detail: 'Strategies emit simulation-only intents. Full position feedback and deterministic pyramiding, OCA, margin, partial-fill and order-sequencing behavior remain open.' },
+  { area: 'Python and other runtimes', status: 'Host required', statusClass: 'border-sky-500/25 bg-sky-500/10 text-sky-200', detail: 'Typed, content-addressed service adapters are present. Each external runtime still needs a deployed isolated host, quotas, cancellation and ABI conformance before it is production-ready.' },
+] as const;
+
 const LEVEL_STARTERS: Readonly<Record<CoreSpiritAuthoringLevel, string>> = Object.freeze({
   beginner: "let fast = ta.ema(close, 9)\nlet slow = ta.ema(close, 21)\n\nwhen fast > slow\n    show signal(\"BUY\")\n\nshow line(fast)\nshow line(slow)\n",
   trader: "strategy \"NIFTY Relative Strength\":\n    initialCapital = 100000\n    commission = 0.05\n    slippage = 2\n    processOrdersOnClose = true\n    pyramiding = 0\n\ndata nifty = market(\"NSE:NIFTY50\", \"5m\")\ndata bank = market(\"NSE:BANKNIFTY\", \"5m\")\n\nlet trend = ta.ema(nifty.close, 50)\nlet strength = ta.rsi(nifty.close, 14)\nlet relative = nifty.close / bank.close\n\nwhen trend > trend[1]\nand strength > 55\nand relative > relative[20]\n    signal(\"LONG\")\n",
@@ -1232,7 +1242,22 @@ export function CoreSpiritEditorPage({ onNavigate, onBackToLanding, onBroker }: 
             <div className="text-[8px] leading-4 text-[var(--tco-dim)]">Approval applies only to this exact immutable artifact hash. It enables model inference, not broker execution; every order remains subject to TradingCoreOS automation and risk controls.</div>
           </div>
         </Panel>
-        <Panel title="CORESPIRIT ROADMAP" subtitle="The editor will grow with the runtime"><div className="space-y-2 text-[10px] leading-5 text-[var(--tco-muted)]"><div><Zap className="mr-2 inline h-3 w-3 text-[#3b82f6]"/>Compile + diagnostics <b className="text-[#3b82f6]">ACTIVE</b></div><div>• Run on active chart <b className="text-[#3b82f6]">ACTIVE</b></div><div>• Runtime inspector / explainability <b className="text-[#3b82f6]">ACTIVE</b></div><div>• Syntax highlighting / autocomplete <b className="text-[#3b82f6]">ACTIVE</b></div><div>• Hover / outline / quick fixes <b className="text-[#3b82f6]">ACTIVE</b></div><div>• Inputs with instant hot reload <b className="text-[#f59e0b]">NEXT</b></div><div>• Plot / line / box / zone controls</div><div>• Webhooks + event handlers</div><div>• Models / feature calls</div><div>• Multi-symbol / multi-timeframe requests</div><div>• Replay / backtest / live execution modes</div><div>• Language-driven panels + controls <b className="text-[#3b82f6]">ACTIVE</b></div><div>• Data-rich visual metadata + inspect <b className="text-[#3b82f6]">ACTIVE</b></div></div></Panel>
+        <Panel title="CAPABILITY STATUS" subtitle="Status reflects the executable language, host and evidence—not catalog entries">
+          <div className="grid gap-2 sm:grid-cols-2">
+            {CORESPIRIT_CAPABILITIES.map(capability => (
+              <article key={capability.area} className="rounded-xl border border-[var(--tco-border)] bg-[#090b11]/70 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[10px] font-semibold text-[var(--tco-text-2)]">{capability.area}</h3>
+                  <span className={'shrink-0 rounded-full border px-2 py-0.5 text-[8px] font-semibold ' + capability.statusClass}>{capability.status}</span>
+                </div>
+                <p className="mt-2 text-[9px] leading-4 text-[var(--tco-muted)]">{capability.detail}</p>
+              </article>
+            ))}
+          </div>
+          <p className="mt-3 rounded-lg border border-[#3b82f6]/15 bg-[#3b82f6]/5 p-2.5 text-[9px] leading-4 text-[var(--tco-muted)]">
+            CoreSpirit visuals are renderer-neutral and Vela-owned. The next visual milestone is a complete native style/input API with reviewed examples, stable object updates and exact-coordinate fixtures.
+          </p>
+        </Panel>
         <Panel title="RESET"><button onClick={() => setEditorSource(DEFAULT_SOURCE)} className="premium-button w-full"><RotateCcw className="h-4 w-4"/> Reset starter script</button></Panel>
       </div>
     </main>

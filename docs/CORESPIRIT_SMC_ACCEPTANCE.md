@@ -35,7 +35,7 @@ The existing browser test is a chart-change smoke test, not a golden-image suite
 
 ## Editor contract
 
-The live dock currently uses a textarea while the full Coder surface is described as having richer editor integrations. Do not claim editor parity until both surfaces share the same editor adapter/model, compiler worker, immutable source revisions, diagnostics and completion/hover/definition providers. A shared adapter must reject stale compile responses and must not turn the selected authoring level into a runtime permission.
+The full-page IDE and chart dock share the `CoreSpiritEditorModel` source model and Monaco adapter; the dock falls back to a textarea while Monaco is loading or unavailable. Both surfaces use the same off-thread compiler path and revision-bound diagnostics. The dock still needs browser coverage for Monaco startup failure, diagnostics navigation, completion/hover behavior and stale compile responses while the editor changes. Authoring-level guidance must never grant runtime permissions.
 
 ## Deterministic acceptance
 
