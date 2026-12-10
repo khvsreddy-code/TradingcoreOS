@@ -104,8 +104,8 @@ function PreviewGraphic({ type, family, large = false }: { type: string; family:
   );
 }
 
-export function TerminalIndicatorLibraryHost() {
-  const [open, setOpen] = useState(false);
+export function TerminalIndicatorLibraryHost({ initialOpen = false }: { initialOpen?: boolean }) {
+  const [open, setOpen] = useState(initialOpen);
   useEffect(() => {
     const show = () => setOpen(true);
     window.addEventListener('tco:open-indicator-library', show);

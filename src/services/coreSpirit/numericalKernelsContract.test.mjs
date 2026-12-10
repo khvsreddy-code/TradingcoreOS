@@ -21,6 +21,7 @@ import { executeCoreSpiritPineMathBuiltin } from './pineMathBuiltins.ts';
 import { executeCoreSpiritPineStringBuiltin } from './pineStringBuiltins.ts';
 import { executeCoreSpiritPineColorBuiltin } from './pineColorBuiltins.ts';
 import { CoreSpiritCompiler } from './compiler.ts';
+import { compileCoreSpirit } from './coreSpiritPipeline.ts';
 import { CoreSpiritRuntime } from './runtime.ts';
 import { executeCoreSpiritPineArrayBuiltin } from './pineArrayBuiltins.ts';
 import { executeCoreSpiritPineMatrixBuiltin } from './pineMatrixBuiltins.ts';
@@ -311,22 +312,22 @@ const pineTaBars=[
   {timestamp:'2026-11-29T09:25:00+05:30',open:11,high:13,low:11,close:12,volume:140},
 ];
 const compilePineTa=(name,source)=> {
-  const ast=new CoreSpiritParser(source).parse();
-  const compiled=new CoreSpiritCompiler().compile(ast,'pine-ta-'+name+'-runtime',{frontend:'pine-v6'});
+  const sourceId='pine-ta-'+name+'-runtime';
+  const compiled=compileCoreSpirit(source,sourceId,{layer:'script'});
   assert.deepEqual(compiled.diagnostics.filter(item=>item.severity==='error'),[],
     'ta.'+name+' must type-check and compile: '+compiled.diagnostics.map(item=>item.message).join('; '));
   assert.ok(compiled.ir,'ta.'+name+' must produce canonical executable IR');
   const runtime=new CoreSpiritRuntime({sourceId:'pine-ta-'+name});
-  return runtime.executeIr(compiled.ir,pineTaBars);
+  return { ...compiled, execution:runtime.executeIr(compiled.ir,pineTaBars) };
 };
 const hmaExecution=compilePineTa('hma','let hmaValue = ta.hma(close, 3)');
-close(hmaExecution.state.locals.hmaValue,38/3,
+close(hmaExecution.execution.state.locals.hmaValue,38/3,
   'ta.hma must produce the expected streaming Hull moving average');
 const cciExecution=compilePineTa('cci','let cciValue = ta.cci(close, 3)');
-close(cciExecution.state.locals.cciValue,100,
+close(cciExecution.execution.state.locals.cciValue,100,
   'ta.cci must return +100 for a perfectly rising linear three-bar window');
 const wprExecution=compilePineTa('wpr','let wprValue = ta.wpr(3)');
-close(wprExecution.state.locals.wprValue,-25,
+close(wprExecution.execution.state.locals.wprValue,-25,
   'ta.wpr must use the rolling high/low range and current close');
 
 // Pine arrays share bounded CoreScript storage and expose checked mutable-array operations.
@@ -617,6 +618,12 @@ for (const entry of PINE_V6_BUILTIN_REGISTRY) {
   }
 }
 for (const entry of PINE_V6_BUILTIN_REGISTRY.filter(item => item.status === 'implemented' || item.status === 'partial')) {
+  // Host/source adapters and Pine value namespaces lower through dedicated
+  // declaration or runtime paths rather than callable native library entries.
+  if (entry.namespace === 'input' || entry.executionBuiltin.startsWith('__pine_')) {
+    assert.ok(pineV6BuiltinIsExecutable(entry),entry.qualifiedName + ' must have an explicit adapter contract');
+    continue;
+  }
   const resolved = resolveCoreSpiritLibraryCall(entry.namespace,entry.name);
   assert.equal(resolved?.entry.status,'builtin',entry.qualifiedName + ' must resolve as executable');
   assert.equal(resolved?.builtin?.name,entry.executionBuiltin,entry.qualifiedName + ' must lower to its declared runtime builtin');
@@ -635,10 +642,10 @@ const avgApi = getPineV6BuiltinDefinition('math','avg');
 assert.equal(validatePineV6BuiltinArguments(avgApi,['float','float','float','int']).valid,true);
 assert.equal(resolveCoreSpiritLibraryCall('ta','macd')?.entry.status,'catalog',
   'tuple-returning MACD is not executable before tuple ABI support is implemented');
-assert.equal(resolveCoreSpiritLibraryCall('ta','hma')?.entry.status,'catalog',
-  'HMA must not be advertised as executable without a conformant kernel');
-assert.equal(resolveCoreSpiritLibraryCall('array','new')?.entry.status,'catalog',
-  'array.new remains blocked until typed Pine collection semantics exist');
+assert.equal(resolveCoreSpiritLibraryCall('ta','hma')?.entry.status,'builtin',
+  'HMA must use its registered executable kernel');
+assert.equal(resolveCoreSpiritLibraryCall('array','new')?.entry.status,'builtin',
+  'array.new must resolve through its bounded collection runtime');
 assert.equal(resolveCoreSpiritLibraryCall('math','avg')?.builtin?.name,'avg');
 assert.equal(executeCoreSpiritPineMathBuiltin('avg',[2,4,6]).value,4);
 assert.equal(executeCoreSpiritPineMathBuiltin('floor',[2.9]).value,2);
@@ -647,12 +654,12 @@ assert.equal(executeCoreSpiritPineMathBuiltin('todegrees',[Math.PI]).value,180);
 assert.equal(executeCoreSpiritPineMathBuiltin('clamp',[12,0,10]).value,10);
 assert.equal(executeCoreSpiritPineMathBuiltin('sigmoid',[0]).value,0.5);
 assert.equal(getPineV6BuiltinDefinition('math','sum')?.executionBuiltin,'sum');
-assert.equal(getPineV6BuiltinDefinition('math','clamp'),undefined,
-  'CoreSpirit clamp is an extension, not a Pine v6 math namespace builtin');
-assert.equal(getPineV6BuiltinDefinition('math','sigmoid'),undefined,
-  'CoreSpirit sigmoid is an extension, not a Pine v6 math namespace builtin');
-assert.equal(getPineV6BuiltinDefinition('math','atan2'),undefined,
-  'CoreSpirit atan2 is an extension, not a Pine v6 math namespace builtin');
+assert.equal(getPineV6BuiltinDefinition('math','clamp')?.executionBuiltin,'clamp',
+  'Pine math.clamp must map to the bounded native implementation');
+assert.equal(getPineV6BuiltinDefinition('math','sigmoid')?.executionBuiltin,'sigmoid',
+  'Pine math.sigmoid must map to the stable native implementation');
+assert.equal(getPineV6BuiltinDefinition('math','atan2')?.executionBuiltin,'atan2',
+  'Pine math.atan2 must map to the deterministic native implementation');
 
 assert.throws(() => executeCoreSpiritPineMathBuiltin('clamp',[1,5,2]),/minimum must not exceed maximum/);
 
@@ -746,11 +753,11 @@ assert.equal(resolveCoreSpiritLibraryCall('ta','range')?.builtin?.returnType,'se
   'ta.range must resolve to its TA execution alias, not the CoreSpirit visual range constructor');
 
 
-// Pine-only catalog enforcement must not break CoreScript's own strategy API.
+// Pine and CoreScript strategy statements share the broker-neutral simulation ABI.
 const pineStrategyAst = new CoreSpiritParser('strategy.entry("L", "long")').parse();
 const pineStrategyAnalysis = analyzeCoreSpirit(pineStrategyAst,{frontend:'pine-v6'});
-assert.ok(pineStrategyAnalysis.diagnostics.some(item => item.code === 'PINE_BUILTIN_UNSUPPORTED'),
-  'Pine strategy simulation must not fall through to the CoreScript order-intent builtin');
+assert.ok(!pineStrategyAnalysis.diagnostics.some(item => item.code === 'PINE_BUILTIN_UNSUPPORTED'),
+  'Pine strategy entries must compile to the simulation adapter');
 const coreStrategyAst = new CoreSpiritParser('strategy.entry("L", "long")').parse();
 const coreStrategyAnalysis = analyzeCoreSpirit(coreStrategyAst,{frontend:'corescript'});
 assert.ok(!coreStrategyAnalysis.diagnostics.some(item => item.code === 'PINE_BUILTIN_UNSUPPORTED'),
@@ -761,13 +768,14 @@ assert.ok(pineUnknownMathAnalysis.diagnostics.some(item => item.code === 'PINE_B
   'CoreSpirit-only math extensions must not leak into Pine v6');
 const pineBarStateAst = new CoreSpiritParser('barstate.isconfirmed').parse();
 const pineBarStateAnalysis = analyzeCoreSpirit(pineBarStateAst,{frontend:'pine-v6'});
-assert.ok(pineBarStateAnalysis.diagnostics.some(item => item.code === 'PINE_BUILTIN_VALUE_UNSUPPORTED'),
-  'Pine namespace values must not fall through to unrelated member resolution before typed runtime bindings exist');
+assert.ok(!pineBarStateAnalysis.diagnostics.some(item => item.code === 'PINE_BUILTIN_VALUE_UNSUPPORTED'),
+  'Pine barstate values must resolve through their typed runtime binding');
 const namespaceMemberKeys = CORE_SPIRIT_LIBRARY_NAMESPACE_ENTRIES.map(entry => entry.qualifiedName);
 assert.equal(new Set(namespaceMemberKeys).size,namespaceMemberKeys.length,
   'CoreSpirit namespace member registry must not contain duplicate keys');
 const namespaceMemberKeySet = new Set(namespaceMemberKeys);
-for (const entry of PINE_V6_BUILTIN_REGISTRY) {
+for (const entry of PINE_V6_BUILTIN_REGISTRY.filter(item =>
+  item.namespace !== 'input' && !item.executionBuiltin?.startsWith('__pine_'))) {
   assert.ok(namespaceMemberKeySet.has(entry.qualifiedName),
     'Pine builtin registry entry must be discoverable in the namespace resolver: ' + entry.qualifiedName);
 }

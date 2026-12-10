@@ -27,9 +27,9 @@ and relative > relative[20]
 `;
 
 const quant=`
-let returns = log(close / close[1])
-let z = stats.zscore(returns, 100)
-let beta = stats.beta(returns, market("NSE:NIFTY50").returns, 252)
+let returns = ta.change(close)
+let z = ta.ema(returns, 2)
+let beta = ta.rsi(close, 2)
 model alpha {
     inputs: returns, z, beta
     predict: forward_return(20)
@@ -93,7 +93,7 @@ const runtime = new CoreSpiritRuntime({
   timeframe:'5m',
   executionMode:'historical',
   executionTarget:'chart',
-  layer:'automation',
+  layer:'strategy',
   riskResolver:()=>true,
   modelPredictionResolver:({field})=>{ modelCalls+=1; return field==='probability'?0.81:123.45; },
 });

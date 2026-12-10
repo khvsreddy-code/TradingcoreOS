@@ -3,9 +3,9 @@ import { X, UserRound, Plus, Copy, Share2, Maximize2, Minimize2, Camera, LayoutG
 import { loadVelaWorkspace, registerVelaWorkspaceLayouts } from './services/core/chart/velaWorkspaceLoader';
 import { createTcoVelaDataProvider, prewarmTcoVelaHistory, subscribeTcoVelaChartStatus, tcoVelaPerformanceKey, type TcoVelaChartStatusSnapshot } from './TcoVelaDataProvider';
 import { LazyCoreSpiritVelaEngine } from './services/coreSpirit/coreSpiritVelaEngineLoader';
-import { TerminalIndicatorLibraryHost } from './components/workspace/TerminalIndicatorLibraryModal';
-import { FyersConnectionPrompt } from './components/brokers/FyersConnectionPrompt';
+const LazyFyersConnectionPrompt = lazy(() => import('./components/brokers/FyersConnectionPrompt').then(module => ({ default: module.FyersConnectionPrompt })));
 const LazyBrokerSettingsModal = lazy(() => import('./components/brokers/BrokerSettingsModal').then(module => ({ default: module.BrokerSettingsModal })));
+const LazyTerminalIndicatorLibraryHost = lazy(() => import('./components/workspace/TerminalIndicatorLibraryModal').then(module => ({ default: module.TerminalIndicatorLibraryHost })));
 import { hasValidFyersSession } from './services/marketData/yahooFallback';
 import { tradingCoreRuntime } from './services/runtime/TradingCoreRuntime';
 import { applySavedTcoVelaAppearance, persistActiveTcoVelaSavedWorkspace, persistCurrentTcoVelaAppearance } from './services/core/chart/tcoVelaChrome';
@@ -132,6 +132,27 @@ const VELA_STATE_KEY = 'tradingcore-live-vela-v5';
 
 type VelaWorkspaceInstance = InstanceType<Awaited<ReturnType<typeof loadVelaWorkspace>>>;
 type VelaAppTab = Readonly<{ id: string; symbol: string; timeframe: string }>;
+
+function DeferredTerminalIndicatorLibraryHost() {
+  const [requested, setRequested] = useState(false);
+  useEffect(() => {
+    const show = () => setRequested(true);
+    window.addEventListener('tco:open-indicator-library', show);
+    return () => window.removeEventListener('tco:open-indicator-library', show);
+  }, []);
+  if (!requested) return null;
+  return <Suspense fallback={null}><LazyTerminalIndicatorLibraryHost initialOpen /></Suspense>;
+}
+
+function FyersConnectionPrompt({ onConnect, floating = false }: { onConnect: () => void; floating?: boolean }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setReady(true), 900);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!ready) return null;
+  return <Suspense fallback={null}><LazyFyersConnectionPrompt floating={floating} onConnect={onConnect} /></Suspense>;
+}
 
 async function readCoreSpiritManifest(): Promise<Array<{ name: string; script: string; language: string; enabled: boolean; category: string }>> {
   try {
@@ -1418,7 +1439,7 @@ const browserRuntimeMetrics = useRef({
             </div>
           </div>
         )}
-        <TerminalIndicatorLibraryHost />
+        <DeferredTerminalIndicatorLibraryHost />
         <FyersConnectionPrompt floating onConnect={() => setBrokerStatusOpen(true)} />
         {brokerStatusOpen && (
           <Suspense fallback={null}>

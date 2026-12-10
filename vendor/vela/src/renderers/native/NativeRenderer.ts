@@ -79,7 +79,7 @@ import { PriceAxisTickSource } from './chrome/priceAxisTicks';
 import { LabelTooltip } from './chrome/LabelTooltip';
 import { AXIS_MASTER_W, AXIS_MERGED_W } from './chrome/axisLayout';
 import { CrosshairRenderer } from './chrome/CrosshairRenderer';
-import { SettingsDialog } from './chrome/SettingsDialog';
+import type { SettingsDialog } from './chrome/SettingsDialog';
 import type { UserDrawingController } from './drawings/UserDrawingController';
 import { IndicatorDrawingSlices, mergeSlices } from './drawings/IndicatorDrawingSlices';
 import { createProjector } from './drawings/Projector';
@@ -91,7 +91,7 @@ import { computePaneScale, expandScaleByPixels, overlaySeriesRange } from './cor
 import { mergeTradeMarkersState, tradesPriceHints, type TradeMarkerHints } from '../shared/trade-markers';
 import { markGroupOwnVisible, markGroupVisible, mergeMarksState } from '../shared/marks-state';
 import { effectiveMarkGroups } from './chrome/marks/layout';
-import { MarkPopover } from './chrome/marks/MarkPopover';
+import type { MarkPopover } from './chrome/marks/MarkPopover';
 import { MARK_PULSE_MS } from './chrome/marks/paint';
 import type { MarkClickEvent, MarkGroup, TimelineMark } from '../../core/marks/types';
 import { rescaleAround, shiftScale } from './core/manualScale';
@@ -279,6 +279,7 @@ export class NativeRenderer implements IChartRenderer {
     private labelTooltip: LabelTooltip | null = null;
     /** The timeline-mark popup (a kit Popover anchored on a lane glyph); null before mount. */
     private markPopover: MarkPopover | null = null;
+    private markPopoverLoad?: Promise<MarkPopover | null>;
     /** How the fanned mark stack was opened: a hover folds when the pointer leaves, a tap only on a tap elsewhere. */
     private marksExpandedBy: 'hover' | 'tap' = 'hover';
     /** The rAF loop keeping the chrome repainting while a lane glyph pulses (hover) or flashes (click); null when idle. */
@@ -410,6 +411,7 @@ export class NativeRenderer implements IChartRenderer {
 
     // ── settings dialog (rich, serializable config — item 15) ──
     private settingsDialog: SettingsDialog | null = null;
+    private settingsDialogLoad?: Promise<SettingsDialog | null>;
     /** The host's visibility policy (setting ids hidden from the dialog) — instance
      *  state, never part of the persisted config. */
     private hiddenSettings: readonly string[] = [];
@@ -1177,10 +1179,6 @@ export class NativeRenderer implements IChartRenderer {
                 this.plot.appendChild(this.settingsButton);
             }
             if (this.settingsButton) this.settingsButton.style.display = 'flex';
-            if (this.plot && !this.settingsDialog) {
-                this.settingsDialog = new SettingsDialog(this.dialogHost ?? this.plot, this.theme);
-                this.settingsDialog.setLayoutMode(this.layoutMode);
-            }
         } else {
             this.settingsButton?.style.setProperty('display', 'none');
             this.settingsDialog?.close();
@@ -1232,11 +1230,22 @@ export class NativeRenderer implements IChartRenderer {
     /** Port surface: hosts (bottom-bar / chrome buttons) open the same dialog as the
      *  in-chart gear — created on demand, independent of the gear feature being enabled. */
     openSettingsDialog(section?: string): void {
-        if (!this.settingsDialog && this.plot) {
-            this.settingsDialog = new SettingsDialog(this.dialogHost ?? this.plot, this.theme, () => this.i18n ?? englishTranslator());
-        }
-        this.settingsDialog?.setLayoutMode(this.layoutMode);
-        this.toggleSettingsDialog(section);
+        if (!this.plot) return;
+        const load = this.settingsDialog
+            ? Promise.resolve(this.settingsDialog)
+            : (this.settingsDialogLoad ??= import('./chrome/SettingsDialog').then(({ SettingsDialog }) => {
+                if (!this.plot) return null;
+                const dialog = new SettingsDialog(this.dialogHost ?? this.plot, this.theme, () => this.i18n ?? englishTranslator());
+                dialog.setLayoutMode(this.layoutMode);
+                this.settingsDialog = dialog;
+                this.syncThemeControl();
+                return dialog;
+            }).finally(() => { this.settingsDialogLoad = undefined; }));
+        void load.then((dialog) => {
+            if (!dialog || !this.plot) return;
+            dialog.setLayoutMode(this.layoutMode);
+            this.toggleSettingsDialog(section);
+        });
     }
 
     /** (Re)aim the dialog's Canvas → Theme row: the current selection reflects the STABLE
@@ -1757,16 +1766,6 @@ export class NativeRenderer implements IChartRenderer {
             lookup: (x, y) => this.indicatorSlices.labelTooltipAt(x, y) ?? this.chrome.markTooltipAt(x, y, this.markGroupsInUse(), this.i18n),
         });
         // Timeline-mark popup, plus the chrome repaint a lane icon asks for once it has rasterized.
-        this.markPopover = new MarkPopover({
-            i18n: () => this.i18n ?? englishTranslator(),
-            plot: this.plot,
-            host: () => this.dialogHost ?? this.plot,
-            theme: () => this.chromeTheme(),
-            onOpenChange: (key) => {
-                this.scene.marksActiveKey = key; // the glyph paints filled while its popup shows
-                this.scheduler?.invalidate(InvalidateLevel.Chrome);
-            },
-        });
         this.chrome.setMarkIconReady(() => this.scheduler?.invalidate(InvalidateLevel.Chrome));
 
         // User drawings are an optional capability. Keep the renderer core free of the
@@ -3540,13 +3539,35 @@ export class NativeRenderer implements IChartRenderer {
         const event: MarkClickEvent = { id: first.id, ids: marks.map((m) => m.id), time: first.time, ...(glyph.cluster.group !== undefined ? { group: glyph.cluster.group } : {}) };
         for (const cb of this.markClickCbs) cb(event);
         if (marks.some((m) => m.content !== undefined)) {
-            this.markPopover?.open(glyph.cluster, { x: glyph.x, y: glyph.y, size: glyph.size });
+            void this.ensureMarkPopover().then((popover) => {
+                if (popover && this.plot) popover.open(glyph.cluster, { x: glyph.x, y: glyph.y, size: glyph.size });
+            });
         } else {
             // Nothing to open — a brief filled flash acknowledges the click all the same.
             this.scene.marksFlash = { key: glyph.cluster.key, until: frameNow() + MARK_FLASH_MS };
             this.syncMarkPulse();
         }
         return true;
+    }
+
+    private ensureMarkPopover(): Promise<MarkPopover | null> {
+        if (this.markPopover) return Promise.resolve(this.markPopover);
+        if (!this.plot) return Promise.resolve(null);
+        return this.markPopoverLoad ??= import('./chrome/marks/MarkPopover').then(({ MarkPopover }) => {
+            if (!this.plot) return null;
+            const popover = new MarkPopover({
+                i18n: () => this.i18n ?? englishTranslator(),
+                plot: this.plot,
+                host: () => this.dialogHost ?? this.plot,
+                theme: () => this.chromeTheme(),
+                onOpenChange: (key) => {
+                    this.scene.marksActiveKey = key;
+                    this.scheduler?.invalidate(InvalidateLevel.Chrome);
+                },
+            });
+            this.markPopover = popover;
+            return popover;
+        }).finally(() => { this.markPopoverLoad = undefined; });
     }
 
     /** After a chrome frame: keep the open mark popup on its glyph, or close it once the glyph is gone. */
