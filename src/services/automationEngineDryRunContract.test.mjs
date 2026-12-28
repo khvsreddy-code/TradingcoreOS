@@ -8,6 +8,6 @@ assert.equal(preview.blockedActions.length,1);assert.equal(preview.blockedAction
 assert.deepEqual(rule,before,'dry run must not consume cooldown, daily budget or bar identity');
 assert.equal(evaluateAutomation(rule,context,Date.UTC(2026,11,28,10,1)).triggered,false,'normal execution retains lifecycle/enable gates');
 assert.throws(()=>parseAutomationDryRunContext({symbol:'NSE:X',timeframe:'5m',candles:[]}),/between 1 and 2,000/);
-assert.throws(()=>parseAutomationDryRunContext({symbol:'NSE:X',timeframe:'5m',candles:[{timestamp:'x',open:2,high:1,low:1,close:2,volume:0}]}),/invalid OHLC bounds/);
+assert.throws(()=>parseAutomationDryRunContext({symbol:'NSE:X',timeframe:'5m',candles:[{timestamp:'2026-12-28T09:15:00Z',open:2,high:1,low:1,close:2,volume:0}]}),/invalid OHLC bounds/);
 assert.throws(()=>parseAutomationDryRunContext({symbol:'NSE:X',timeframe:'5m',candles:Array(2001).fill({timestamp:'2026-12-28T00:00:00Z',open:2,high:2,low:2,close:2,volume:0})}),/between 1 and 2,000/);
 console.log('AUTOMATION_EVALUATOR_DRY_RUN_OK');

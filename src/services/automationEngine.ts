@@ -313,7 +313,7 @@ export function parseAutomationDryRunContext(input:unknown):AutomationContext {
   const last=candles[candles.length-1],price=optionalNumber('price'),vwap=optionalNumber('vwap'),oi=optionalNumber('oi'),pcr=optionalNumber('pcr');
   const barIndex=value.barIndex===undefined?candles.length-1:Number(value.barIndex);
   if(!Number.isSafeInteger(barIndex)||barIndex<0)throw new Error('Dry-run barIndex must be non-negative.');
-  return {symbol,timeframe,candles,price:price??last.close,timestamp:last.timestamp,barIndex,barConfirmed:true,executionMode:'historical',
+  return {symbol,timeframe,candles,price:price??last.close,timestamp:Date.parse(last.timestamp),barIndex,barConfirmed:true,executionMode:'historical',
     ...(typeof value.exchangeTimezone==='string'?{exchangeTimezone:value.exchangeTimezone}:{}),
     ...(typeof value.sessionDate==='string'?{sessionDate:value.sessionDate}:{}),
     ...(vwap!==undefined?{vwap}:{}),...(oi!==undefined?{oi}:{}),...(pcr!==undefined?{pcr}:{})};
