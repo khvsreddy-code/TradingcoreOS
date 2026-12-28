@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {existsSync,readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {CORE_SPIRIT_MODULE_ABI_VERSION,CoreSpiritModuleRegistry} from './coreSpiritModuleSystem.ts';
+import {CORE_SPIRIT_MODEL_ABI_VERSION} from './modelAbi.ts';
+import {CORE_SPIRIT_EXTERNAL_MODEL_CONTRACT_VERSION,coreSpiritStrictManifestToTransportManifest} from './modelOrchestration.ts';
+import {CORE_SPIRIT_POLYGLOT_ABI_VERSION} from './polyglotModules.ts';
+const file=resolve(process.cwd(),'docs/CORESPIRIT_MODULE_ARCHITECTURE.md');assert.ok(existsSync(file));
+const doc=readFileSync(file,'utf8');
+for(const name of ['coreSpiritModuleSystem.ts','modelAbi.ts','modelOrchestration.ts','polyglotModules.ts','coreSpiritPolicy.ts','coreSpiritExecutionGovernor.ts'])assert.ok(doc.includes(name));
+assert.equal(CORE_SPIRIT_MODULE_ABI_VERSION,1);assert.equal(CORE_SPIRIT_MODEL_ABI_VERSION,1);
+assert.equal(CORE_SPIRIT_EXTERNAL_MODEL_CONTRACT_VERSION,2);assert.equal(CORE_SPIRIT_POLYGLOT_ABI_VERSION,1);
+assert.equal(typeof CoreSpiritModuleRegistry,'function');assert.equal(typeof coreSpiritStrictManifestToTransportManifest,'function');
+assert.match(doc,/compatibility transport/i);assert.match(doc,/not proof that a host runtime is installed/i);
+console.log('CORESPIRIT_MODULE_ARCHITECTURE_OK');

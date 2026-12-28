@@ -1,5 +1,7 @@
 /**
- * CoreSpirit external-model orchestration contract — v56 / #15–18 deepening.
+ * CoreSpirit strict semantic model contract over the canonical module policy.
+ * It lowers to Model transport ABI v1 through coreSpiritStrictManifestToTransportManifest;
+ * see docs/CORESPIRIT_MODULE_ARCHITECTURE.md.
  *
  * CoreSpirit does not compete with Python/C++/Rust/WASM/ONNX. It orchestrates
  * them through one strict semantic model contract. The VM sees typed model

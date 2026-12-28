@@ -1,6 +1,9 @@
 import { sha256HexSync } from './artifactIdentity';
 /**
- * CoreSpirit Polyglot Module ABI.
+ * CoreSpirit Polyglot Module compatibility ABI.
+ * Existing typed tensor hosts use this versioned adapter contract; new workload
+ * identity and policy originate from CoreSpiritModuleManifest. An adapter type
+ * does not prove that its runtime host is deployed or reachable.
  * Language runtimes are host capabilities; the VM never receives process,
  * filesystem, socket, broker or arbitrary native-pointer access.
  */

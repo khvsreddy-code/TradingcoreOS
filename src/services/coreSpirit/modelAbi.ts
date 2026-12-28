@@ -1,5 +1,7 @@
 /**
- * CoreSpirit Model ABI — Stage 49 / transport ABI v1.
+ * CoreSpirit Model transport ABI v1 (compatibility boundary).
+ * New cross-workload manifests use CoreSpiritModuleManifest; this low-level
+ * shape remains version-pinned for existing hosts. See docs/CORESPIRIT_MODULE_ARCHITECTURE.md.
  *
  * v55+ adds a strict semantic model profile in modelOrchestration.ts. This file
  * remains the stable low-level transport shape so older model hosts can stay
