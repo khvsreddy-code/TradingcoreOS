@@ -93,6 +93,12 @@ export class CoreSpiritCapabilitySandbox {
     this.layer = options.layer;
     this.target = options.target;
     this.limits = Object.freeze({ ...CORE_SPIRIT_SANDBOX_LIMITS, ...(options.limits ?? {}) });
+    for (const [quota, maximum] of Object.entries(CORE_SPIRIT_SANDBOX_LIMITS) as [keyof CoreSpiritSandboxLimits, number][]) {
+      const limit = this.limits[quota];
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > maximum) {
+        throw new Error('CoreSpirit sandbox limit ' + quota + ' is outside authoritative host policy.');
+      }
+    }
     const layerAllowed = new Set(LAYER_CAPABILITY_MAP[options.layer]);
     const targetAllowed = new Set(TARGET_CAPABILITY_MAP[options.target]);
     const intersection = [...layerAllowed].filter(capability => targetAllowed.has(capability));

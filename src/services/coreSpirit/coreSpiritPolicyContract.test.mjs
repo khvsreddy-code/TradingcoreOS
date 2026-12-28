@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {CORE_SPIRIT_POLICY,CORE_SPIRIT_POLICY_VERSION} from './coreSpiritPolicy.ts';
 import {CORE_SPIRIT_DEFAULT_SANDBOX} from './sandboxPolicy.ts';
-import {CORE_SPIRIT_SANDBOX_LIMITS,validateCoreSpiritSandboxArchitecture} from './capabilitySandbox.ts';
+import {CORE_SPIRIT_SANDBOX_LIMITS,CoreSpiritCapabilitySandbox,validateCoreSpiritSandboxArchitecture} from './capabilitySandbox.ts';
+import {validateCoreSpiritSandboxPolicy} from './sandboxPolicy.ts';
 import {CoreSpiritExecutionGovernor} from './coreSpiritExecutionGovernor.ts';
 assert.equal(CORE_SPIRIT_POLICY_VERSION,1);assert.equal(CORE_SPIRIT_POLICY.version,1);
 assert.deepEqual(CORE_SPIRIT_DEFAULT_SANDBOX,CORE_SPIRIT_POLICY.languageSandbox);
@@ -12,6 +13,9 @@ assert.equal(CORE_SPIRIT_POLICY.capabilitySandbox.targetCapabilities.chart.inclu
 assert.equal(CORE_SPIRIT_POLICY.capabilitySandbox.targetCapabilities.automation.includes('ai-invoke'),false);
 assert.equal(CORE_SPIRIT_POLICY.moduleResources.maximums.maxCalls,100000);
 assert.ok(Object.isFrozen(CORE_SPIRIT_POLICY.capabilitySandbox.targetCapabilities.chart));
+assert.throws(()=>new CoreSpiritCapabilitySandbox({layer:'script',target:'chart',limits:{maxInstructionsPerRevision:10001}}),/outside authoritative host policy/);
+assert.ok(validateCoreSpiritSandboxPolicy({...CORE_SPIRIT_DEFAULT_SANDBOX,maxHistoryBars:60001}).some(error=>error.includes('maxHistoryBars')));
+assert.ok(validateCoreSpiritSandboxPolicy({...CORE_SPIRIT_DEFAULT_SANDBOX,allowedCapabilities:[...CORE_SPIRIT_DEFAULT_SANDBOX.allowedCapabilities,'ai']}).some(error=>error.includes('allowedCapabilities')));
 const limits={cpuBudgetMs:100,memoryBudgetBytes:1024,timeoutMs:1000,maxOutputBytes:1024,maxCollectionSize:10,maxRecursionDepth:2,maxDrawingObjects:2,maxHistoricalLookback:100,maxCalls:100001};
 assert.throws(()=>new CoreSpiritExecutionGovernor(limits),/outside authoritative host policy/,'runtime governor must reject limits above the central policy');
 console.log('CORESPIRIT_POLICY_AUTHORITY_OK');
