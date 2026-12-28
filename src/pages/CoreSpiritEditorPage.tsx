@@ -14,6 +14,7 @@ import { sha256HexSync } from '../services/coreSpirit/artifactIdentity';
 import { loadEditorScript, saveEditorScript, saveExecutionRun } from '../services/coreSpirit/cloudPersistence';
 import { versionedStorageKey } from '../services/coreSpirit/storageSchema';
 import { normalizeCoreSpiritSource } from '../services/coreSpirit/syntax';
+import { CORE_SPIRIT_DRAWING_NAMESPACE_REQUIREMENTS, CORE_SPIRIT_NATIVE_NAMESPACE_REQUIREMENTS } from '../services/coreSpirit/nativeLanguageSurface';
 import {
   CORE_SPIRIT_AUTHORING_LEVELS,
   getCoreSpiritAuthoringProfileForLevel,
@@ -28,11 +29,10 @@ import {
 
 const DEFAULT_SOURCE = `indicator("CoreSpirit Trend") {
     overlay: true
-    input length = int(20, min: 1)
 }
 
-fast = ema(close, length)
-slow = ema(close, length * 2)
+fast = ema(close, 20)
+slow = ema(close, 40)
 
 plot fast
 plot slow
@@ -43,13 +43,31 @@ if fast crossesAbove slow {
 
 if fast crossesBelow slow {
     signal "SELL"
-}`;
+}
+`;
 
 const EXAMPLES: Array<[string, string]> = [
   ['Trend', DEFAULT_SOURCE],
-  ['RSI signal', `indicator("RSI Signal")\n\nr = rsi(close, 14)\nplot(r, name = "RSI")\n\nif crossover(r, 30) {\n    signal("RSI RECOVERY")\n}`],
-  ['Levels', `indicator("Range Levels")\n\nhi = highest(high, 20)\nlo = lowest(low, 20)\nplot(hi, name = "20-bar High")\nplot(lo, name = "20-bar Low")`],
-  ['Interactive UI', `let panel = ui.panel("Market Structure")\npanel.number("ATR", atr(14))\npanel.button("Recalculate", recalibrate)\npanel.toggle("Show Liquidity", true, toggle_liquidity)\npanel.slider("Sensitivity", 1, 10, 5, set_sensitivity)`],
+  ['RSI signal', `indicator("RSI Signal") {
+    overlay: false
+}
+
+strength = rsi(close, 14)
+plot strength
+
+if strength crossesAbove 30 {
+    signal "RSI RECOVERY"
+}
+`],
+  ['Levels', `indicator("Range Levels") {
+    overlay: true
+}
+
+hi = highest(high, 20)
+lo = lowest(low, 20)
+plot hi
+plot lo
+`],
 ];
 const CORESPIRIT_CAPABILITIES = [
   { area: 'Compile and run', status: 'Available', statusClass: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300', detail: 'Native CoreSpirit artifacts compile and run on the active chart through the shared Vela output path.' },
@@ -62,7 +80,7 @@ const CORESPIRIT_CAPABILITIES = [
 ] as const;
 
 const LEVEL_STARTERS: Readonly<Record<CoreSpiritAuthoringLevel, string>> = Object.freeze({
-  beginner: "let fast = ta.ema(close, 9)\nlet slow = ta.ema(close, 21)\n\nwhen fast > slow\n    show signal(\"BUY\")\n\nshow line(fast)\nshow line(slow)\n",
+  beginner: DEFAULT_SOURCE,
   trader: "strategy \"NIFTY Relative Strength\":\n    initialCapital = 100000\n    commission = 0.05\n    slippage = 2\n    processOrdersOnClose = true\n    pyramiding = 0\n\ndata nifty = market(\"NSE:NIFTY50\", \"5m\")\ndata bank = market(\"NSE:BANKNIFTY\", \"5m\")\n\nlet trend = ta.ema(nifty.close, 50)\nlet strength = ta.rsi(nifty.close, 14)\nlet relative = nifty.close / bank.close\n\nwhen trend > trend[1]\nand strength > 55\nand relative > relative[20]\n    signal(\"LONG\")\n",
   quant: "let returns = log(close / close[1])\nlet z = stats.zscore(returns, 100)\nlet beta = stats.beta(returns, market(\"NSE:NIFTY50\").returns, 252)\n\nmodel alpha {\n    inputs: returns, z, beta\n    predict: forward_return(20)\n}\n\nlet prediction: prediction<float> = alpha.predict()\nlet confidence: probability = alpha.probability()\n\nshow line(prediction)\nwhen confidence > 0.70\n    signal(\"LONG\")\n",
   system: "requires execution.route\nrequires risk.evaluate\nrequires automation\n\non signal(\"LONG\") {\n    if (risk.allowed()) {\n        automation.notify(\"High-confidence bullish regime\", \"ops\")\n        automation.route(\"execution.long\")\n    }\n}\n",
@@ -1257,6 +1275,18 @@ export function CoreSpiritEditorPage({ onNavigate, onBackToLanding, onBroker }: 
           <p className="mt-3 rounded-lg border border-[#3b82f6]/15 bg-[#3b82f6]/5 p-2.5 text-[9px] leading-4 text-[var(--tco-muted)]">
             CoreSpirit visuals are renderer-neutral and Vela-owned. The next visual milestone is a complete native style/input API with reviewed examples, stable object updates and exact-coordinate fixtures.
           </p>
+        </Panel>
+        <Panel title="NATIVE LANGUAGE MATURITY" subtitle="Status comes from the namespace implementation and conformance inventory">
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {CORE_SPIRIT_NATIVE_NAMESPACE_REQUIREMENTS.map(requirement => (
+              <article key={requirement.id} className="rounded-xl border border-[var(--tco-border)] bg-[#090b11]/70 p-3">
+                <div className="flex items-center justify-between gap-2"><h3 className="text-[10px] font-semibold text-[var(--tco-text-2)]">{requirement.namespace}</h3><span className={'shrink-0 rounded-full border px-2 py-0.5 text-[8px] font-semibold ' + (requirement.status==='conformant'?'border-emerald-500/25 bg-emerald-500/10 text-emerald-300':requirement.status==='host_limited'?'border-sky-500/25 bg-sky-500/10 text-sky-200':'border-amber-500/25 bg-amber-500/10 text-amber-200')}>{requirement.status.replaceAll('_',' ')}</span></div>
+                <p className="mt-2 text-[9px] leading-4 text-[var(--tco-muted)]">{requirement.purpose}</p>
+                <p className="mt-2 text-[8px] leading-4 text-[var(--tco-dim)]">Open gap: {requirement.knownGaps[0]}</p>
+              </article>
+            ))}
+          </div>
+          <div className="mt-3 rounded-lg border border-[var(--tco-border)] p-3 text-[9px] leading-4 text-[var(--tco-muted)]">Drawing constructors ({CORE_SPIRIT_DRAWING_NAMESPACE_REQUIREMENTS.map(item=>item.namespace).join(', ')}) remain catalog-only in the native source ABI. Vela alone owns retained drawing identity, limits, deletion, layering and rendering.</div>
         </Panel>
         <Panel title="RESET"><button onClick={() => setEditorSource(DEFAULT_SOURCE)} className="premium-button w-full"><RotateCcw className="h-4 w-4"/> Reset starter script</button></Panel>
       </div>
