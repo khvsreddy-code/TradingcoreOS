@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {evaluateAutomation,parseAutomationDryRunContext,previewAutomation,starterPredictionRule} from './automationEngine.ts';
+const rule={...starterPredictionRule(),enabled:false,mode:'Off',lifecycle:'CREATED',logic:'ALL',cooldownSeconds:3600,maxRunsPerDay:1,runTimestamps:[Date.UTC(2026,11,27,10)],lastRunAt:Date.UTC(2026,11,28,10),lastRunBarKey:'NSE:NIFTY50-INDEX|5m|1766909700000',conditions:[{field:'price',operator:'>=',value:100}],actions:[{type:'NOTIFY',payload:{message:'matched'}},{type:'PLACE_ORDER',payload:{symbol:'NSE:NIFTY50-INDEX',quantity:1,side:'BUY',orderType:'MARKET',product:'INTRADAY'}}]};
+const context=parseAutomationDryRunContext({symbol:'NSE:NIFTY50-INDEX',timeframe:'5m',candles:[{timestamp:'2026-12-28T09:15:00+05:30',open:101,high:103,low:100,close:102,volume:1000}]});
+const before=structuredClone(rule),preview=previewAutomation(rule,context,Date.UTC(2026,11,28,10,1));
+assert.equal(preview.triggered,true);assert.equal(preview.actions.length,1);assert.equal(preview.actions[0].type,'NOTIFY');
+assert.equal(preview.blockedActions.length,1);assert.equal(preview.blockedActions[0].type,'PLACE_ORDER');
+assert.deepEqual(rule,before,'dry run must not consume cooldown, daily budget or bar identity');
+assert.equal(evaluateAutomation(rule,context,Date.UTC(2026,11,28,10,1)).triggered,false,'normal execution retains lifecycle/enable gates');
+assert.throws(()=>parseAutomationDryRunContext({symbol:'NSE:X',timeframe:'5m',candles:[]}),/between 1 and 2,000/);
+assert.throws(()=>parseAutomationDryRunContext({symbol:'NSE:X',timeframe:'5m',candles:[{timestamp:'x',open:2,high:1,low:1,close:2,volume:0}]}),/invalid OHLC bounds/);
+assert.throws(()=>parseAutomationDryRunContext({symbol:'NSE:X',timeframe:'5m',candles:Array(2001).fill({timestamp:'2026-12-28T00:00:00Z',open:2,high:2,low:2,close:2,volume:0})}),/between 1 and 2,000/);
+console.log('AUTOMATION_EVALUATOR_DRY_RUN_OK');

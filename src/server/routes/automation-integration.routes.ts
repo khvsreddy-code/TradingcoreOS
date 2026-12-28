@@ -133,6 +133,15 @@ automationIntegrationRoutes.get('/', async (req: IntegrationManagementRequest, r
   }
 });
 
+automationIntegrationRoutes.get('/telemetry', async (req: IntegrationManagementRequest, res: Response) => {
+  try {
+    const telemetry = await AutomationIntegrationRepository.getUserTelemetry(req.tradingCoreUserId!);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ success: true, data: telemetry });
+  } catch (error) {
+    jsonError(res, 503, getErrorMessage(error, 'Unable to load persisted automation telemetry.'));
+  }
+});
 automationIntegrationRoutes.post('/', async (req: IntegrationManagementRequest, res: Response) => {
   const userId = req.tradingCoreUserId!;
   if (!isRecord(req.body)) return jsonError(res, 400, 'Integration configuration must be a JSON object.');

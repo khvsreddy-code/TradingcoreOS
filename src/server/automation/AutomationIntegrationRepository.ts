@@ -106,6 +106,7 @@ export interface CreateAutomationIntegrationInput {
   expiresAt: string;
 }
 
+export interface AutomationUserTelemetry { windowHours:24; signalEvents:number; orderRequests:number; latestSignalAt:string|null; }
 export class AutomationIntegrationRepository {
   private static readonly supabase: SupabaseClient | null = (() => {
     const url = process.env.SUPABASE_URL;
@@ -402,6 +403,19 @@ export class AutomationIntegrationRepository {
     };
   }
 
+  /** Counts durable gateway events; local unsaved previews are intentionally excluded. */
+  static async getUserTelemetry(userId:string):Promise<AutomationUserTelemetry> {
+    const since=new Date(Date.now()-24*60*60*1000).toISOString();
+    const [signals,orders,latest]=await Promise.all([
+      this.db().from('automation_signal_events').select('id',{count:'exact',head:true}).eq('user_id',userId).gte('created_at',since),
+      this.db().from('automation_order_requests').select('id',{count:'exact',head:true}).eq('user_id',userId).gte('created_at',since),
+      this.db().from('automation_signal_events').select('created_at').eq('user_id',userId).gte('created_at',since).order('created_at',{ascending:false}).limit(1).maybeSingle(),
+    ]);
+    if(signals.error)throw new Error('Unable to read persisted automation signal telemetry: '+signals.error.message);
+    if(orders.error)throw new Error('Unable to read persisted automation order telemetry: '+orders.error.message);
+    if(latest.error)throw new Error('Unable to read latest automation signal timestamp: '+latest.error.message);
+    return {windowHours:24,signalEvents:signals.count??0,orderRequests:orders.count??0,latestSignalAt:typeof latest.data?.created_at==='string'?latest.data.created_at:null};
+  }
   static async claimOrderRequest(input: {
     integrationId: string;
     externalRequestId: string;

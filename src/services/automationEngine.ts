@@ -197,25 +197,25 @@ function compare(actual:number,threshold:number,operator:AutomationCondition['op
   }
 }
 
-function evaluateAutomationWithFrame(rule:AutomationRule,context:AutomationContext,now:number,frame:ReturnType<typeof buildAutomationFeatureFrame>):AutomationEvaluation {
+function evaluateAutomationWithFrame(rule:AutomationRule,context:AutomationContext,now:number,frame:ReturnType<typeof buildAutomationFeatureFrame>,preview=false):AutomationEvaluation {
   const featureValues=Object.fromEntries([...frame.current.entries()].map(([name,value])=>[name,value??null]));
   const noAction=(reason:string,results:AutomationConditionResult[]=[]):AutomationEvaluation=>({
     triggered:false,results,actions:[],blockedActions:[],reason,featureValues,
   });
-  if(!isAutomationExecutionEnabled(rule.lifecycle))return noAction('lifecycle:'+rule.lifecycle);
-  if(!rule.enabled||rule.mode==='Off')return noAction('disabled');
+  if(!preview&&!isAutomationExecutionEnabled(rule.lifecycle))return noAction('lifecycle:'+rule.lifecycle);
+  if(!preview&&(!rule.enabled||rule.mode==='Off'))return noAction('disabled');
   if(!Array.isArray(rule.conditions)||rule.conditions.length===0)return noAction('no_conditions');
   if(!Number.isFinite(now)||now<=0)return noAction('invalid_evaluation_time');
 
   const cooldownMs=Math.max(0,Number(rule.cooldownSeconds)||0)*1000;
-  if(Number.isFinite(rule.lastRunAt)&&rule.lastRunAt!>0&&now-rule.lastRunAt!<cooldownMs)return noAction('cooldown');
+  if(!preview&&Number.isFinite(rule.lastRunAt)&&rule.lastRunAt!>0&&now-rule.lastRunAt!<cooldownMs)return noAction('cooldown');
 
   const dayKey=marketDayKey(now,context,true);
   // The supplied sessionDate belongs to this evaluation only. Bucket saved timestamps
   // by their own exchange-local date to prevent prior-session runs consuming today's budget.
   const runTimestamps=(Array.isArray(rule.runTimestamps)?rule.runTimestamps:[])
     .filter(value=>Number.isFinite(value)&&value>0&&marketDayKey(value,context,false)===dayKey);
-  if(runTimestamps.length>=Math.max(0,Math.floor(Number(rule.maxRunsPerDay)||0)))return noAction('max_runs_per_day');
+  if(!preview&&runTimestamps.length>=Math.max(0,Math.floor(Number(rule.maxRunsPerDay)||0)))return noAction('max_runs_per_day');
 
   const currentBarIndex=Number.isInteger(context.barIndex)?context.barIndex:(context.columns?.length??context.candles.length)-1;
   const lastCandle=context.candles.at(-1);
@@ -225,7 +225,7 @@ function evaluateAutomationWithFrame(rule:AutomationRule,context:AutomationConte
   // older-history prepend and reconnect corrections must not turn the same candle into a new event.
   const barIdentity=canonicalBarTimestamp!==undefined?String(canonicalBarTimestamp):'index:'+String(currentBarIndex);
   const barKey=[context.symbol,String(context.timeframe||''),barIdentity].join('|');
-  if(rule.lastRunBarKey&&rule.lastRunBarKey===barKey)return noAction('duplicate_bar_event');
+  if(!preview&&rule.lastRunBarKey&&rule.lastRunBarKey===barKey)return noAction('duplicate_bar_event');
 
   const results:AutomationConditionResult[]=rule.conditions.map(condition=>{
     const actualValue=frame.current.get(condition.field);
@@ -271,7 +271,7 @@ function evaluateAutomationWithFrame(rule:AutomationRule,context:AutomationConte
 
   // A real order intent is only exposed by an explicitly live, armed execution context.
   // Paper/history/replay can still emit signals/notifications but cannot request a broker order.
-  const canSubmitLiveOrder=rule.mode==='Live'&&isAutomationLive(rule.lifecycle)
+  const canSubmitLiveOrder=!preview&&rule.mode==='Live'&&isAutomationLive(rule.lifecycle)
     &&rule.allowOrderExecution&&!rule.requireConfirmation&&context.executionMode==='live'
     &&context.barConfirmed===true&&canonicalBarTimestamp!==undefined;
   const actions:AutomationAction[]=[];
@@ -282,9 +282,7 @@ function evaluateAutomationWithFrame(rule:AutomationRule,context:AutomationConte
   }
   const nextRuns=[...runTimestamps,now].slice(-500);
   // The evaluator owns the guard state so a host can persist it atomically with the rule after this accepted run.
-  rule.runTimestamps=nextRuns;
-  rule.lastRunAt=now;
-  rule.lastRunBarKey=barKey;
+  if(!preview){rule.runTimestamps=nextRuns;rule.lastRunAt=now;rule.lastRunBarKey=barKey;}
   return {
     triggered:true,results,actions,blockedActions,
     reason:blockedActions.length?(context.barConfirmed!==true?'matched_order_action_blocked_unconfirmed_bar':canonicalBarTimestamp===undefined?'matched_order_action_blocked_missing_bar_timestamp':'matched_order_action_blocked_by_execution_boundary'):'matched',
@@ -292,6 +290,40 @@ function evaluateAutomationWithFrame(rule:AutomationRule,context:AutomationConte
   };
 }
 
+/** Parse and validate a bounded confirmed OHLCV snapshot for dry-run evaluation. */
+export function parseAutomationDryRunContext(input:unknown):AutomationContext {
+  if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('Dry-run data must be a JSON object.');
+  const value=input as Record<string,unknown>;
+  const symbol=typeof value.symbol==='string'?value.symbol.trim().toUpperCase():'';
+  const timeframe=typeof value.timeframe==='string'?value.timeframe.trim():'';
+  if(!symbol||symbol.length>128)throw new Error('Dry-run symbol is required and must be at most 128 characters.');
+  if(!timeframe||timeframe.length>32)throw new Error('Dry-run timeframe is required and must be at most 32 characters.');
+  if(!Array.isArray(value.candles)||value.candles.length<1||value.candles.length>2000)throw new Error('Provide between 1 and 2,000 real OHLCV candles from the chart/history export.');
+  const candles:HistoricalCandle[]=value.candles.map((item,index)=>{
+    if(!item||typeof item!=='object'||Array.isArray(item))throw new Error('Candle '+(index+1)+' must be an object.');
+    const row=item as Record<string,unknown>,rawTimestamp=row.timestamp??row.time;
+    const timestamp=typeof rawTimestamp==='number'?new Date(rawTimestamp>1e12?rawTimestamp:rawTimestamp*1000).toISOString():typeof rawTimestamp==='string'?rawTimestamp.trim():'';
+    if(!timestamp||!Number.isFinite(Date.parse(timestamp)))throw new Error('Candle '+(index+1)+' needs a valid timestamp.');
+    const open=Number(row.open),high=Number(row.high),low=Number(row.low),close=Number(row.close),volume=Number(row.volume);
+    if(![open,high,low,close,volume].every(Number.isFinite))throw new Error('Candle '+(index+1)+' needs finite OHLCV values.');
+    if(high<Math.max(open,close,low)||low>Math.min(open,close,high)||volume<0)throw new Error('Candle '+(index+1)+' has invalid OHLC bounds or negative volume.');
+    return {timestamp,open,high,low,close,volume,source:'unknown',phase:'historical',confirmed:true};
+  });
+  const optionalNumber=(name:string):number|undefined=>{if(value[name]===undefined||value[name]===null||value[name]==='')return undefined;const n=Number(value[name]);if(!Number.isFinite(n))throw new Error('Dry-run '+name+' must be finite.');return n;};
+  const last=candles[candles.length-1],price=optionalNumber('price'),vwap=optionalNumber('vwap'),oi=optionalNumber('oi'),pcr=optionalNumber('pcr');
+  const barIndex=value.barIndex===undefined?candles.length-1:Number(value.barIndex);
+  if(!Number.isSafeInteger(barIndex)||barIndex<0)throw new Error('Dry-run barIndex must be non-negative.');
+  return {symbol,timeframe,candles,price:price??last.close,timestamp:last.timestamp,barIndex,barConfirmed:true,executionMode:'historical',
+    ...(typeof value.exchangeTimezone==='string'?{exchangeTimezone:value.exchangeTimezone}:{}),
+    ...(typeof value.sessionDate==='string'?{sessionDate:value.sessionDate}:{}),
+    ...(vwap!==undefined?{vwap}:{}),...(oi!==undefined?{oi}:{}),...(pcr!==undefined?{pcr}:{})};
+}
+/** Evaluate the real conditions without changing persisted state or permitting broker actions. */
+export function previewAutomation(rule:AutomationRule,context:AutomationContext,now=Date.now()):AutomationEvaluation {
+  const copy:AutomationRule={...rule,runTimestamps:[...(rule.runTimestamps??[])],lifecycleHistory:[...(rule.lifecycleHistory??[])]};
+  const previewContext:AutomationContext={...context,executionMode:'historical',barConfirmed:true};
+  return evaluateAutomationWithFrame(copy,previewContext,now,buildAutomationFeatureFrame(previewContext),true);
+}
 /** Evaluate one rule using the shared feature frame and canonical CoreSpirit kernels. */
 export function evaluateAutomation(rule:AutomationRule,context:AutomationContext,now=Date.now()):AutomationEvaluation {
   return evaluateAutomationWithFrame(rule,context,now,buildAutomationFeatureFrame(context));
