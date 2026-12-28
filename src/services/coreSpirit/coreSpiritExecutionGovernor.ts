@@ -1,3 +1,4 @@
+import {CORE_SPIRIT_POLICY} from './coreSpiritPolicy';
 import type {CoreSpiritModuleResourceLimits} from './coreSpiritModuleSystem';
 /** Host-owned per-invocation budget accounting. Call charge* at every host boundary. */
 export type CoreSpiritResourceUsage=Readonly<{cpuBudgetMs:number;memoryBytes:number;outputBytes:number;collectionItems:number;recursionDepth:number;drawingObjects:number;historicalLookback:number;calls:number}>;
@@ -7,6 +8,10 @@ export class CoreSpiritExecutionGovernor {
  private disposed=false;
  readonly signal:AbortSignal;
  constructor(private readonly limits:CoreSpiritModuleResourceLimits, parentSignal?:AbortSignal, now:()=>number=()=>Date.now()){
+  for(const [key,maximum] of Object.entries(CORE_SPIRIT_POLICY.moduleResources.maximums) as [keyof CoreSpiritModuleResourceLimits,number][]){
+   const value=limits[key];
+   if(!Number.isSafeInteger(value)||value<=0||value>maximum)throw new Error('CoreSpirit execution limit '+key+' is outside authoritative host policy.');
+  }
   this.startedAt=now();this.signal=this.controller.signal;
   this.timer=setTimeout(()=>this.abort(new Error('CoreSpirit execution timeout exceeded.')),limits.timeoutMs);
   if(parentSignal){if(parentSignal.aborted)this.abort(parentSignal.reason);else parentSignal.addEventListener('abort',()=>this.abort(parentSignal.reason),{once:true});}

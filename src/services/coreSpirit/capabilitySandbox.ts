@@ -6,6 +6,7 @@
  * native calls, broker credentials or direct account mutation. Those powers are
  * not expressible through this API.
  */
+import { CORE_SPIRIT_POLICY } from './coreSpiritPolicy';
 import type { CoreSpiritProgramLayer } from './layeredPlatformContract';
 import type { CoreSpiritExecutionTarget } from './executionTarget';
 import type { CoreSpiritComputeBackend } from './executionPlanner';
@@ -59,32 +60,9 @@ export interface CoreSpiritCapabilitySandboxOptions {
   environment?: CoreSpiritEnvironmentName;
 }
 
-export const CORE_SPIRIT_SANDBOX_LIMITS: Readonly<CoreSpiritSandboxLimits> = Object.freeze({
-  maxInstructionsPerRevision: 10_000,
-  maxDataRequestsPerRevision: 10_000,
-  maxModelCallsPerRevision: 100,
-  maxVisualNodesPerRevision: 10_000,
-  maxComputeUnitsPerRevision: 10_000_000,
-  maxGpuMemoryBytes: 512 * 1024 * 1024,
-});
-
-const TARGET_CAPABILITY_MAP: Readonly<Record<CoreSpiritExecutionTarget, readonly CoreSpiritSandboxCapability[]>> = {
-  chart: ['series','visuals','interactive-ui','signals','models','market-data','compute-cpu','compute-wasm','compute-gpu'],
-  replay: ['series','visuals','interactive-ui','signals','models','market-data','compute-cpu','compute-wasm','compute-gpu'],
-  backtest: ['series','signals','models','strategy-events','order-intents','risk-queries','market-data','compute-cpu','compute-wasm','compute-gpu'],
-  scanner: ['series','signals','models','scanner','market-data','compute-cpu','compute-wasm','compute-gpu'],
-  alert: ['series','signals','models','webhooks','market-data','compute-cpu'],
-  server: ['series','signals','models','webhooks','market-data','compute-cpu','compute-wasm','compute-gpu','ai-invoke'],
-  automation: ['series','models','market-data','signals','automation','strategy-events','order-intents','risk-queries','policy-evaluation','webhooks','compute-cpu'],
-  research: ['series','signals','models','research-data','market-data','compute-cpu','compute-wasm','compute-gpu'],
-};
-
-const LAYER_CAPABILITY_MAP: Readonly<Record<CoreSpiritProgramLayer, readonly CoreSpiritSandboxCapability[]>> = {
-  script: ['series','visuals','interactive-ui','signals','market-data','compute-cpu','compute-wasm','compute-gpu'],
-  model: ['series','models','research-data','market-data','compute-cpu','compute-wasm','compute-gpu'],
-  strategy: ['series','visuals','interactive-ui','signals','models','strategy-events','order-intents','market-data','compute-cpu','compute-wasm','compute-gpu'],
-  automation: ['series','models','market-data','signals','automation','strategy-events','order-intents','risk-queries','policy-evaluation','webhooks','compute-cpu','ai-invoke'],
-};
+export const CORE_SPIRIT_SANDBOX_LIMITS:Readonly<CoreSpiritSandboxLimits> = CORE_SPIRIT_POLICY.capabilitySandbox.limits;
+const TARGET_CAPABILITY_MAP:Readonly<Record<CoreSpiritExecutionTarget,readonly CoreSpiritSandboxCapability[]>> = CORE_SPIRIT_POLICY.capabilitySandbox.targetCapabilities;
+const LAYER_CAPABILITY_MAP:Readonly<Record<CoreSpiritProgramLayer,readonly CoreSpiritSandboxCapability[]>> = CORE_SPIRIT_POLICY.capabilitySandbox.layerCapabilities;
 
 export class CoreSpiritCapabilityDeniedError extends Error {
   constructor(
@@ -175,7 +153,7 @@ export function createCoreSpiritSandbox(options: CoreSpiritCapabilitySandboxOpti
 
 export function validateCoreSpiritSandboxArchitecture(): string[] {
   const errors: string[] = [];
-  const forbidden: CoreSpiritForbiddenCapability[] = ['raw-network','filesystem','arbitrary-process','native-call','broker-credentials','direct-broker-api','direct-account-mutation'];
+  const forbidden:readonly CoreSpiritForbiddenCapability[] = CORE_SPIRIT_POLICY.forbiddenCapabilities;
   for (const name of forbidden) {
     if ((TARGET_CAPABILITY_MAP as any)[name]) errors.push(`forbidden capability '${name}' leaked into target capability map`);
     if ((LAYER_CAPABILITY_MAP as any)[name]) errors.push(`forbidden capability '${name}' leaked into layer capability map`);
@@ -200,16 +178,7 @@ function environmentCapabilityForSandbox(capability: CoreSpiritSandboxCapability
   return undefined;
 }
 
-const CORE_SCRIPT_TO_SANDBOX_CAPABILITY: Readonly<Record<CoreScriptRequiredCapability, CoreSpiritSandboxCapability>> = Object.freeze({
-  'market.tick':'market-data',
-  'order.fill':'strategy-events',
-  'position.update':'strategy-events',
-  'risk.evaluate':'risk-queries',
-  'execution.route':'order-intents',
-  'webhooks':'webhooks',
-  'automation':'automation',
-  'ai.invoke':'ai-invoke',
-});
+const CORE_SCRIPT_TO_SANDBOX_CAPABILITY:Readonly<Record<CoreScriptRequiredCapability,CoreSpiritSandboxCapability>> = CORE_SPIRIT_POLICY.coreScriptCapabilityMap;
 
 export function sandboxCapabilityForCoreScriptCapability(
   capability: CoreScriptRequiredCapability,

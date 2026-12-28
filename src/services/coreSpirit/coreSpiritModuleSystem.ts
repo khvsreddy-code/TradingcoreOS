@@ -1,8 +1,10 @@
 /**
- * Vendor-neutral module ABI shared by indicators, strategies, automation,
- * prediction, research and compute workloads. Language adapters are transports,
- * never separate security authorities.
+ * Canonical workload/module manifest and registry for new CoreSpirit modules.
+ * Model and legacy polyglot ABIs are compatibility transports; see
+ * docs/CORESPIRIT_MODULE_ARCHITECTURE.md. Adapters are never security authorities.
  */
+import { CORE_SPIRIT_POLICY } from './coreSpiritPolicy';
+
 export const CORE_SPIRIT_MODULE_ABI_VERSION = 1 as const;
 export type CoreSpiritModuleWorkload = 'indicator'|'strategy'|'automation'|'prediction'|'research'|'compute';
 export type CoreSpiritModuleLanguage = 'corescript'|'python'|'rust'|'cpp'|'julia'|'r'|'onnx'|'wasm';
@@ -60,11 +62,7 @@ const CAPABILITIES=new Set<CoreSpiritModuleCapability>([
  'market:read','series:read','features:read','state:read','state:write','visual:write',
  'alerts:emit','orders:simulate','orders:submit','models:invoke','research:read','storage:read','storage:write'
 ]);
-const MAXIMUMS:CoreSpiritModuleResourceLimits=Object.freeze({
- cpuBudgetMs:30_000,memoryBudgetBytes:512*1024*1024,timeoutMs:30_000,
- maxOutputBytes:8*1024*1024,maxCollectionSize:1_000_000,maxRecursionDepth:128,
- maxDrawingObjects:10_000,maxHistoricalLookback:1_000_000,maxCalls:100_000
-});
+const MAXIMUMS:CoreSpiritModuleResourceLimits = CORE_SPIRIT_POLICY.moduleResources.maximums;
 export function validateCoreSpiritModuleManifest(m:CoreSpiritModuleManifest):void {
  if(!m||m.abiVersion!==CORE_SPIRIT_MODULE_ABI_VERSION)throw new Error('Unsupported CoreSpirit module ABI version.');
  if(!/^[a-z][a-z0-9-]{1,79}$/.test(m.moduleId))throw new Error('Module ID is invalid.');
