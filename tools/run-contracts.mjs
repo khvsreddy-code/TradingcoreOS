@@ -101,6 +101,7 @@ const contracts = [
   ['corespirit-off-thread-compile-cache', ['src/coreSpiritOffThreadCompileContract.test.mjs', false]],
   ['corespirit-worker-generation-lifecycle', ['src/coreSpiritWorkerLifecycleContract.test.mjs', false]],
   ['authoring-levels', ['src/coreSpiritAuthoringLevelsContract.test.mjs', true]],
+  ['corespirit-shared-starter-templates', ['src/services/coreSpirit/coreSpiritStarterTemplatesContract.test.mjs', true]],
   ['corescript-program-mode-security', ['src/services/coreSpirit/coreScriptProgramModesContract.test.mjs', true]],
   ['corespirit-smc-deterministic-acceptance', ['src/services/coreSpirit/luxAlgoSmcDeterministicAcceptance.test.mjs', true]],
   ['corespirit-session-calendar', ['src/services/coreSpirit/sessionCalendarContract.test.mjs', true]],
