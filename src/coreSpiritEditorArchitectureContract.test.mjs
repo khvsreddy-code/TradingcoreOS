@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const editor = read('./pages/CoreSpiritEditorPage.tsx');
+const presentation = read('./services/coreSpirit/coreSpiritEditorPresentation.ts');
+const copilot = read('./services/coreSpirit/coreSpiritCopilotStream.ts');
+assert.ok(editor.includes('coreSpiritEditorPresentation'), 'presentation helpers are outside the route component');
+assert.ok(editor.includes('coreSpiritCopilotStream'), 'Copilot stream parsing is outside the route component');
+assert.ok(!editor.includes('async function readCoreSpiritCopilotResponse('), 'route does not own the stream transport parser');
+assert.ok(!editor.includes('function highlightedLines('), 'route does not own syntax-highlight rendering');
+assert.ok(presentation.includes('export function highlightedLines') && presentation.includes('export function lineCount'), 'presentation module exports reusable editor helpers');
+assert.ok(copilot.includes('export async function readCoreSpiritCopilotResponse') && copilot.includes('text/event-stream'), 'Copilot stream parsing remains testable');
+for (const component of ['CoreSpiritCodeSurface','CoreSpiritAnalysisPanels','CoreSpiritRuntimePanels']) assert.ok(editor.includes(component), 'IDE composes ' + component);
+console.log('CORESPIRIT_EDITOR_ARCHITECTURE_CONTRACT_OK');

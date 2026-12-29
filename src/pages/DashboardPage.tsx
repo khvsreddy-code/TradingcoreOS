@@ -11,6 +11,7 @@ import type { Holding, OrderResult, Position } from '../services/brokers/BrokerA
 import { hasValidFyersSession } from '../services/marketData/yahooFallback';
 import { loadDefaultTerminalWatchlist, type TerminalWatchlistItem } from '../services/terminal/terminalDataService';
 import { DashboardOperationsPanel } from '../components/workspace/DashboardOperationsPanel';
+import { getMarketSessionView, refreshMarketSessionCalendar } from '../services/marketData/sessionStatus';
 
 type MarketIndex = { symbol: string; label: string };
 type MarketQuoteView = MarketIndex & { tick: NormalizedMarketTick | null; receivedAt: number; ageMs: number; live: boolean; source: 'fyers' | 'none' };
@@ -83,6 +84,8 @@ export function DashboardPage({ onNavigate, onBroker }: { onNavigate: (p: Worksp
   const [newsProvider, setNewsProvider] = useState('Investing.com India + Moneycontrol RSS');
   const [newsError, setNewsError] = useState('');
   const [newsLoading, setNewsLoading] = useState(false);
+  const [sessionNow,setSessionNow] = useState(Date.now());
+  const sessionView = useMemo(()=>getMarketSessionView('NSE:NIFTY50-INDEX',sessionNow),[sessionNow]);
   const [scripts, setScripts] = useState<IndicatorPublication[]>([]);
   const [scriptsLoading, setScriptsLoading] = useState(true);
   const [scriptsError, setScriptsError] = useState('');
@@ -183,6 +186,23 @@ export function DashboardPage({ onNavigate, onBroker }: { onNavigate: (p: Worksp
       window.clearInterval(timer);
     };
   }, [runtime, refreshMarket]);
+
+  useEffect(()=>{
+    const controller=new AbortController();
+    const refreshCalendar=()=>{
+      void refreshMarketSessionCalendar('NSE:NIFTY50-INDEX',controller.signal)
+        .then(()=>setSessionNow(Date.now()))
+        .catch(()=>undefined);
+    };
+    refreshCalendar();
+    const clock=window.setInterval(()=>setSessionNow(Date.now()),60_000);
+    const calendar=window.setInterval(refreshCalendar,5*60_000);
+    return ()=>{
+      window.clearInterval(clock);
+      window.clearInterval(calendar);
+      controller.abort();
+    };
+  },[]);
 
   useEffect(() => {
     void refreshNews();
@@ -307,7 +327,14 @@ export function DashboardPage({ onNavigate, onBroker }: { onNavigate: (p: Worksp
           <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-[var(--tco-hover)]">
             {liveChanges.length > 0 && <><div className="bg-emerald-500" style={{ width: `${bullish / liveChanges.length * 100}%` }}/><div className="bg-rose-500" style={{ width: `${bearish / liveChanges.length * 100}%` }}/><div className="bg-slate-500" style={{ width: `${flat / liveChanges.length * 100}%` }}/></>}
           </div>
-          <button type="button" onClick={() => onNavigate('/live')} className="mt-5 w-full rounded-lg border border-[var(--tco-border)] px-3 py-2 text-[10px] font-semibold hover:border-[var(--tco-accent)]/50">Open charts and market data</button>
+          <div className="mt-4 border-t border-[var(--tco-border-soft)] pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--tco-muted)]">NSE cash session</span>
+              <span className={`rounded-full border px-2 py-1 text-[9px] font-mono ${sessionView.state==='open'?'border-emerald-500/30 bg-emerald-500/10 text-emerald-300':sessionView.state==='unavailable'?'border-[var(--tco-border)] text-[var(--tco-dim)]':'border-amber-500/25 bg-amber-500/5 text-amber-200'}`}>{sessionView.label}</span>
+            </div>
+            <p className="mt-1 text-[10px] leading-4 text-[var(--tco-dim)]">{sessionView.detail}</p>
+          </div>
+          <button type="button" onClick={() => onNavigate('/live')} className="mt-4 w-full rounded-lg border border-[var(--tco-border)] px-3 py-2 text-[11px] font-semibold hover:border-[var(--tco-accent)]/50">Open charts and market data</button>
         </Panel>
       </section>
 
@@ -407,7 +434,7 @@ export function DashboardPage({ onNavigate, onBroker }: { onNavigate: (p: Worksp
         <div className="space-y-2">{trades.slice(0, 12).map((trade: any) => <div className="flex flex-wrap justify-between gap-2 rounded-lg border border-[var(--tco-border-soft)] bg-[var(--tco-surface-2)] p-3 text-xs" key={trade.tradeId}><span>{trade.symbol} · {trade.side} · {trade.quantity} @ ₹{trade.price}</span><span className="text-[var(--tco-dim)]">{trade.timestamp}</span></div>)}{!trades.length && <div className="text-xs text-[var(--tco-dim)]">No executions returned.</div>}</div>
       </Panel>
       <Panel title="Workspaces" subtitle="Trading tools in one operating system">
-        <div className="grid gap-2 md:grid-cols-4">{[['Live', 'Execute', '/live'], ['Models', 'Analyze', '/models'], ['Automations', 'Systemize', '/automations'], ['Portfolio', 'Review', '/portfolio']].map(([label, description, route]) => <button type="button" key={route} onClick={() => onNavigate(route as WorkspaceRoute)} className="rounded-lg border border-[var(--tco-border)] bg-[var(--tco-surface-2)] p-4 text-left hover:border-[var(--tco-accent)]/30"><div className="text-sm font-semibold">{label}</div><div className="mt-1 text-[9px] uppercase tracking-widest text-[var(--tco-dim)]">{description}</div></button>)}</div>
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{[['Trade', 'Charts and execution', '/live'], ['Analyze', 'Indicators and structure', '/indicators'], ['Build', 'CoreSpirit development', '/corespirit'], ['Automate', 'Rules and workflows', '/automations'], ['Research', 'Models and datasets', '/models'], ['Portfolio', 'Holdings and performance', '/portfolio'], ['Market news', 'Publisher-attributed events', '/news']].map(([label, description, route]) => <button type="button" key={route} onClick={() => onNavigate(route as WorkspaceRoute)} className="min-h-[76px] rounded-lg border border-[var(--tco-border)] bg-[var(--tco-surface-2)] p-4 text-left transition-colors hover:border-[var(--tco-accent)]/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--tco-accent)]"><div className="text-sm font-semibold">{label}</div><div className="mt-1 text-[11px] leading-4 text-[var(--tco-muted)]">{description}</div></button>)}</div>
       </Panel>
       {error && <div className="text-xs text-rose-300">{error}</div>}
     </main>

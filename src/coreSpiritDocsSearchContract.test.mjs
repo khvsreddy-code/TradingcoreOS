@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const docs = read('./pages/CoreSpiritDocsPage.tsx');
+const palette = read('./components/workspace/WorkspaceCommandPalette.tsx');
+assert.ok(docs.includes('DOC_SECTION_KEYWORDS') && docs.includes('visibleSections'), 'documentation navigation filters topic metadata');
+assert.ok(docs.includes('aria-label') && docs.includes('type="search"'), 'documentation search is accessible');
+assert.ok(docs.includes("tco:docs:search") && docs.includes('DOC_SEARCH_KEY'), 'docs page accepts palette search requests');
+assert.ok(palette.includes("action==='search-docs'") && palette.includes('docsMatch'), 'palette supports docs: topic query commands');
+console.log('CORESPIRIT_DOCS_SEARCH_CONTRACT_OK');

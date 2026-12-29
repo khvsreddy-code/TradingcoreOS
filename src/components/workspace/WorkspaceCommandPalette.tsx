@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, BookOpen, Bot, BriefcaseBusiness, BrainCircuit, ChartNoAxesCombined, Code2, FileCode2, Gauge, LayoutDashboard, Newspaper, PanelTop, Search, Settings2, Sparkles, X } from 'lucide-react';
 import type { WorkspaceRoute } from './WorkspaceModuleShellTypes';
+import { WORKSPACE_PROFILE_PENDING_KEY, WORKSPACE_PROFILES, type WorkspaceProfileId } from '../../services/workspace/workspaceProfiles';
 
 type Props={onNavigate:(route:WorkspaceRoute)=>void;onBroker:()=>void};
-type Item={id:string;title:string;detail:string;keywords:string;icon:typeof Activity;route?:WorkspaceRoute;action?:'broker'|'indicator'|'scripts'|'layout'|'create-automation'|'create-script';layoutId?:string};
+type Item={id:string;title:string;detail:string;keywords:string;icon:typeof Activity;route?:WorkspaceRoute;action?:'broker'|'indicator'|'scripts'|'layout'|'create-automation'|'create-script'|'profile'|'search-docs';layoutId?:string;profileId?:WorkspaceProfileId;searchQuery?:string};
 const ITEMS:readonly Item[]=[
 {id:'home',title:'Home',detail:'Market overview and account snapshot',keywords:'dashboard overview',icon:LayoutDashboard,route:'/dashboard'},
 {id:'trade',title:'Trade terminal',detail:'Charts, orders and positions',keywords:'live chart trade terminal',icon:Activity,route:'/live'},
@@ -24,6 +25,7 @@ const ITEMS:readonly Item[]=[
 {id:'layout-two',title:'Chart layout · 2 charts',detail:'Split the chart workspace',keywords:'layout two split',icon:PanelTop,action:'layout',layoutId:'g1x2'},
 {id:'layout-four',title:'Chart layout · 4 charts',detail:'Use a four-chart grid',keywords:'layout four grid multi',icon:PanelTop,action:'layout',layoutId:'g2x2'},
 {id:'layout-asymmetric',title:'Chart layout · big left + 2 right',detail:'Use an asymmetric Vela layout',keywords:'layout asymmetric',icon:PanelTop,action:'layout',layoutId:'big-left-2'},
+...WORKSPACE_PROFILES.map(profile=>({id:'profile:'+profile.id,title:profile.title,detail:profile.description,keywords:profile.keywords+' workspace profile',icon:PanelTop,action:'profile' as const,profileId:profile.id})),
 ];
 const SYMBOL=/^(?:NSE|BSE|NFO|MCX|CDS):[A-Z0-9._-]{1,64}$/;
 const LAYOUT_KEY='tradingcore:palette:pending-layout:v1';
@@ -64,6 +66,12 @@ export function WorkspaceCommandPalette({onNavigate,onBroker}:Props){
  const filtered=useMemo(()=>{
   const q=query.trim().toLowerCase();
   const items=ITEMS.filter(item=>!q||(item.title+' '+item.detail+' '+item.keywords).toLowerCase().includes(q));
+  const docsMatch=query.trim().match(/^(?:docs?|documentation)(?:\s*:\s*|\s+)(.+)$/i);
+  if(docsMatch?.[1]?.trim()){
+   const searchQuery=docsMatch[1].trim().slice(0,120);
+   const searchId=searchQuery.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,40);
+   items.unshift({id:'docs-search:'+searchId,title:'Search CoreSpirit docs for “'+searchQuery+'”',detail:'Open the documentation and filter its topics',keywords:'documentation help search',icon:BookOpen,action:'search-docs',searchQuery});
+  }
   const symbol=query.trim().toUpperCase();
   if(SYMBOL.test(symbol))items.unshift({id:'symbol:'+symbol,title:'Open '+symbol,detail:'Load this instrument in the live chart workspace',keywords:'symbol chart',icon:Activity,route:'/live'});
   return items;
@@ -107,6 +115,18 @@ export function WorkspaceCommandPalette({onNavigate,onBroker}:Props){
    else{try{sessionStorage.setItem(LAYOUT_KEY,item.layoutId);}catch{}onNavigate('/live');}
    return;
   }
+  if(item.action==='search-docs'&&item.searchQuery){
+   if(window.location.pathname==='/corespirit/docs')window.dispatchEvent(new CustomEvent('tco:docs:search',{detail:item.searchQuery}));
+   else{try{sessionStorage.setItem('tradingcore:palette:docs-query:v1',item.searchQuery);}catch{}onNavigate('/corespirit/docs');}
+   return;
+  }
+  if(item.action==='profile'&&item.profileId){
+   const vela=(window as Window&{__TCO_VELA__?:{applyWorkspaceProfile?:(id:WorkspaceProfileId)=>boolean}}).__TCO_VELA__;
+   if(window.location.pathname==='/live'&&vela?.applyWorkspaceProfile?.(item.profileId))return;
+   try{sessionStorage.setItem(WORKSPACE_PROFILE_PENDING_KEY,item.profileId);}catch{}
+   if(window.location.pathname!=='/live')onNavigate('/live');
+   return;
+  }
   if(item.route)onNavigate(item.route);
  };
  if(!open)return null;
@@ -126,7 +146,7 @@ export function WorkspaceCommandPalette({onNavigate,onBroker}:Props){
       else if(e.key==='Home'){e.preventDefault();setActiveIndex(0);}
       else if(e.key==='End'){e.preventDefault();setActiveIndex(Math.max(0,filtered.length-1));}
       else if(e.key==='Enter'&&filtered[activeIndex]){e.preventDefault();run(filtered[activeIndex]!);}
-    }} placeholder="Search workspaces, actions or enter NSE:SYMBOL…" className="h-16 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--tco-dim)]"/>
+    }} placeholder="Search workspaces, actions, docs: topic or NSE:SYMBOL…" className="h-16 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--tco-dim)]"/>
     <kbd className="hidden rounded border border-[var(--tco-border)] px-2 py-1 text-[10px] text-[var(--tco-dim)] sm:inline">ESC</kbd>
     <button type="button" onClick={()=>setOpen(false)} aria-label="Close command palette" className="rounded-lg p-2 text-[var(--tco-muted)] hover:bg-[var(--tco-hover)]"><X className="h-4 w-4"/></button>
    </div>

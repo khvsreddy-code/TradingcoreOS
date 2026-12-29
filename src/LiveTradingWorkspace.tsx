@@ -13,6 +13,7 @@ import './services/core/chart/tcoVelaNativeExtensions';
 import './liveTradingVelaSkin.css';
 import { createTcoVelaSupabaseStorage, loadTcoVelaActiveWorkspaceId, loadTcoVelaDefaults } from './services/core/chart/tcoVelaSupabaseStorage';
 import { chartPerformanceTelemetry } from './services/marketData/chartPerformanceTelemetry';
+import { applyWorkspaceProfile as applyWorkspaceProfileToTarget, WORKSPACE_PROFILE_PENDING_KEY, type WorkspaceProfileId } from './services/workspace/workspaceProfiles';
 import { createTcoVelaTerminalOptions, TCO_VELA_LAYOUT_PRESETS } from './services/core/chart/tcoVelaTerminal';
 import type { CoreSpiritExecutableArtifact } from './services/coreSpirit/artifact';
 import type { IndicatorHandle } from './services/core/chart/velaNativeChartKernel';
@@ -543,6 +544,22 @@ const browserRuntimeMetrics = useRef({
           workspace,
           getPerformanceStats: () => workspace?.getPerformanceStats?.() ?? [],
           setLayout: (layout: string) => workspace?.setLayout(layout),
+          applyWorkspaceProfile: (profileId: string) => {
+            if (!workspace) return false;
+            const applied = applyWorkspaceProfileToTarget(profileId, {
+              setLayout: (layout) => workspace.setLayout(layout),
+              togglePanel: (panelId, open) => workspace.togglePanel(panelId, open),
+            });
+            if (applied) {
+              try {
+                const save = workspace.saveNow();
+                if (save && typeof save.then === 'function') void save.catch(() => undefined);
+              } catch {
+                // Profile activation must not make the chart unavailable if persistence fails.
+              }
+            }
+            return applied;
+          },
           saveNow: () => workspace?.saveNow(),
           getState: () => workspace?.getState(),
           applyState: (state: unknown) => workspace?.applyState(state),
@@ -582,6 +599,16 @@ const browserRuntimeMetrics = useRef({
           },
         };
         if (host.current) applySavedTcoVelaAppearance(host.current);
+        try {
+          const pendingProfile = sessionStorage.getItem(WORKSPACE_PROFILE_PENDING_KEY);
+          if (pendingProfile) {
+            sessionStorage.removeItem(WORKSPACE_PROFILE_PENDING_KEY);
+            const bridge = (window as Window & { __TCO_VELA__?: { applyWorkspaceProfile?: (id: WorkspaceProfileId) => boolean } }).__TCO_VELA__;
+            if (!bridge?.applyWorkspaceProfile?.(pendingProfile)) sessionStorage.setItem(WORKSPACE_PROFILE_PENDING_KEY, pendingProfile);
+          }
+        } catch {
+          // The workspace remains usable when session storage is disabled.
+        }
       }
       const publishChartStatus = (snapshot: TcoVelaChartStatusSnapshot, generation: number) => {
         if (cancelled || generation !== chartStatusGeneration) return;

@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import { setChartSessionCalendar } from './sessionCalendarStore';
+import { getMarketSessionView } from './sessionStatus';
+
+const symbol = 'NSE:SESSION-TEST';
+const calendar = { exchange:'NSE', timezone:'Asia/Kolkata', sessionOpen:'09:15', sessionClose:'15:30', calendarHolidays:[], calendarComplete:true, specialSessions:[] };
+setChartSessionCalendar(symbol,calendar);
+assert.equal(getMarketSessionView(symbol,Date.parse('2026-12-28T04:30:00.000Z')).state,'open','10:00 IST on a normal Monday is open');
+assert.equal(getMarketSessionView(symbol,Date.parse('2026-12-28T02:00:00.000Z')).state,'before-open','before regular open is distinct from closed');
+assert.equal(getMarketSessionView(symbol,Date.parse('2026-12-28T11:00:00.000Z')).state,'closed','after regular close is closed');
+setChartSessionCalendar(symbol,{...calendar,calendarHolidays:['2026-12-28']});
+assert.equal(getMarketSessionView(symbol,Date.parse('2026-12-28T04:30:00.000Z')).state,'closed','exchange holiday overrides weekday hours');
+setChartSessionCalendar(symbol,{...calendar,specialSessions:[{date:'2026-12-26',openMinute:12*60,closeMinute:13*60}]});
+const special=getMarketSessionView(symbol,Date.parse('2026-12-26T06:45:00.000Z'));
+assert.equal(special.state,'open','special Saturday session overrides weekend closure');
+assert.match(special.label,/Special session/);
+setChartSessionCalendar(symbol,{...calendar,calendarComplete:false});
+assert.equal(getMarketSessionView(symbol,Date.parse('2026-12-28T04:30:00.000Z')).state,'unavailable','incomplete calendars fail closed');
+setChartSessionCalendar(symbol,{...calendar,timezone:'Invalid/Timezone'});
+assert.equal(getMarketSessionView(symbol,Date.parse('2026-12-28T04:30:00.000Z')).state,'unavailable','invalid timezone metadata fails closed');
+assert.equal(getMarketSessionView('NSE:UNKNOWN',Date.parse('2026-12-28T04:30:00.000Z')).state,'unavailable','missing calendar is never guessed');
+console.log('MARKET_SESSION_VIEW_OK');
