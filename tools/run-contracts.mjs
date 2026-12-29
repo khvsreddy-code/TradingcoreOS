@@ -238,6 +238,7 @@ const contracts = [
   ['automation-trigger-routing', ['src/services/automationTriggerContract.test.mjs', true]],
   ['automation-persisted-telemetry', ['src/automationPersistedTelemetryContract.test.mjs', true]],
   ['local-monaco-bundle', ['src/localMonacoBundleContract.test.mjs', true]],
+  ['dashboard-operations-panel', ['src/dashboardOperationsPanelContract.test.mjs', true]],
   ['corescript-automation-prediction-history', ['src/coreScriptAutomationPredictionHistoryContract.test.mjs', false]],
   ['fyers-multi-class-domain-events', ['src/fyersMultiClassDomainEventsContract.test.mjs', true]],
   ['vela-advanced-drawing-family-lazy', ['src/velaAdvancedDrawingFamilyLazyContract.test.mjs', true]],

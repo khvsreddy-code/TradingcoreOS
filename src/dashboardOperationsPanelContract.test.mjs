@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+const panel=read('./components/workspace/DashboardOperationsPanel.tsx');
+const dashboard=read('./pages/DashboardPage.tsx');
+assert.ok(panel.includes("fetch('/api/automation-integrations/telemetry'"),'automation counts are loaded from persisted account telemetry');
+assert.ok(panel.includes("telemetryState==='loading'")&&panel.includes("telemetryState==='unavailable'"),'missing telemetry is distinct from zero');
+assert.ok(panel.includes("timeZone")===false,'the component consumes the server-side IST count rather than recreating its own timezone logic');
+assert.ok(panel.includes("tco:corespirit:lifecycle"),'CoreSpirit errors come from the execution lifecycle event bus');
+assert.ok(panel.includes("localStorage.setItem(ERROR_KEY"),'recent errors are retained across dashboard reloads');
+assert.ok(panel.includes('feed.live')&&panel.includes('feed.stale')&&panel.includes('feed.unavailable'),'feed health reports live, stale and unavailable counts separately');
+assert.ok(dashboard.includes('<DashboardOperationsPanel feed='),'Home displays the operations strip');
+console.log('DASHBOARD_OPERATIONS_PANEL_CONTRACT_OK');

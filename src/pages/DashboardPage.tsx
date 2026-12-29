@@ -8,6 +8,7 @@ import { loadTradingCoreRuntime, type TradingCoreRuntimeApi } from '../services/
 import { listPublicIndicatorPublications, type IndicatorPublication } from '../services/coreSpirit/indicatorPublicationService';
 import type { NormalizedMarketTick } from '../types/market';
 import { hasValidFyersSession } from '../services/marketData/yahooFallback';
+import { DashboardOperationsPanel } from '../components/workspace/DashboardOperationsPanel';
 
 type MarketIndex = { symbol: string; label: string };
 type MarketQuoteView = MarketIndex & { tick: NormalizedMarketTick | null; receivedAt: number; ageMs: number; live: boolean; source: 'fyers' | 'none' };
@@ -268,6 +269,13 @@ export function DashboardPage({ onNavigate, onBroker }: { onNavigate: (p: Worksp
           <button type="button" onClick={() => onNavigate('/live')} className="mt-5 w-full rounded-lg border border-[var(--tco-border)] px-3 py-2 text-[10px] font-semibold hover:border-[var(--tco-accent)]/50">Open charts and market data</button>
         </Panel>
       </section>
+
+      <DashboardOperationsPanel feed={{
+        total:marketQuotes.length,
+        live:marketQuotes.filter(item=>item.live).length,
+        stale:marketQuotes.filter(item=>Boolean(item.tick)&&!item.live).length,
+        unavailable:marketQuotes.filter(item=>!item.tick).length,
+      }} />
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,.75fr)]">
         <Panel title="Market news" subtitle={`${newsProvider} · refreshed every 5 minutes · headlines link to their publisher`}>
