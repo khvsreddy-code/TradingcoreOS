@@ -106,7 +106,22 @@ export interface CreateAutomationIntegrationInput {
   expiresAt: string;
 }
 
-export interface AutomationUserTelemetry { windowHours:24; signalEvents:number; orderRequests:number; latestSignalAt:string|null; }
+export interface AutomationActivityRecord {
+  id:string;
+  kind:'signal'|'order';
+  occurredAt:string;
+  title:string;
+  status:string;
+  detail:string;
+}
+export interface AutomationUserTelemetry {
+  windowHours:24;
+  signalEvents:number;
+  orderRequests:number;
+  signalEventsToday:number;
+  latestSignalAt:string|null;
+  recentActivity:AutomationActivityRecord[];
+}
 export class AutomationIntegrationRepository {
   private static readonly supabase: SupabaseClient | null = (() => {
     const url = process.env.SUPABASE_URL;
@@ -405,16 +420,74 @@ export class AutomationIntegrationRepository {
 
   /** Counts durable gateway events; local unsaved previews are intentionally excluded. */
   static async getUserTelemetry(userId:string):Promise<AutomationUserTelemetry> {
-    const since=new Date(Date.now()-24*60*60*1000).toISOString();
-    const [signals,orders,latest]=await Promise.all([
+    const now=new Date();
+    const since=new Date(now.getTime()-24*60*60*1000).toISOString();
+    const istParts=new Intl.DateTimeFormat('en-CA',{
+      timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit',
+    }).formatToParts(now);
+    const dateParts=Object.fromEntries(istParts.filter(part=>part.type!=='literal').map(part=>[part.type,part.value]));
+    const istDate=String(dateParts.year)+'-'+String(dateParts.month)+'-'+String(dateParts.day);
+    const todaySince=new Date(istDate+'T00:00:00+05:30').toISOString();
+    const [signals,orders,todaySignals,latest,recentSignals,recentOrders]=await Promise.all([
       this.db().from('automation_signal_events').select('id',{count:'exact',head:true}).eq('user_id',userId).gte('created_at',since),
       this.db().from('automation_order_requests').select('id',{count:'exact',head:true}).eq('user_id',userId).gte('created_at',since),
+      this.db().from('automation_signal_events').select('id',{count:'exact',head:true}).eq('user_id',userId).gte('created_at',todaySince),
       this.db().from('automation_signal_events').select('created_at').eq('user_id',userId).gte('created_at',since).order('created_at',{ascending:false}).limit(1).maybeSingle(),
+      this.db().from('automation_signal_events').select('id,event_type,symbol,timeframe,mode,created_at').eq('user_id',userId).order('created_at',{ascending:false}).limit(8),
+      this.db().from('automation_order_requests').select('id,payload,state,response,created_at,updated_at').eq('user_id',userId).order('updated_at',{ascending:false}).limit(8),
     ]);
     if(signals.error)throw new Error('Unable to read persisted automation signal telemetry: '+signals.error.message);
     if(orders.error)throw new Error('Unable to read persisted automation order telemetry: '+orders.error.message);
+    if(todaySignals.error)throw new Error('Unable to read today\'s persisted automation trigger events: '+todaySignals.error.message);
     if(latest.error)throw new Error('Unable to read latest automation signal timestamp: '+latest.error.message);
-    return {windowHours:24,signalEvents:signals.count??0,orderRequests:orders.count??0,latestSignalAt:typeof latest.data?.created_at==='string'?latest.data.created_at:null};
+    if(recentSignals.error)throw new Error('Unable to read recent automation signals: '+recentSignals.error.message);
+    if(recentOrders.error)throw new Error('Unable to read recent automation orders: '+recentOrders.error.message);
+
+    const signalActivity:AutomationActivityRecord[]=(recentSignals.data??[]).map(row=>{
+      const item=row as Record<string,unknown>;
+      const eventType=String(item.event_type??'SIGNAL').toUpperCase();
+      const symbol=String(item.symbol??'');
+      const timeframe=String(item.timeframe??'');
+      const mode=String(item.mode??'').toUpperCase();
+      return {
+        id:'signal:'+String(item.id),
+        kind:'signal',
+        occurredAt:String(item.created_at),
+        title:eventType+' · '+symbol,
+        status:'RECEIVED',
+        detail:[timeframe,mode].filter(Boolean).join(' · ')||'Persisted signal event',
+      };
+    });
+    const orderActivity:AutomationActivityRecord[]=(recentOrders.data??[]).map(row=>{
+      const item=row as Record<string,unknown>;
+      const payload=item.payload&&typeof item.payload==='object'?item.payload as Record<string,unknown>:{};
+      const response=item.response&&typeof item.response==='object'?item.response as Record<string,unknown>:{};
+      const side=String(payload.side??'ORDER').toUpperCase();
+      const symbol=String(payload.symbol??'broker request');
+      const quantity=payload.quantity===undefined?'':' · Qty '+String(payload.quantity);
+      const brokerOrderId=typeof item.broker_order_id==='string'?item.broker_order_id:'';
+      const responseError=typeof response.error==='string'?response.error:'';
+      return {
+        id:'order:'+String(item.id),
+        kind:'order',
+        occurredAt:String(item.updated_at??item.created_at),
+        title:side+' · '+symbol,
+        status:String(item.state??'UNKNOWN').toUpperCase(),
+        detail:responseError||[quantity.trim(),brokerOrderId?'Broker '+brokerOrderId:''].filter(Boolean).join(' · ')||'Persisted order request',
+      };
+    });
+    const recentActivity=[...signalActivity,...orderActivity]
+      .filter(item=>Number.isFinite(Date.parse(item.occurredAt)))
+      .sort((left,right)=>Date.parse(right.occurredAt)-Date.parse(left.occurredAt))
+      .slice(0,12);
+    return {
+      windowHours:24,
+      signalEvents:signals.count??0,
+      orderRequests:orders.count??0,
+      signalEventsToday:todaySignals.count??0,
+      latestSignalAt:typeof latest.data?.created_at==='string'?latest.data.created_at:null,
+      recentActivity,
+    };
   }
   static async claimOrderRequest(input: {
     integrationId: string;
