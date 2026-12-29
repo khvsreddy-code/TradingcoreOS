@@ -94,6 +94,13 @@ export function AutomationsPage({ onNavigate,onBackToLanding,onBroker }:{onNavig
   const segment:AutomationConditionGroupPathSegment={id:'condition-group-'+Date.now()+'-'+nestedGroups.length,logic:'ALL'};
   patch({conditions:[...rule.conditions,{field:'price',operator:'>',value:0,groupPath:[...parentPath,segment]}]});
  };
+ const addGroupedCondition=(groupId:string)=>{
+  if(!rule)return;
+  const parentCondition=rule.conditions.find(condition=>condition.groupPath?.some(segment=>segment.id===groupId));
+  const parentIndex=parentCondition?.groupPath?.findIndex(segment=>segment.id===groupId)??-1;
+  const groupPath=parentIndex>=0?parentCondition!.groupPath!.slice(0,parentIndex+1):[];
+  patch({conditions:[...rule.conditions,{field:'price',operator:'>',value:0,groupPath}]});
+ };
  const setNestedGroupLogic=(groupId:string,logic:'ALL'|'ANY')=>{
   if(!rule)return;
   patch({conditions:rule.conditions.map(condition=>({...condition,groupPath:condition.groupPath?.map(segment=>segment.id===groupId?{...segment,logic}:segment)}))});
@@ -158,7 +165,7 @@ export function AutomationsPage({ onNavigate,onBackToLanding,onBroker }:{onNavig
   {nestedGroups.length===0?<p className="text-[9px] leading-4 text-[var(--tco-dim)]">Group individual conditions to build nested ALL / ANY logic. The top-level rule logic combines root-level conditions and top-level groups.</p>:nestedGroups.map(group=><div key={group.key} style={{marginLeft:Math.min(group.depth,6)*12}} className="flex flex-wrap items-center gap-2 rounded-md border border-[var(--tco-border)] px-2 py-2">
     <span className="text-[9px] font-mono text-[var(--tco-muted)]">{group.depth===0?'ROOT GROUP':'NESTED GROUP'} · {group.conditionCount} condition(s)</span>
     <select aria-label={'Nested group logic '+group.id} value={group.logic} onChange={event=>setNestedGroupLogic(group.id,event.target.value as 'ALL'|'ANY')} className="premium-input !w-auto"><option value="ALL">ALL</option><option value="ANY">ANY</option></select>
-    <button onClick={()=>addNestedGroup(group.id)} className="text-[9px] font-mono text-[#7c5cff]">+ CHILD GROUP</button>
+    <button onClick={()=>addGroupedCondition(group.id)} className="text-[9px] font-mono text-[#7c5cff]">+ CONDITION</button><button onClick={()=>addNestedGroup(group.id)} className="text-[9px] font-mono text-[#7c5cff]">+ CHILD GROUP</button>
     <button onClick={()=>removeNestedGroup(group.id)} className="text-[9px] font-mono text-[var(--tco-dim)]">UNGROUP</button>
    </div>)}
   <p className="text-[9px] leading-4 text-[var(--tco-dim)]">Each condition remains editable above. Group paths are saved inside the existing conditions array and evaluated recursively by the same automation engine; conflicting group definitions fail closed.</p>
