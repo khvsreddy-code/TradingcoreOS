@@ -45,3 +45,76 @@ The editor and documentation maturity tables are sourced from `nativeLanguageSur
 3. Keep versioned compatibility APIs until deployed hosts have a tested migration path.
 4. A manifest type, adapter class, autocomplete entry or documentation example is not proof that a feature is available.
 5. Record executable, incremental, research and production evidence in the capability maturity contract.
+
+## Execution topology
+
+The runtime topology keeps the source language, planner, compute adapters, chart output and trading authority separate:
+
+```mermaid
+flowchart TD
+  SRC[CoreSpirit Source] --> COMP[CoreSpirit Compiler]
+  COMP --> IR[Canonical AST and Typed IR]
+  IR --> PLAN[Execution Planner]
+  PLAN --> VM[Native CoreSpirit VM]
+  PLAN --> WASM[WASM Compute Worker]
+  PLAN --> REG[Foreign Module Registry]
+  REG --> PY[Python Runtime Host]
+  REG --> ONNX[ONNX Inference Host]
+  REG --> RC[Rust / C++ Runtime Host]
+  REG --> JR[Julia / R Runtime Hosts]
+  PY --> RESULT[Typed Module Result]
+  ONNX --> RESULT
+  RC --> RESULT
+  JR --> RESULT
+  WASM --> RESULT
+  VM --> ABI[CoreSpirit Output ABI]
+  RESULT --> ABI
+  ABI --> VELA[Vela / TradingCoreOS]
+  VELA --> RISK[Host Risk and Policy]
+  RISK --> EXEC[Execution Authority]
+```
+
+### Ownership and data flow
+
+- The compiler owns source normalization, parsing, name resolution, semantic analysis and typed IR. The execution planner chooses the eligible runtime path from the validated artifact and declared capabilities.
+- The native CoreSpirit VM executes native instructions. It does not become a Python, Rust or C++ interpreter.
+- The WASM worker is a bounded compute target. A language compiled to WASM can use that path only when its artifact, imports, fuel/memory ceilings and output schema satisfy the worker contract.
+- The Foreign Module Registry resolves immutable module identities and declared ABI/runtime versions. A registry entry is metadata and routing information; it is not proof that the corresponding remote service is deployed.
+- Python, ONNX and native runtime hosts receive typed, bounded inputs and return typed, bounded results. Research/training belongs in queued jobs, not the chart's per-candle execution path. Chart-time inference must be immutable, pinned, deadline-bounded and deterministic under the selected host contract.
+- Typed module results and native VM outputs converge through the CoreSpirit Output ABI. Vela remains the owner of retained chart scenes and rendering. Vela does not run indicators or foreign code itself.
+- TradingCoreOS host risk/policy remains between chart outputs/order intents and execution authority. Foreign code cannot receive broker credentials, bypass risk policy, or submit orders directly.
+
+### Proposed embedded foreign-language source blocks
+
+The following is a proposed authoring surface, not executable CoreSpirit syntax today:
+
+```corescript
+edition@1.2
+
+@! use python as RegimeModel
+# Python source is edited and packaged in an isolated module.
+# Inputs, outputs, package pins and capabilities live in its manifest.
+@! end
+
+let features = dataset(
+    returns = returns(close),
+    volatility = ta.atr(14),
+    momentum = ta.rsi(close, 14)
+)
+let regime = RegimeModel.predict(features)
+show line(regime)
+```
+
+The `@!` block requires a dedicated source-isolation grammar, embedded editor support, AST/module binding, immutable artifact packaging, host availability checks and typed result integration. It must not pass arbitrary Python text to the chart VM. Until these paths exist, the feature registry reports embedded Python blocks and arbitrary Python user code as planned.
+
+### Foreign-host rollout and readiness
+
+| Runtime | Existing repository foundation | Public readiness |
+| --- | --- | --- |
+| Python | Remote service adapter, package pinning and typed tensor ABI | Requires a deployed isolated Python service; general embedded code is planned |
+| WASM | Compute backend and bounded ABI | Host/worker constrained; user-module publishing and deployment need integration evidence |
+| ONNX | Typed inference ABI and model contracts | Requires a configured inference host and pinned artifact |
+| Rust / C++ | Native-RPC adapter contracts | Requires an isolated runtime host |
+| Julia / R | Polyglot ABI compatibility | Requires isolated runtime hosts; not available as general user features |
+
+Never infer runtime availability from a language name in a manifest, an adapter class, autocomplete or documentation. Availability requires a provisioned host, end-to-end ABI tests, cancellation and resource enforcement, output validation, and monitoring evidence.
