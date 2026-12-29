@@ -74,9 +74,33 @@ export function WorkspaceCommandPalette({onNavigate,onBroker}:Props){
   if(item.id.startsWith('symbol:')){openSymbol(item.id.slice(7));return;}
   if(item.action==='broker'){onBroker();return;}
   if(item.action==='scripts'){window.location.assign('/explore/scripts');return;}
-  if(item.action==='indicator'){try{sessionStorage.setItem(INDICATOR_KEY,'1');}catch{}window.dispatchEvent(new Event('tco:open-indicator-library'));onNavigate('/live');return;}
-  if(item.action==='create-automation'){try{sessionStorage.setItem('tradingcore:palette:create-automation:v1','1');}catch{}window.dispatchEvent(new Event('tco:automations:create'));onNavigate('/automations');return;}
-  if(item.action==='create-script'){try{sessionStorage.setItem('tradingcore:palette:create-script:v1','1');}catch{}window.dispatchEvent(new Event('tco:corespirit:create-script'));onNavigate('/corespirit');return;}
+  if(item.action==='indicator'){
+   if(window.location.pathname==='/live'){
+    window.dispatchEvent(new Event('tco:open-indicator-library'));
+   }else{
+    try{sessionStorage.setItem(INDICATOR_KEY,'1');}catch{}
+    onNavigate('/live');
+   }
+   return;
+  }
+  if(item.action==='create-automation'){
+   if(window.location.pathname==='/automations'){
+    window.dispatchEvent(new Event('tco:automations:create'));
+   }else{
+    try{sessionStorage.setItem('tradingcore:palette:create-automation:v1','1');}catch{}
+    onNavigate('/automations');
+   }
+   return;
+  }
+  if(item.action==='create-script'){
+   if(window.location.pathname==='/corespirit'){
+    window.dispatchEvent(new Event('tco:corespirit:create-script'));
+   }else{
+    try{sessionStorage.setItem('tradingcore:palette:create-script:v1','1');}catch{}
+    onNavigate('/corespirit');
+   }
+   return;
+  }
   if(item.action==='layout'&&item.layoutId){
    const vela=(window as Window&{__TCO_VELA__?:{setLayout?:(layout:string)=>void}}).__TCO_VELA__;
    if(window.location.pathname==='/live'&&typeof vela?.setLayout==='function')vela.setLayout(item.layoutId);
