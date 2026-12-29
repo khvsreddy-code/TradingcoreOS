@@ -7,7 +7,7 @@ import {CORE_SPIRIT_EXTERNAL_MODEL_CONTRACT_VERSION,coreSpiritStrictManifestToTr
 import {CORE_SPIRIT_POLYGLOT_ABI_VERSION} from './polyglotModules.ts';
 const file=resolve(process.cwd(),'docs/CORESPIRIT_MODULE_ARCHITECTURE.md');assert.ok(existsSync(file));
 const doc=readFileSync(file,'utf8');
-for(const name of ['coreSpiritModuleSystem.ts','modelAbi.ts','modelOrchestration.ts','polyglotModules.ts','coreSpiritPolicy.ts','coreSpiritExecutionGovernor.ts'])assert.ok(doc.includes(name));
+for(const name of ['coreSpiritModuleSystem.ts','coreSpiritForeignModuleBridge.ts','modelAbi.ts','modelOrchestration.ts','polyglotModules.ts','coreSpiritPolicy.ts','coreSpiritExecutionGovernor.ts'])assert.ok(doc.includes(name));
 assert.equal(CORE_SPIRIT_MODULE_ABI_VERSION,1);assert.equal(CORE_SPIRIT_MODEL_ABI_VERSION,1);
 assert.equal(CORE_SPIRIT_EXTERNAL_MODEL_CONTRACT_VERSION,2);assert.equal(CORE_SPIRIT_POLYGLOT_ABI_VERSION,1);
 assert.equal(typeof CoreSpiritModuleRegistry,'function');assert.equal(typeof coreSpiritStrictManifestToTransportManifest,'function');

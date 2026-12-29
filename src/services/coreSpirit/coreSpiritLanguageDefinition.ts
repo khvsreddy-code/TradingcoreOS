@@ -221,7 +221,7 @@ export const CORE_SPIRIT_LANGUAGE_FEATURES: readonly CoreSpiritLanguageFeatureCo
   { id: 'strategy-position-actions', status: 'partial', semantics: 'OrderIntent and strategy-layer operations exist, but the proposed enter/exit long/short authoring forms and default sizing rules are not yet a stable native syntax.' },
   { id: 'foreign-module-block-syntax', status: 'planned', semantics: 'The proposed @! use <language> as <alias> ... @! end block needs source-isolation grammar, embedded editing, canonical AST binding and host execution integration; it is not executable source syntax today.' },
   { id: 'python-arbitrary-user-code', status: 'planned', semantics: 'A server-only Python service adapter and typed tensor ABI exist, but this repository does not ship or provision the isolated Python execution service. This is not a general-purpose in-chart Python interpreter.' },
-  { id: 'foreign-module-results', status: 'partial', semantics: 'The compatibility Polyglot ABI validates bounded typed tensor outputs, checksums, cancellation and latency; generic workload result unification and canonical module-system execution wiring remain incomplete.' },
+  { id: 'foreign-module-results', status: 'partial', semantics: 'A host-side bridge now maps canonical compute/prediction/research manifests into the versioned Polyglot tensor ABI and returns validated typed results. v1 supports required scalar or fixed-shape tensors only; optional/dynamic shapes and automatic source-level bindings remain incomplete.' },
   { id: 'operator-overloading', status: 'deferred', semantics: 'Not included in v1: built-in domain-safe operators are preferred over user-defined overload resolution.' },
 ]);
 

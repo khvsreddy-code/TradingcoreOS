@@ -154,7 +154,7 @@ function mapOutputs(response:Readonly<Record<string,CoreSpiritPolyglotTensor>>):
     name,
     tensor.shape.length===0
       ?(tensor.dtype==='bool'?tensor.data[0]===1:tensor.data[0])
-      :Object.freeze([...tensor.data]),
+      :Object.freeze(tensor.dtype==='bool'?tensor.data.map(value=>value===1):[...tensor.data]),
   ])));
 }
 
