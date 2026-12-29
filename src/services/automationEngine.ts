@@ -53,10 +53,17 @@ export interface AutomationContext {
   sessionDate?:string;
 }
 
+export interface AutomationConditionGroupPathSegment {
+  /** Stable within one rule's condition tree; persisted inside the conditions JSONB array. */
+  id:string;
+  logic:'ALL'|'ANY';
+}
 export interface AutomationCondition {
   field:string;
   operator:'>'|'<'|'>='|'<='|'='|'crosses_above'|'crosses_below';
   value:number|string;
+  /** Optional root-to-leaf group path. Missing path means a root-level condition. */
+  groupPath?:readonly AutomationConditionGroupPathSegment[];
 }
 export interface AutomationAction {
   type:'SIGNAL'|'NOTIFY'|'ORDER_TICKET'|'PLACE_ORDER';
@@ -214,6 +221,52 @@ function compare(actual:number,threshold:number,operator:AutomationCondition['op
   }
 }
 
+type ConditionTreeChild = number | ConditionTreeGroup;
+type ConditionTreeGroup = {id:string;logic:'ALL'|'ANY';children:ConditionTreeChild[]};
+
+/** Combine flat condition results according to each leaf's optional nested ALL/ANY path. */
+function matchAutomationConditionTree(
+  conditions:readonly AutomationCondition[],
+  results:readonly AutomationConditionResult[],
+  rootLogic:'ALL'|'ANY',
+):Readonly<{matched:boolean;error?:string}> {
+  if(conditions.length!==results.length)return {matched:false,error:'condition_tree_result_mismatch'};
+  const root:ConditionTreeChild[]=[];
+  const groups=new Map<string,ConditionTreeGroup>();
+  for(let index=0;index<conditions.length;index+=1){
+    const path=conditions[index]!.groupPath??[];
+    if(path.length>8)return {matched:false,error:'condition_group_depth_exceeded'};
+    const visited=new Set<string>();
+    let children=root;
+    let parentKey='root';
+    for(const segment of path){
+      const id=segment.id.trim();
+      if(!id||visited.has(id))return {matched:false,error:'invalid_condition_group_path'};
+      visited.add(id);
+      const key=parentKey+'/'+id;
+      let group=groups.get(key);
+      if(!group){
+        group={id,logic:segment.logic,children:[]};
+        groups.set(key,group);
+        children.push(group);
+      }else if(group.logic!==segment.logic){
+        return {matched:false,error:'condition_group_logic_conflict'};
+      }
+      children=group.children;
+      parentKey=key;
+    }
+    children.push(index);
+  }
+  const evaluate=(children:readonly ConditionTreeChild[],logic:'ALL'|'ANY'):boolean=>{
+    if(!children.length)return false;
+    const values=children.map(child=>typeof child==='number'
+      ?results[child]?.passed===true
+      :evaluate(child.children,child.logic));
+    return logic==='ALL'?values.every(Boolean):values.some(Boolean);
+  };
+  return {matched:evaluate(root,rootLogic)};
+}
+
 function evaluateAutomationWithFrame(rule:AutomationRule,context:AutomationContext,now:number,frame:ReturnType<typeof buildAutomationFeatureFrame>,preview=false):AutomationEvaluation {
   const featureValues=Object.fromEntries([...frame.current.entries()].map(([name,value])=>[name,value??null]));
   const noAction=(reason:string,results:AutomationConditionResult[]=[]):AutomationEvaluation=>({
@@ -283,8 +336,8 @@ function evaluateAutomationWithFrame(rule:AutomationRule,context:AutomationConte
     return {...condition,actual,previousActual,passed:compare(actual,threshold,condition.operator)};
   });
 
-  const matched=rule.logic==='ALL'?results.every(result=>result.passed):results.some(result=>result.passed);
-  if(!matched)return noAction(results.some(result=>result.error==='confirmed_bar_required')?'confirmed_bar_required':'conditions_not_met',results);
+  const treeMatch=matchAutomationConditionTree(rule.conditions,results,rule.logic);
+  if(!treeMatch.matched)return noAction(treeMatch.error??(results.some(result=>result.error==='confirmed_bar_required')?'confirmed_bar_required':'conditions_not_met'),results);
 
   // A real order intent is only exposed by an explicitly live, armed execution context.
   // Paper/history/replay can still emit signals/notifications but cannot request a broker order.
