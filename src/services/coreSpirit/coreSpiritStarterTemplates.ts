@@ -28,7 +28,7 @@ strategy "NIFTY Relative Strength":
     pyramiding = 0
 
 data nifty = market("NSE:NIFTY50", "5m")
-data bank = market("NSE:BANKNIFTY", "5m")
+data bank = market("NSE:BANKNIFTY", "15m")
 
 let trend = ta.ema(nifty.close, 50)
 let strength = ta.rsi(nifty.close, 14)
@@ -41,38 +41,22 @@ show line(trend)`,
   quant:`edition@1.2
 
 let returns = log(close / close[1])
-let z = stats.zscore(returns, 100)
-let beta = stats.beta(returns, market("NSE:NIFTY50").returns, 252)
+let z = zscore(returns, 100)
+let beta = beta(returns, market("NSE:NIFTY50").returns, 252)
+let regime = regime.detect(
+    volatility = stdev(returns(close), 20),
+    trend = trendStrength(close, 50)
+)
 
 model alpha {
-    inputs: returns, z, beta
-    predict: forward_return(20)
-}
-
-let prediction: prediction<float> = alpha.predict()
-let confidence: probability = alpha.probability()
-
-show line(prediction)
-
-when confidence > 0.70:
-    signal("LONG")`,
-  quant:`edition@1.2
-
-let returns = log(close / close[1])
-let zScore = stats.zscore(returns, 100)
-
-model alpha {
-    inputs:
-        returns,
-        zScore
-    predict:
+    features:
+        z,
+        beta,
+        regime,
+        volume.zscore(100)
+    target:
         forward_return(20)
 }
-
-let prediction: prediction<float> = alpha.predict()
-let confidence: probability = alpha.probability()
-
-show line(prediction)
 
 backtest alpha
     from "2018-01-01"
@@ -92,12 +76,34 @@ requires execution.route
 requires risk.evaluate
 requires automation
 
+data nifty = market("NSE:NIFTY50", "5m")
+let trend = ta.ema(nifty.close, 50)
+let volatility = stats.stdev(returns(nifty), 50)
+let momentum = ta.rsi(nifty.close, 14)
+
+model trendModel {
+    inputs:
+        trend,
+        volatility,
+        momentum
+    predict:
+        forward_return(10)
+}
+
+let prediction: prediction<float> = trendModel.predict()
+let confidence: probability = trendModel.probability()
+show line(prediction)
+
+when prediction > 0.70:
+    signal("LONG")
+
 on signal("LONG") {
     if (risk.allowed()) {
-        automation.notify("High-confidence bullish regime", "ops")
+        automation.notify("High-confidence bullish regime")
         automation.route("execution.long")
     }
 }`,
+
 });
 
 export const CORE_SPIRIT_LEVEL_GUIDANCE:Readonly<Record<CoreSpiritAuthoringLevel,string>>=Object.freeze({
