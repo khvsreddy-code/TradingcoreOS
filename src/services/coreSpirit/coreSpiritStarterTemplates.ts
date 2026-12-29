@@ -41,18 +41,18 @@ show line(trend)`,
   quant:`edition@1.2
 
 let returns = log(close / close[1])
-let z = zscore(returns, 100)
-let beta = beta(returns, market("NSE:NIFTY50").returns, 252)
-let regime = regime.detect(
+let zScore = zscore(returns, 100)
+let betaValue = beta(returns, market("NSE:NIFTY50").returns, 252)
+let regimeFeatures = regime.detect(
     volatility = stdev(returns(close), 20),
     trend = trendStrength(close, 50)
 )
 
 model alpha {
     features:
-        z,
-        beta,
-        regime,
+        zScore,
+        betaValue,
+        regimeFeatures,
         volume.zscore(100)
     target:
         forward_return(20)
