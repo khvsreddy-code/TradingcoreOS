@@ -29,15 +29,7 @@ import {
 } from '../services/coreSpirit/coreSpiritExecutionLifecycle';
 
 
-const CORESPIRIT_CAPABILITIES = [
-  { area: 'Compile and run', status: 'Available', statusClass: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300', detail: 'Native CoreSpirit artifacts compile and run on the active chart through the shared Vela output path.' },
-  { area: 'Editor services', status: 'Available', statusClass: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300', detail: 'The IDE and chart dock share a source model and Monaco adapter, with diagnostics and revision-aware compile results; the dock retains a textarea fallback.' },
-  { area: 'Creative chart visuals', status: 'Partial', statusClass: 'border-amber-500/25 bg-amber-500/10 text-amber-200', detail: 'Plots, bands, shapes and semantic scene output exist. Native mutable drawing references, full plot references and complete pane, scale, display and overlay controls remain incomplete.' },
-  { area: 'Typed indicator inputs', status: 'Catalog only', statusClass: 'border-amber-500/25 bg-amber-500/10 text-amber-200', detail: 'Input names are discoverable, but the complete native declaration and host ABI for grouped, persisted, migratable settings with predictable recomputation is not implemented.' },
-  { area: 'Multi-symbol and timeframe data', status: 'Partial', statusClass: 'border-amber-500/25 bg-amber-500/10 text-amber-200', detail: 'Causal request paths exist; gaps, session/timezone alignment, lower-timeframe completeness and all replay/live correction cases still need conformance evidence.' },
-  { area: 'Strategy simulation', status: 'Partial', statusClass: 'border-amber-500/25 bg-amber-500/10 text-amber-200', detail: 'Strategies emit simulation-only intents. Full position feedback and deterministic pyramiding, OCA, margin, partial-fill and order-sequencing behavior remain open.' },
-  { area: 'Python and other runtimes', status: 'Host required', statusClass: 'border-sky-500/25 bg-sky-500/10 text-sky-200', detail: 'Typed, content-addressed service adapters are present. Each external runtime still needs a deployed isolated host, quotas, cancellation and ABI conformance before it is production-ready.' },
-] as const;
+
 
 type CopilotMode = 'generate'|'explain-error'|'fix'|'optimize'|'convert-to-quant'|'generate-tests'|'generate-backtest'|'generate-features'|'generate-model'|'generate-docs'|'explain-lookback'|'find-lookahead'|'find-repainting'|'find-unused-computation';
 const COPILOT_MODE_OPTIONS:ReadonlyArray<{value:CopilotMode;label:string}> = [
@@ -1204,22 +1196,7 @@ export function CoreSpiritEditorPage({ onNavigate, onBackToLanding, onBroker }: 
             <div className="text-[8px] leading-4 text-[var(--tco-dim)]">Approval applies only to this exact immutable artifact hash. It enables model inference, not broker execution; every order remains subject to TradingCoreOS automation and risk controls.</div>
           </div>
         </Panel>
-        <Panel title="CAPABILITY STATUS" subtitle="Status reflects the executable language, host and evidence—not catalog entries">
-          <div className="grid gap-2 sm:grid-cols-2">
-            {CORESPIRIT_CAPABILITIES.map(capability => (
-              <article key={capability.area} className="rounded-xl border border-[var(--tco-border)] bg-[#090b11]/70 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-[10px] font-semibold text-[var(--tco-text-2)]">{capability.area}</h3>
-                  <span className={'shrink-0 rounded-full border px-2 py-0.5 text-[8px] font-semibold ' + capability.statusClass}>{capability.status}</span>
-                </div>
-                <p className="mt-2 text-[9px] leading-4 text-[var(--tco-muted)]">{capability.detail}</p>
-              </article>
-            ))}
-          </div>
-          <p className="mt-3 rounded-lg border border-[#3b82f6]/15 bg-[#3b82f6]/5 p-2.5 text-[9px] leading-4 text-[var(--tco-muted)]">
-            CoreSpirit visuals are renderer-neutral and Vela-owned. The next visual milestone is a complete native style/input API with reviewed examples, stable object updates and exact-coordinate fixtures.
-          </p>
-        </Panel>
+        
         <Panel title="FEATURE AVAILABILITY" subtitle="One derived registry powers editor completions, docs and capability reporting">
           <div className="max-h-[430px] space-y-2 overflow-y-auto pr-1">
             {CORE_SPIRIT_EDITOR_FEATURE_REGISTRY.filter(item=>item.kind==='language'||item.kind==='namespace'||item.kind==='foreign-runtime').map(item=>(
