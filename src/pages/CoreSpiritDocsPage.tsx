@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, CheckCircle2, Code2, Copy, ExternalLink, Layers3, ShieldCheck, Terminal, Zap } from 'lucide-react';
 import { WorkspaceModuleShell, ModuleHeader, Panel, type WorkspaceRoute } from '../components/workspace/WorkspaceModuleShell';
 import { CORE_SPIRIT_DRAWING_NAMESPACE_REQUIREMENTS } from '../services/coreSpirit/nativeLanguageSurface';
@@ -20,6 +20,28 @@ const probabilityExample = `model Regime {
 show Regime`;
 
 const automationExample = CORE_SPIRIT_LEVEL_STARTERS.system;
+const DOC_SEARCH_KEY = 'tradingcore:palette:docs-query:v1';
+const DOC_SECTION_KEYWORDS: Record<string,string> = {
+  overview:'language compiler deterministic runtime introduction basics',
+  concepts:'data let when show model automate declarations',
+  indicator:'indicator script ema sma line signal plotting development',
+  data:'ohlcv candles open high low close volume series timeframe',
+  when:'conditions guards cross above below events control flow',
+  show:'plot line signal visual output markers rendering',
+  model:'machine learning inference model inputs outputs artifacts',
+  automate:'automation events orders intent broker risk triggers',
+  types:'int float number boolean string null series typing',
+  foreign:'python wasm onnx modules polyglot compute runtime',
+  ui:'inputs settings parameters controls configuration persistence',
+  limits:'feature availability maturity supported unsupported limitations',
+};
+function readInitialDocsQuery():string {
+  try {
+    const value=sessionStorage.getItem(DOC_SEARCH_KEY)||'';
+    sessionStorage.removeItem(DOC_SEARCH_KEY);
+    return value;
+  } catch { return ''; }
+}
 function Code({ children }: { children: string }) {
   const [copied, setCopied] = useState(false);
   return <div className="relative overflow-hidden rounded-xl border border-[var(--tco-border)] bg-[var(--tco-surface-2)]"><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(children);setCopied(true);window.setTimeout(()=>setCopied(false),1200);}catch{}}} className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-md border border-[var(--tco-border)] bg-[var(--tco-surface-3)] px-2 py-1 text-[8px] font-mono text-[var(--tco-muted)] hover:text-white">{copied?<CheckCircle2 className="h-3 w-3"/>:<Copy className="h-3 w-3"/>}{copied?'COPIED':'COPY'}</button><pre className="overflow-x-auto p-4 pr-20 text-[11px] leading-6 text-[var(--tco-code-text)]"><code>{children}</code></pre></div>;
@@ -31,12 +53,32 @@ function DocSection({ id, title, children }: { id:string; title:string; children
 
 export function CoreSpiritDocsPage({ onNavigate, onBackToLanding, onBroker }: { onNavigate:(path:WorkspaceRoute)=>void; onBackToLanding:()=>void; onBroker?:()=>void }) {
   const [active, setActive] = useState('overview');
+  const [query,setQuery] = useState(readInitialDocsQuery);
+  const searchInput = useRef<HTMLInputElement|null>(null);
   const activeLabel = useMemo(() => sections.find(([id]) => id===active)?.[1] ?? 'Overview', [active]);
+  const visibleSections = useMemo(() => {
+    const q=query.trim().toLowerCase();
+    if(!q)return sections;
+    return sections.filter(([id,label]) => (id+' '+label+' '+(DOC_SECTION_KEYWORDS[id]||'')).toLowerCase().includes(q));
+  },[query]);
   const scrollTo = (id:string) => { setActive(id); document.getElementById(id)?.scrollIntoView({ behavior:'smooth', block:'start' }); };
+  useEffect(()=>{
+    const onSearch=(event:Event)=>{
+      const value=(event as CustomEvent<string>).detail;
+      if(typeof value==='string')setQuery(value);
+    };
+    window.addEventListener('tco:docs:search',onSearch);
+    return ()=>window.removeEventListener('tco:docs:search',onSearch);
+  },[]);
+  useEffect(()=>{
+    if(!query)return;
+    const frame=window.requestAnimationFrame(()=>searchInput.current?.focus());
+    return ()=>window.cancelAnimationFrame(frame);
+  },[query]);
   return <WorkspaceModuleShell active="/corespirit/docs" onNavigate={onNavigate} onBackToLanding={onBackToLanding} onBroker={onBroker}>
     <ModuleHeader eyebrow="CoreSpirit Scripting" title="Language & Scripting Docs" description="The practical reference for writing indicators, data transforms, models, visuals and automations with the same compact CoreSpirit surface." action={<button type="button" onClick={()=>onNavigate('/corespirit')} className="inline-flex items-center gap-2 rounded-lg border border-[#3b82f6]/30 bg-[#3b82f6]/10 px-3 py-2 text-[10px] font-mono font-bold text-[#3b82f6]"><Code2 className="h-4 w-4"/> OPEN EDITOR</button>} />
     <div className="grid min-h-0 gap-5 p-4 md:grid-cols-[220px_1fr] md:p-8">
-      <aside className="md:sticky md:top-[86px] md:h-[calc(100vh-110px)]"><div className="rounded-xl border border-[var(--tco-border)] bg-[var(--tco-surface)] p-2"><div className="px-3 py-2 text-[9px] font-mono uppercase tracking-widest text-[var(--tco-dim)]">{activeLabel}</div>{sections.map(([id,label])=><button key={id} type="button" onClick={()=>scrollTo(id)} className={`w-full rounded-lg px-3 py-2 text-left text-[10px] font-mono transition-colors ${active===id?'bg-[#3b82f6]/10 text-[#3b82f6]':'text-[var(--tco-muted)] hover:bg-[var(--tco-hover)] hover:text-white'}`}>{label}</button>)}</div></aside>
+      <aside className="md:sticky md:top-[86px] md:h-[calc(100vh-110px)]"><div className="rounded-xl border border-[var(--tco-border)] bg-[var(--tco-surface)] p-2"><label className="block px-2 pt-2 text-[10px] font-semibold text-[var(--tco-muted)]" htmlFor="corespirit-doc-search">Search documentation</label><input ref={searchInput} id="corespirit-doc-search" type="search" aria-label="Search CoreSpirit documentation" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Try: Python, signals, EMA…" className="mt-2 min-h-10 w-full rounded-lg border border-[var(--tco-border)] bg-[var(--tco-surface-2)] px-3 text-sm text-[var(--tco-text)] outline-none transition-colors placeholder:text-[var(--tco-dim)] focus:border-[#3b82f6]/60 focus-visible:ring-2 focus-visible:ring-[#3b82f6]/30"/><div className="flex items-center justify-between gap-2 px-2 py-3 text-[9px] font-mono uppercase tracking-widest text-[var(--tco-dim)]"><span>{activeLabel}</span><span>{visibleSections.length}/{sections.length}</span></div>{visibleSections.map(([id,label])=><button key={id} type="button" onClick={()=>scrollTo(id)} className={`w-full rounded-lg px-3 py-2.5 text-left text-[12px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#3b82f6] ${active===id?'bg-[#3b82f6]/10 text-[#3b82f6]':'text-[var(--tco-muted)] hover:bg-[var(--tco-hover)] hover:text-white'}`}>{label}</button>)}{!visibleSections.length&&<div className="px-3 py-4 text-xs text-[var(--tco-muted)]">No matching topics. Try “series”, “model” or “Python”.</div>}</div></aside>
       <main className="max-w-4xl space-y-12 pb-16">
         <DocSection id="overview" title="What CoreSpirit is"><p className="text-sm leading-7 text-[var(--tco-muted)]">CoreSpirit is TradingCoreOS's deterministic scripting language. Beginner, Trader, Quant and System are authoring views over one lexer, parser, semantic analyzer, typed IR and runtime. The Beginner starter uses edition@1.2 let/when/show syntax directly; changing view changes guidance and examples, never the language or execution permissions.</p><div className="grid gap-3 sm:grid-cols-3"><div className="rounded-xl border border-[var(--tco-border)] bg-[var(--tco-surface)] p-4"><Terminal className="h-4 w-4 text-[#3b82f6]"/><div className="mt-3 text-xs font-bold">Simple surface</div><div className="mt-1 text-[10px] leading-5 text-[var(--tco-dim)]">DATA · LET · WHEN · SHOW · MODEL · AUTOMATE</div></div><div className="rounded-xl border border-[var(--tco-border)] bg-[var(--tco-surface)] p-4"><Layers3 className="h-4 w-4 text-[#c084fc]"/><div className="mt-3 text-xs font-bold">Composable graph</div><div className="mt-1 text-[10px] leading-5 text-[var(--tco-dim)]">Values and outputs converge into one semantic/execution graph.</div></div><div className="rounded-xl border border-[var(--tco-border)] bg-[var(--tco-surface)] p-4"><ShieldCheck className="h-4 w-4 text-[#60a5fa]"/><div className="mt-3 text-xs font-bold">Safe boundary</div><div className="mt-1 text-[10px] leading-5 text-[var(--tco-dim)]">The VM does not own broker credentials, network or DOM access.</div></div></div></DocSection>
         <DocSection id="concepts" title="The six concepts"><div className="overflow-x-auto rounded-xl border border-[var(--tco-border)] bg-[var(--tco-surface)]"><table className="w-full text-left text-[10px]"><thead className="border-b border-[var(--tco-border)] text-[var(--tco-dim)]"><tr><th className="px-4 py-3">Concept</th><th className="px-4 py-3">Use it for</th></tr></thead><tbody className="divide-y divide-[#222636]">{[['DATA','Read market/context inputs'],['LET','Create values, series and derived features'],['WHEN','Conditions and event guards'],['SHOW','Project values into visuals'],['MODEL','Declare host-bound model inputs/outputs'],['AUTOMATE','Turn events/conditions into order intent or external actions']].map(([a,b])=><tr key={a}><td className="px-4 py-3 font-mono font-bold text-[#3b82f6]">{a}</td><td className="px-4 py-3 text-[var(--tco-muted)]">{b}</td></tr>)}</tbody></table></div></DocSection>

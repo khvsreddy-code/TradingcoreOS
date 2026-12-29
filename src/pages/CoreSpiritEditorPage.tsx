@@ -25,6 +25,8 @@ import {
 import type { CoreSpiritAuthoringLevel } from '../services/coreSpirit/coreSpiritExecutionModel';
 import { CORE_SPIRIT_BEGINNER_STARTER as DEFAULT_SOURCE, CORE_SPIRIT_EDITOR_EXAMPLES as EXAMPLES, CORE_SPIRIT_LEVEL_GUIDANCE as LEVEL_GUIDANCE, CORE_SPIRIT_LEVEL_STARTERS as LEVEL_STARTERS } from '../services/coreSpirit/coreSpiritStarterTemplates';
 import { CORE_SPIRIT_EDITOR_FEATURE_REGISTRY, coreSpiritAvailabilityLabel } from '../services/coreSpirit/coreSpiritFeatureRegistry';
+import { readCoreSpiritCopilotResponse, type CoreSpiritCopilotDraftPayload } from '../services/coreSpirit/coreSpiritCopilotStream';
+import { highlightedLines, lineCount } from '../services/coreSpirit/coreSpiritEditorPresentation';
 import {
   coreSpiritLifecycleDiagnostic, coreSpiritLifecycleLabel, coreSpiritLifecycleStageForError,
   publishCoreSpiritLifecycle, validateCoreSpiritChartCapabilities,
@@ -94,21 +96,7 @@ function replayGateMatches(gate:CopilotReplayGate,source:string,artifactHash:str
   return bars.length===gate.barsProcessed&&replayDatasetSignature(bars)===gate.datasetSignature;
 }
 
-type CoreSpiritCopilotDraftPayload = {
-  success?: boolean;
-  error?: string;
-  source: string;
-  summary?: string;
-  assumptions?: string[];
-  tests?: string[];
-  backtestScenarios?: Array<{ name: string; setup: string; expected: string }>;
-  diff?: string;
-  draftArtifact?: Record<string, unknown>;
-  repairAttempts?: number;
-  safetyReview?: Record<string, unknown>;
-  analysisOnly?: boolean;
-  validation?: { valid?: boolean; analysisOnly?: boolean; artifactHash?: string | null; diagnostics?: Array<{ severity: string; message: string; line?: number; column?: number; start?: number; end?: number; code?: string }> };
-};
+
 type CoreSpiritCopilotKnowledgeHit = { id:string; title:string; body:string; category:string; sourcePath:string; knowledgeVersion:string; kind:string; score:number };
 type CoreSpiritCopilotDraftHistoryItem = { id:string; artifactHash:string; kind:string; version:number; mode:string; modelVersion:string; compilerVersion:string; runtimeVersion:string; sourceHash:string; baseSourceHash:string; createdAt:string; summary:string };
 type CoreSpiritCopilotSavedDraftDetail = { id:string; artifactHash:string; kind:string; version:number; mode:string; modelVersion:string; compilerVersion:string; runtimeVersion:string; sourceHash:string; baseSourceHash:string; promptHash:string; diagnosticsHash:string; createdAt:string; payload:Record<string,unknown> };
@@ -120,63 +108,6 @@ type CoreSpiritCopilotDraftReview = {
   baseEditorVersion: number;
   target: { chartId: string | null; symbol: string | null; timeframe: string | null };
 };
-
-async function readCoreSpiritCopilotResponse(
-  response: Response,
-  onEvent: (event: string, data: Record<string, unknown>) => void,
-): Promise<CoreSpiritCopilotDraftPayload | null> {
-  const contentType = response.headers.get('content-type') || '';
-  if (!contentType.includes('text/event-stream')) {
-    return await response.json().catch(() => null) as CoreSpiritCopilotDraftPayload | null;
-  }
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error('Streaming response body is unavailable.');
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let completed: CoreSpiritCopilotDraftPayload | null = null;
-  const consumeFrame = (frame: string) => {
-    let eventName = 'message';
-    const dataLines: string[] = [];
-    for (const line of frame.split(/\r?\n/)) {
-      if (line.startsWith('event:')) eventName = line.slice(6).trim();
-      else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
-    }
-    if (!dataLines.length) return;
-    let data: Record<string, unknown>;
-    try { data = JSON.parse(dataLines.join('\n')) as Record<string, unknown>; }
-    catch { throw new Error('CoreSpirit Copilot sent an invalid streaming event.'); }
-    if (eventName === 'error') throw new Error(typeof data.error === 'string' ? data.error : 'CoreSpirit Copilot stream failed.');
-    if (eventName === 'complete') completed = data as unknown as CoreSpiritCopilotDraftPayload;
-    onEvent(eventName, data);
-  };
-  while (true) {
-    const result = await reader.read();
-    buffer += decoder.decode(result.value, { stream: !result.done });
-    let boundary = buffer.indexOf('\n\n');
-    while (boundary >= 0) {
-      consumeFrame(buffer.slice(0, boundary).replace(/\r$/, ''));
-      buffer = buffer.slice(boundary + 2);
-      boundary = buffer.indexOf('\n\n');
-    }
-    if (result.done) break;
-  }
-  if (buffer.trim()) consumeFrame(buffer);
-  return completed;
-}
-function lineCount(source: string) { return Math.max(1, source.split('\n').length); }
-
-function escapeHtml(value: string) { return value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-function highlightedLines(source: string, tokens: Array<{line:number;column:number;length:number;token:string}>) {
-  const lines = source.replace(/\r/g,'').split('\n');
-  const byLine = new Map<number, typeof tokens>();
-  tokens.forEach(t => { const arr=byLine.get(t.line)||[]; arr.push(t); byLine.set(t.line,arr); });
-  const cls: Record<string,string> = { keyword:'text-[#c084fc]', function:'text-[#60a5fa]', series:'text-[#60a5fa]', number:'text-[#fbbf24]', string:'text-[#fda4af]', comment:'text-[var(--tco-dim)]', identifier:'text-[var(--tco-code-text)]' };
-  return lines.map((line,i)=>{
-    const ts=(byLine.get(i+1)||[]).sort((a,b)=>a.column-b.column); let pos=0; const parts:string[]=[];
-    ts.forEach(t=>{ const start=Math.max(0,t.column-1), end=start+t.length; if(start>pos) parts.push(escapeHtml(line.slice(pos,start))); parts.push(`<span class="${cls[t.token]||'text-[var(--tco-code-text)]'}">${escapeHtml(line.slice(start,end))}</span>`); pos=end; });
-    if(pos<line.length) parts.push(escapeHtml(line.slice(pos))); return parts.join('') || '&nbsp;';
-  });
-}
 
 export function CoreSpiritEditorPage({ onNavigate, onBackToLanding, onBroker }: { onNavigate: (path: WorkspaceRoute) => void; onBackToLanding: () => void; onBroker?: () => void }) {
   const initialSource = useMemo(() => localStorage.getItem(versionedStorageKey('editor')) || localStorage.getItem('tradingcore:corespirit:editor') || DEFAULT_SOURCE, []);

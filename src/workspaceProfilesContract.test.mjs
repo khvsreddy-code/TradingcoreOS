@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const profiles = read('./services/workspace/workspaceProfiles.ts');
+const palette = read('./components/workspace/WorkspaceCommandPalette.tsx');
+const live = read('./LiveTradingWorkspace.tsx');
+for (const id of ['trading','multi-chart','indicator-development','automation-monitoring','quant-research']) assert.ok(profiles.includes("id: '" + id + "'"), 'profile is registered: ' + id);
+assert.ok(palette.includes('WORKSPACE_PROFILES.map') && palette.includes("action==='profile'"), 'palette exposes profiles as executable actions');
+assert.ok(profiles.includes('tco.corespirit-code') && profiles.includes('tco.automation') && profiles.includes('tco.research'), 'profiles target registered Vela dock panels');
+assert.ok(profiles.includes('target.togglePanel(profile.panel, true)'), 'profile activation opens its one native panel');
+assert.ok(live.includes('applyWorkspaceProfile:') && live.includes('WORKSPACE_PROFILE_PENDING_KEY'), 'profiles restore after lazy route mounting');
+console.log('WORKSPACE_PROFILES_CONTRACT_OK');

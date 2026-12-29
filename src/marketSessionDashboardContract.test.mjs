@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read=(path)=>readFileSync(new URL(path,import.meta.url),'utf8');
+const service=read('./services/marketData/sessionStatus.ts');
+const dashboard=read('./pages/DashboardPage.tsx');
+assert.ok(service.includes('refreshMarketSessionCalendar')&&service.includes('/api/trading/fyers/historical?'),'Home hydrates from the authenticated canonical history route');
+assert.ok(service.includes("limit:'2'")&&service.includes('setChartSessionCalendar'),'calendar hydration is bounded and uses server calendar metadata');
+assert.ok(service.includes('cachedCalendar?.calendarComplete')&&service.includes('getChartSessionCalendar(normalized)?.calendarComplete === true'),'only complete calendars short-circuit refresh attempts');
+assert.ok(service.includes('calendar.calendarComplete')&&service.includes('calendar.calendarHolidays'),'status needs a complete exchange calendar and applies holidays');
+assert.ok(service.includes('specialSessions.find')&&service.includes('timeZone:calendar.timezone'),'status honours special sessions and exchange timezone');
+assert.ok(service.includes("state:'unavailable'")&&service.includes('No regular-session hours are assumed'),'missing calendar never falls back to fabricated hours');
+assert.ok(dashboard.includes('getMarketSessionView')&&dashboard.includes('NSE cash session'),'Home displays verified NSE session state');
+assert.ok(dashboard.includes("sessionView.state==='unavailable'"),'unavailable status is distinct in the UI');
+console.log('MARKET_SESSION_DASHBOARD_CONTRACT_OK');
