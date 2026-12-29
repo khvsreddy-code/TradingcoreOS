@@ -80,9 +80,23 @@ show line(regime)`}</Code>
 </DocSection>
 <DocSection id="ui" title="Language-driven UI"><p className="text-sm leading-7 text-[var(--tco-muted)]">The native input namespace is currently catalog-only. A complete grouped, persisted and migratable settings ABI is not available yet; host UI integrations must not imply otherwise.</p><p className="text-[10px] leading-5 text-[var(--tco-dim)]">Use the editor's maturity panel for the verified status and remaining host requirements. No native interactive-panel code sample is advertised here until the declaration ABI and persistence contract are complete.</p></DocSection>
         <DocSection id="limits" title="Verified capability maturity">
-<p className="text-sm leading-6 text-[var(--tco-muted)]">These statuses are projected from the language, requirement, namespace and builtin evidence registries. The same derived availability data drives editor completions; a catalog entry, parser declaration or host interface alone is not an executable feature.</p>
-<div className="grid gap-2 sm:grid-cols-2">{CORE_SPIRIT_EDITOR_FEATURE_REGISTRY.filter(item=>item.kind==='language'||item.kind==='namespace'||item.kind==='foreign-runtime').map(item=><article key={item.id} className="flex items-start justify-between gap-3 rounded-lg border border-[var(--tco-border)] p-3"><div className="min-w-0"><div className="text-[10px] font-semibold">{item.label}</div><div className="mt-1 text-[9px] leading-4 text-[var(--tco-dim)]">{item.summary}</div></div><span className="shrink-0 rounded border border-[var(--tco-border)] px-2 py-1 text-[8px] font-mono">{coreSpiritAvailabilityLabel(item.availability)}</span></article>)}</div><span className="shrink-0 rounded border border-[var(--tco-border)] px-2 py-1 text-[8px] font-mono">{item.status.replaceAll("_"," ")}</span></div><div className="mt-2 text-[9px] leading-4 text-[var(--tco-dim)]">{item.purpose}</div><div className="mt-2 text-[9px] leading-4 text-[var(--tco-muted)]">Gap: {item.knownGaps[0]}</div></article>)}</div>
-<div className="rounded-xl border border-[var(--tco-border)] bg-[var(--tco-surface)] p-3 text-[9px] leading-4 text-[var(--tco-dim)]">Drawing constructors ({CORE_SPIRIT_DRAWING_NAMESPACE_REQUIREMENTS.map(item=>item.namespace).join(", ")}) remain catalog-only in the native source ABI. Vela alone owns retained drawing identity, updates, deletion, limits, layering and rendering.</div>
+  <p className="text-sm leading-6 text-[var(--tco-muted)]">These statuses are projected from the language, requirement, namespace and builtin evidence registries. The same derived availability data drives editor completions; a catalog entry, parser declaration or host interface alone is not an executable feature.</p>
+  <div className="grid gap-2 sm:grid-cols-2">
+    {CORE_SPIRIT_EDITOR_FEATURE_REGISTRY
+      .filter(item=>item.kind==='language'||item.kind==='namespace'||item.kind==='foreign-runtime')
+      .map(item=>(
+        <article key={item.id} className="flex items-start justify-between gap-3 rounded-lg border border-[var(--tco-border)] p-3">
+          <div className="min-w-0">
+            <div className="text-[10px] font-semibold">{item.label}</div>
+            <div className="mt-1 text-[9px] leading-4 text-[var(--tco-dim)]">{item.summary}</div>
+          </div>
+          <span className="shrink-0 rounded border border-[var(--tco-border)] px-2 py-1 text-[8px] font-mono">{coreSpiritAvailabilityLabel(item.availability)}</span>
+        </article>
+      ))}
+  </div>
+  <div className="rounded-xl border border-[var(--tco-border)] bg-[var(--tco-surface)] p-3 text-[9px] leading-4 text-[var(--tco-dim)]">
+    Drawing constructors ({CORE_SPIRIT_DRAWING_NAMESPACE_REQUIREMENTS.map(item=>item.namespace).join(", ")}) remain catalog-only in the native source ABI. Vela alone owns retained drawing identity, updates, deletion, limits, layering and rendering.
+  </div>
 </DocSection>
         <div className="flex flex-wrap items-center gap-2 border-t border-[var(--tco-border)] pt-5"><button type="button" onClick={()=>onNavigate('/corespirit')} className="inline-flex items-center gap-2 rounded-lg bg-[#3b82f6] px-3 py-2 text-[10px] font-bold text-black"><Code2 className="h-4 w-4"/> GO TO EDITOR</button><a href="/corespirit" className="inline-flex items-center gap-2 rounded-lg border border-[var(--tco-border)] px-3 py-2 text-[10px] font-mono text-[var(--tco-muted)] hover:text-white"><ExternalLink className="h-4 w-4"/> OPEN DOCS PAGE</a></div>
       </main>
