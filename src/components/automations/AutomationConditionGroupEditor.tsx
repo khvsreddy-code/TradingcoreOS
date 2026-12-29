@@ -1,5 +1,3 @@
-import type { AutomationConditionGroupPathSegment } from '../../services/automationEngine';
-
 export type AutomationConditionGroupView=Readonly<{
   key:string;
   id:string;
