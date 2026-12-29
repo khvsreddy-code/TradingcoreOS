@@ -6,6 +6,7 @@ import type { WorkspaceRoute } from './components/workspace/WorkspaceModuleShell
 import { isWorkspaceRoute } from './routing/appRoutes';
 import { LoadingScreen } from './components/common/LoadingScreen';
 import { WorkspaceCommandPalette } from './components/workspace/WorkspaceCommandPalette';
+import { CoreSpiritErrorJournalHost } from './components/workspace/CoreSpiritErrorJournalHost';
 import { LandingShell } from './appShells/LandingShell';
 const TradingWorkspaceShell = lazy(() => import('./appShells/TradingWorkspaceShell').then(m => ({ default: m.TradingWorkspaceShell })));
 const LiveTradingShell = lazy(() => import('./appShells/LiveTradingShell').then(m => ({ default: m.LiveTradingShell })));
@@ -281,6 +282,7 @@ function AppContent() {
                 />}
           </Suspense>
           <WorkspaceCommandPalette onNavigate={navigateWorkspace} onBroker={()=>navigate('/broker')} />
+          <CoreSpiritErrorJournalHost />
         </>
       </RouteErrorBoundary>
     );

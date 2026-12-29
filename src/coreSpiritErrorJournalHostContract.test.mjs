@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+const host=read('./components/workspace/CoreSpiritErrorJournalHost.tsx');
+const app=read('./App.tsx');
+const panel=read('./components/workspace/DashboardOperationsPanel.tsx');
+assert.ok(host.includes('tco:corespirit:lifecycle'));
+assert.ok(host.includes('CORESPIRIT_ERROR_JOURNAL_KEY'));
+assert.ok(host.includes('.slice(0,8)'),'the journal is bounded');
+assert.ok(host.includes('diagnostics.some(item=>item.severity===\'error\')'),'diagnostic severity is part of the failure gate');
+assert.ok(app.includes('<CoreSpiritErrorJournalHost />'),'the recorder lives at the workspace boundary');
+assert.ok(panel.includes('CORESPIRIT_ERROR_JOURNAL_UPDATED'),'Home reacts to new workspace errors');
+console.log('CORESPIRIT_WORKSPACE_ERROR_JOURNAL_HOST_OK');

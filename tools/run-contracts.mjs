@@ -239,6 +239,7 @@ const contracts = [
   ['automation-persisted-telemetry', ['src/automationPersistedTelemetryContract.test.mjs', true]],
   ['local-monaco-bundle', ['src/localMonacoBundleContract.test.mjs', true]],
   ['dashboard-operations-panel', ['src/dashboardOperationsPanelContract.test.mjs', true]],
+  ['corespirit-error-journal-host', ['src/coreSpiritErrorJournalHostContract.test.mjs', true]],
   ['workspace-command-palette', ['src/workspaceCommandPaletteContract.test.mjs', true]],
   ['workspace-primary-navigation', ['src/workspacePrimaryNavigationContract.test.mjs', true]],
   ['corespirit-editor-panel-extraction', ['src/coreSpiritEditorPanelExtractionContract.test.mjs', true]],

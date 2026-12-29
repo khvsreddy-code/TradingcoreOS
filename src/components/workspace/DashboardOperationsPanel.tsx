@@ -2,18 +2,16 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, Bot, Radio, ShieldAlert } from 'lucide-react';
 import { Panel } from './WorkspaceModuleShell';
 import { getSupabaseClient } from '../../services/auth/supabaseClient';
-import type { CoreSpiritLifecycleEvent } from '../../services/coreSpirit/coreSpiritExecutionLifecycle';
+import { CORESPIRIT_ERROR_JOURNAL_KEY, CORESPIRIT_ERROR_JOURNAL_UPDATED } from './CoreSpiritErrorJournalHost';
 
 type FeedStatus={total:number;live:number;stale:number;unavailable:number};
 type ActivityRecord={id:string;kind:'signal'|'order';occurredAt:string;title:string;status:string;detail:string};
 type AutomationTelemetry={signalEvents:number;orderRequests:number;signalEventsToday:number;recentActivity:ActivityRecord[]};
 type StoredCoreSpiritError={id:string;at:number;stage:string;scriptName:string;symbol?:string;timeframe?:string;message:string};
 
-const ERROR_KEY='tradingcore:dashboard:corespirit-errors:v1';
-
 function readErrors():StoredCoreSpiritError[]{
   try{
-    const value=JSON.parse(localStorage.getItem(ERROR_KEY)||'[]');
+    const value=JSON.parse(localStorage.getItem(CORESPIRIT_ERROR_JOURNAL_KEY)||'[]');
     return Array.isArray(value)?value.filter(item=>item&&typeof item.message==='string').slice(0,8):[];
   }catch{return [];}
 }
@@ -56,32 +54,10 @@ export function DashboardOperationsPanel({feed}:{feed:FeedStatus}){
   },[]);
 
   useEffect(()=>{
-    const onLifecycle=(event:Event)=>{
-      const detail=(event as CustomEvent<CoreSpiritLifecycleEvent>).detail;
-      if(!detail)return;
-      const diagnostics=detail.diagnostics??[];
-      const failure=String(detail.stage).toLowerCase().includes('fail')
-        ||String(detail.stage).toLowerCase().includes('error')
-        ||diagnostics.some(item=>item.severity==='error');
-      if(!failure)return;
-      const message=diagnostics.find(item=>item.severity==='error')?.message||detail.message||String(detail.stage);
-      const record:StoredCoreSpiritError={
-        id:String(detail.at)+':'+message.slice(0,60),
-        at:detail.at,
-        stage:String(detail.stage),
-        scriptName:detail.scriptName||'CoreSpirit script',
-        ...(detail.symbol?{symbol:detail.symbol}:{}),
-        ...(detail.timeframe?{timeframe:detail.timeframe}:{}),
-        message:message.slice(0,500),
-      };
-      setErrors(previous=>{
-        const next=[record,...previous.filter(item=>item.id!==record.id)].slice(0,8);
-        try{localStorage.setItem(ERROR_KEY,JSON.stringify(next));}catch{}
-        return next;
-      });
-    };
-    window.addEventListener('tco:corespirit:lifecycle',onLifecycle);
-    return ()=>window.removeEventListener('tco:corespirit:lifecycle',onLifecycle);
+    const refresh=()=>setErrors(readErrors());
+    window.addEventListener(CORESPIRIT_ERROR_JOURNAL_UPDATED,refresh);
+    refresh();
+    return ()=>window.removeEventListener(CORESPIRIT_ERROR_JOURNAL_UPDATED,refresh);
   },[]);
 
   const recentActivity=telemetry?.recentActivity??[];
