@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+const page=read('./pages/CoreSpiritEditorPage.tsx');
+const panels=read('./components/corespirit/CoreSpiritAnalysisPanels.tsx');
+assert.ok(page.includes('new CoreSpiritEditorModel(initialSource)'),'the editor page continues to own the shared editor model');
+assert.ok(page.includes('mountCoreSpiritMonaco'),'the full IDE continues to use the shared Monaco adapter');
+assert.ok(page.includes('<CoreSpiritAnalysisPanels inspection={sourceInspection} source={source} />'),'the page delegates inspection UI through a typed snapshot');
+assert.ok(panels.includes('CoreSpiritSourceInspection'),'the extracted component consumes the canonical immutable inspection type');
+assert.ok(panels.includes('inspection.executionPlanVisualization'),'the execution plan remains derived from compiler inspection');
+assert.ok(panels.includes('inspection.effectAnnotations'),'semantic effect annotations remain visible');
+console.log('CORESPIRIT_EDITOR_PANEL_EXTRACTION_CONTRACT_OK');

@@ -241,6 +241,7 @@ const contracts = [
   ['dashboard-operations-panel', ['src/dashboardOperationsPanelContract.test.mjs', true]],
   ['workspace-command-palette', ['src/workspaceCommandPaletteContract.test.mjs', true]],
   ['workspace-primary-navigation', ['src/workspacePrimaryNavigationContract.test.mjs', true]],
+  ['corespirit-editor-panel-extraction', ['src/coreSpiritEditorPanelExtractionContract.test.mjs', true]],
   ['corescript-automation-prediction-history', ['src/coreScriptAutomationPredictionHistoryContract.test.mjs', false]],
   ['fyers-multi-class-domain-events', ['src/fyersMultiClassDomainEventsContract.test.mjs', true]],
   ['vela-advanced-drawing-family-lazy', ['src/velaAdvancedDrawingFamilyLazyContract.test.mjs', true]],
