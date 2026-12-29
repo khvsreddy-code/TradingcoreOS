@@ -2,7 +2,6 @@ import type {
   ChangeEventHandler,
   KeyboardEventHandler,
   MouseEvent,
-  MouseEventHandler,
   RefObject,
   UIEventHandler,
 } from 'react';
