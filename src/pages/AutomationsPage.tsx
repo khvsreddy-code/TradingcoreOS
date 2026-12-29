@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Activity, Bell, Bot, CheckCircle2, ChevronRight, Clock3, Copy, KeyRound, Plus, ShieldAlert, Trash2, Zap } from 'lucide-react';
 import { WorkspaceModuleShell, ModuleHeader, Panel, WorkspaceRoute } from '../components/workspace/WorkspaceModuleShell';
-import { AutomationRule, starterPredictionRule, automationPresets, parseAutomationDryRunContext, parseAutomationDryRunTriggerEvent, previewAutomationEvent, type AutomationAction, type AutomationEvaluation, type AutomationTriggerType } from '../services/automationEngine';
+import { AutomationRule, starterPredictionRule, automationPresets, parseAutomationDryRunContext, parseAutomationDryRunTriggerEvent, previewAutomationEvent, type AutomationAction, type AutomationEvaluation, type AutomationTriggerType, type AutomationConditionGroupPathSegment } from '../services/automationEngine';
 import { getSupabaseClient } from '../services/auth/supabaseClient';
 import { useAuth } from '../auth/hooks/useAuth';
 import { canTransitionAutomationLifecycle, isAutomationExecutionEnabled, transitionAutomationLifecycle, type CoreSpiritAutomationLifecycleTransition } from '../services/coreSpirit/automationLifecycle';
@@ -45,6 +45,19 @@ const cloudLifecycleStatus:Record<AutomationRule['lifecycle'],string>={
 
 export function AutomationsPage({ onNavigate,onBackToLanding,onBroker }:{onNavigate:(path:WorkspaceRoute)=>void;onBackToLanding:()=>void;onBroker?:()=>void}){
  const {user}=useAuth();const [rules,setRules]=useState<AutomationRule[]>(read);const [selected,setSelected]=useState(0);const [last,setLast]=useState('');const rule=rules[selected];
+ const nestedGroups=useMemo(()=>{
+  const groups=new Map<string,{key:string;id:string;logic:'ALL'|'ANY';depth:number;parentId?:string;conditionCount:number}>();
+  for(const condition of rule?.conditions??[]){
+   const path=condition.groupPath??[];
+   for(let index=0;index<path.length;index+=1){
+    const segment=path[index]!,key=path.slice(0,index+1).map(item=>item.id).join('/');
+    const existing=groups.get(key);
+    if(existing)existing.conditionCount+=1;
+    else groups.set(key,{key,id:segment.id,logic:segment.logic,depth:index,parentId:index?path[index-1]!.id:undefined,conditionCount:1});
+   }
+  }
+  return [...groups.values()].sort((left,right)=>left.depth-right.depth||left.key.localeCompare(right.key));
+ },[rule?.conditions]);
  const [integrations,setIntegrations]=useState<AutomationIntegrationView[]>([]);
  const [cloudAutomations,setCloudAutomations]=useState<CloudAutomationView[]>([]);
  const [integrationLoading,setIntegrationLoading]=useState(false);
@@ -73,6 +86,22 @@ export function AutomationsPage({ onNavigate,onBackToLanding,onBroker }:{onNavig
  useEffect(()=>{setOneTimeToken('');setIntegrationMessage('');setSelectedCloudAutomationId('');setTelemetry(null);setTelemetryError('');setTelemetryState('loading');if(!user){setIntegrations([]);setCloudAutomations([]);setTelemetryState('unavailable');setTelemetryError('Sign in to view persisted automation activity.');return;}let current=true;setIntegrationLoading(true);void Promise.all([automationApi<AutomationIntegrationView[]>('/api/automation-integrations'),automationApi<CloudAutomationView[]>('/api/automation-integrations/automations')]).then(([data,cloud])=>{if(!current)return;setIntegrations(data);setCloudAutomations(cloud);setSelectedCloudAutomationId(previous=>cloud.some(item=>item.id===previous)?previous:cloud[0]?.id||'');const restored=cloud.map(item=>{const lifecycle=(item.lifecycleState||'CREATED').toUpperCase() as AutomationRule['lifecycle'];return migrateRule({id:item.id,name:item.name,enabled:isAutomationExecutionEnabled(lifecycle),mode:stateMode(lifecycle),lifecycle,triggerType:(item.triggerType||'price_condition') as AutomationTriggerType,logic:item.conditionLogic==='ANY'?'ANY':'ALL',conditions:Array.isArray(item.conditions)?item.conditions:[],actions:Array.isArray(item.actions)?item.actions:[],cooldownSeconds:Math.max(0,Number(item.cooldownSeconds)||0),maxRunsPerDay:Math.max(0,Number(item.maxRunsPerDay)||0),allowOrderExecution:item.allowOrderExecution,requireConfirmation:item.requireConfirmation,updatedAt:Date.parse(item.updatedAt)||Date.now()});});setRules(current=>{const cloudIds=new Set(restored.map(item=>item.id));const unsavedOrNotReturned=current.filter(item=>!cloudIds.has(item.id));return [...restored,...unsavedOrNotReturned];});}).catch(error=>{if(current)setIntegrationMessage(error instanceof Error?error.message:'Unable to load external automation state.')}).finally(()=>{if(current)setIntegrationLoading(false)});void automationApi<AutomationTelemetryView>('/api/automation-integrations/telemetry').then(value=>{if(current){setTelemetry(value);setTelemetryState('ready');setTelemetryError('')}}).catch(error=>{if(current){setTelemetry(null);setTelemetryState('unavailable');setTelemetryError(error instanceof Error?error.message:'Persisted automation telemetry is unavailable.')}});return()=>{current=false}},[user?.id]);
  const enabled=useMemo(()=>rules.filter(x=>x.enabled).length,[rules]);
  const patch=(p:Partial<AutomationRule>)=>{setRules(v=>v.map((x,i)=>i===selected?{...x,...p,updatedAt:Date.now()}:x));setDryRunResult(null);};
+ const addNestedGroup=(parentGroupId?:string)=>{
+  if(!rule)return;
+  const parentCondition=parentGroupId?rule.conditions.find(condition=>condition.groupPath?.some(segment=>segment.id===parentGroupId)):undefined;
+  const parentIndex=parentCondition?.groupPath?.findIndex(segment=>segment.id===parentGroupId)??-1;
+  const parentPath=parentIndex>=0?parentCondition!.groupPath!.slice(0,parentIndex+1):[];
+  const segment:AutomationConditionGroupPathSegment={id:'condition-group-'+Date.now()+'-'+nestedGroups.length,logic:'ALL'};
+  patch({conditions:[...rule.conditions,{field:'price',operator:'>',value:0,groupPath:[...parentPath,segment]}]});
+ };
+ const setNestedGroupLogic=(groupId:string,logic:'ALL'|'ANY')=>{
+  if(!rule)return;
+  patch({conditions:rule.conditions.map(condition=>({...condition,groupPath:condition.groupPath?.map(segment=>segment.id===groupId?{...segment,logic}:segment)}))});
+ };
+ const removeNestedGroup=(groupId:string)=>{
+  if(!rule)return;
+  patch({conditions:rule.conditions.map(condition=>({...condition,groupPath:condition.groupPath?.filter(segment=>segment.id!==groupId)}))});
+ };
  const transitions=(state:AutomationRule['lifecycle']):CoreSpiritAutomationLifecycleTransition[]=>{const all:CoreSpiritAutomationLifecycleTransition[]=['VALIDATE','ENTER_PAPER','ARM','ACTIVATE_LIVE','PAUSE','STOP','RESUME_ARMED','RESUME_PAPER'];return all.filter(t=>canTransitionAutomationLifecycle(state,t));};
  const transitionSelected=(transition:CoreSpiritAutomationLifecycleTransition)=>{if(!rule)return;try{const snapshot=transitionAutomationLifecycle({automationId:rule.id,state:rule.lifecycle,version:1,updatedAt:rule.updatedAt||Date.now(),history:rule.lifecycleHistory||[]},transition,'user','Automation Center transition');patch({lifecycle:snapshot.state,mode:stateMode(snapshot.state),enabled:isAutomationExecutionEnabled(snapshot.state),updatedAt:snapshot.updatedAt,lifecycleHistory:[...snapshot.history]});setLast(`Lifecycle: ${snapshot.state}`);}catch(e:any){setLast(e?.message||'Lifecycle transition rejected.');}};
  const add=()=>{const r={...starterPredictionRule(),id:`rule-${Date.now()}`,name:`Automation ${rules.length+1}`};setRules(v=>[...v,r]);setSelected(rules.length);}; const addPreset=(preset:AutomationRule)=>{const r={...preset,id:`${preset.id}-${Date.now()}`};setRules(v=>[...v,r]);setSelected(rules.length);};
@@ -124,6 +153,16 @@ export function AutomationsPage({ onNavigate,onBackToLanding,onBroker }:{onNavig
  </div>)}
  <p className="text-[9px] leading-4 text-[var(--tco-dim)]">Crossovers compare previous and current values and trigger only on confirmed bars. Choose Feature to compare EMA 9 against EMA 21 without recalculating each condition.</p>
  <button onClick={()=>patch({conditions:[...rule.conditions,{field:'price',operator:'>',value:0}]})} className="text-[9px] font-mono text-[#7c5cff]">+ ADD CONDITION</button>
+ <div className="mt-3 space-y-2 rounded-lg border border-[var(--tco-border)] bg-[var(--tco-surface-2)] p-3">
+  <div className="flex items-center justify-between gap-2"><div className="text-[9px] font-mono uppercase tracking-widest text-[var(--tco-dim)]">Nested condition groups</div><button onClick={()=>addNestedGroup()} className="text-[9px] font-mono text-[#7c5cff]">+ ADD GROUP</button></div>
+  {nestedGroups.length===0?<p className="text-[9px] leading-4 text-[var(--tco-dim)]">Group individual conditions to build nested ALL / ANY logic. The top-level rule logic combines root-level conditions and top-level groups.</p>:nestedGroups.map(group=><div key={group.key} style={{marginLeft:Math.min(group.depth,6)*12}} className="flex flex-wrap items-center gap-2 rounded-md border border-[var(--tco-border)] px-2 py-2">
+    <span className="text-[9px] font-mono text-[var(--tco-muted)]">{group.depth===0?'ROOT GROUP':'NESTED GROUP'} · {group.conditionCount} condition(s)</span>
+    <select aria-label={'Nested group logic '+group.id} value={group.logic} onChange={event=>setNestedGroupLogic(group.id,event.target.value as 'ALL'|'ANY')} className="premium-input !w-auto"><option value="ALL">ALL</option><option value="ANY">ANY</option></select>
+    <button onClick={()=>addNestedGroup(group.id)} className="text-[9px] font-mono text-[#7c5cff]">+ CHILD GROUP</button>
+    <button onClick={()=>removeNestedGroup(group.id)} className="text-[9px] font-mono text-[var(--tco-dim)]">UNGROUP</button>
+   </div>)}
+  <p className="text-[9px] leading-4 text-[var(--tco-dim)]">Each condition remains editable above. Group paths are saved inside the existing conditions array and evaluated recursively by the same automation engine; conflicting group definitions fail closed.</p>
+ </div>
  </div></section>
   <section><div className="mb-2 flex items-center justify-between gap-2 text-[9px] font-mono uppercase tracking-widest text-[var(--tco-dim)]"><span className="flex items-center gap-2"><ChevronRight className="w-4 h-4"/> Actions</span><button onClick={()=>patch({actions:[...rule.actions,{type:'NOTIFY',payload:{message:'Condition matched.'}}]})} className="text-[#7c5cff]">+ ADD ACTION</button></div>
    <div className="space-y-3">{rule.actions.map((a,i)=><div key={i} className="rounded-lg border border-[var(--tco-border)] bg-[var(--tco-surface-2)] p-3 space-y-2">
