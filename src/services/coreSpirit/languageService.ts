@@ -164,7 +164,7 @@ function allCompletions(): CoreSpiritCompletion[] {
       label:x.name,
       kind:'function' as const,
       availability:getCoreSpiritEditorAvailability(x.name),
-      detail:`${getCoreSpiritLibraryGroup(x.name)?.label ?? 'Advanced'} • ${x.returnType}${x.capability ? ` • ${x.capability}` : ''}`,
+      detail:`${coreSpiritAvailabilityLabel(getCoreSpiritEditorAvailability(x.name))} · ${getCoreSpiritLibraryGroup(x.name)?.label ?? 'Advanced'} • ${x.returnType}${x.capability ? ` • ${x.capability}` : ''}`,
       _rank: groupRank.get(getCoreSpiritLibraryGroup(x.name)?.id ?? 'data') ?? 99,
       _advanced: x.category === 'extension' && !getCoreSpiritLibraryGroup(x.name),
     }))
@@ -330,8 +330,16 @@ export function getCoreSpiritSignatureHelp(source:string,cursor=source.length):R
 export function getCoreSpiritHover(name: string): CoreSpiritHover | null {
   if (name === 'crossesAbove') return { label:'a crossesAbove b', detail:'readable WHEN operator', documentation:'Lowers to crossover(a, b) through the existing CoreSpirit surface-normalization path.' };
   if (name === 'crossesBelow') return { label:'a crossesBelow b', detail:'readable WHEN operator', documentation:'Lowers to crossunder(a, b) through the existing CoreSpirit surface-normalization path.' };
-  const builtin = CORE_SPIRIT_STDLIB.find(x => x.name === name);
-  if (builtin) return { label: getCoreSpiritSignature(name) || name, detail: builtin.capability ? `capability: ${builtin.capability}` : `returns ${builtin.returnType}`, documentation: builtin.pure ? 'Deterministic within the current bar/context.' : 'May depend on runtime state or host market data.' };
+  const namespace = name.includes('.') ? name.slice(0,name.indexOf('.')) : '';
+  const member = namespace ? getCoreSpiritLibraryEntry(namespace,name.slice(namespace.length+1)) : undefined;
+  const builtin = CORE_SPIRIT_STDLIB.find(x => x.name === (member?.canonicalBuiltin ?? name));
+  if (builtin) {
+    const availability=coreSpiritAvailabilityLabel(getCoreSpiritEditorAvailability(name));
+    return {label:getCoreSpiritSignature(name)||name,detail:availability+(builtin.capability?' · capability: '+builtin.capability:' · returns '+builtin.returnType),documentation:builtin.pure?'Deterministic within the current bar/context.':'May depend on runtime state or host market data.'};
+  }
+  if(member){
+    return {label:name,detail:coreSpiritAvailabilityLabel(getCoreSpiritEditorAvailability(name)),documentation:member.description};
+  }
   if (['open','high','low','close','volume','time'].includes(name)) return { label:name, detail:'built-in market series', documentation:'Current chart bar series value.' };
   const udt=getCoreSpiritUdtInfos('');
   if (udt.length) return { label:name, detail:'CoreSpirit user-defined type' };
