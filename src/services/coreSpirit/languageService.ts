@@ -10,8 +10,11 @@ import { CORE_SPIRIT_LIBRARY_ROOT_NAMESPACES, getCoreSpiritLibraryNamespaceEntri
 import { getPineFeatureEditorCompletions } from './pine/pineFeatureRegistry';
 import { CORE_SPIRIT_SURFACE_CAPABILITIES } from './languageConcepts';
 import { readCoreScriptEdition } from './languageEdition.js';
+import { CORE_SPIRIT_LANGUAGE_KEYWORDS } from './coreSpiritLanguageDefinition';
+import { getCoreSpiritEditorAvailability, coreSpiritAvailabilityLabel } from './coreSpiritFeatureRegistry';
+import { getCoreSpiritLibraryEntry } from './standardLibraryNamespaces';
 
-export type CoreSpiritCompletion = { label: string; kind: 'function'|'keyword'|'series'|'visual'|'data'|'type'|'property'; detail: string; insertText?: string };
+export type CoreSpiritCompletion = { label: string; kind: 'function'|'keyword'|'series'|'visual'|'data'|'type'|'property'; detail: string; insertText?: string; availability?:string };
 export type CoreSpiritTypeInfo = { name:string; type:string; detail:string };
 export type CoreSpiritUdtInfo = { name:string; fields:Array<{name:string;type:string;detail:string}> };
 export type CoreSpiritEditorDiagnostic = { message: string; line: number; column: number; severity: 'error'|'warning' };
@@ -36,18 +39,21 @@ const CORE_SWITCH_COMPLETIONS: CoreSpiritCompletion[] = [
   {label:'case',kind:'keyword',detail:'native CoreSpirit switch arm • case pattern => expression'},
   {label:'default',kind:'keyword',detail:'native CoreSpirit switch fallback • required until enum exhaustiveness is available'},
 ];
-const KEYWORDS: CoreSpiritCompletion[] = [
-  { label: 'let', kind: 'keyword', detail: 'LET • declare a value/series' },
-  { label: 'if', kind: 'keyword', detail: 'WHEN • conditional block' },
-  { label: 'when', kind: 'keyword', detail: 'WHEN • conditional/event block' },
-  { label: 'show', kind: 'keyword', detail: 'SHOW • project values into a visual area' },
-  { label: 'model', kind: 'keyword', detail: 'MODEL • declare a host-bound model artifact' },
-  { label: 'automate', kind: 'keyword', detail: 'AUTOMATE • declare an event-to-intent flow' },
-  { label: 'order', kind: 'keyword', detail: 'AUTOMATE • declare one universal order intent' },
-  { label: 'requires', kind: 'keyword', detail: 'SYSTEM • declare host capabilities required by this script' },
-  { label: 'true', kind: 'keyword', detail: 'boolean literal' },
-  { label: 'false', kind: 'keyword', detail: 'boolean literal' },
-];
+const KEYWORD_DETAILS:Readonly<Record<string,string>>=Object.freeze({
+  let:'declare a value or series binding',const:'declare an immutable binding',if:'conditional block',else:'alternate conditional branch',
+  when:'readable conditional/event block; lowers into the shared conditional AST',show:'project a value or signal through the shared Vela output ABI',
+  model:'declare a host-bound model artifact',automate:'declare a host-routed event-to-intent flow',order:'declare broker-neutral order intent',
+  requires:'declare required host capabilities',data:'declare market/context data',input:'legacy input surface; typed host settings remain restricted',
+  fn:'declare a typed pure function',return:'return the function result',type:'declare a user-defined record type',enum:'declare value-only enum members',
+  import:'import a registered standard-library namespace',from:'select the registered import source',as:'alias an imported name',
+  on:'subscribe to a named host event',while:'bounded while loop (edition 1.2)',for:'bounded collection iteration (edition 1.2)',
+  in:'collection iteration separator',break:'exit the innermost loop',continue:'continue the innermost loop',
+  switch:'lazy subject-based expression (edition 1.2)',case:'switch case arm',default:'required switch fallback until enum exhaustiveness is available',
+  true:'boolean literal',false:'boolean literal',null:'missing-value literal',and:'boolean conjunction',or:'boolean disjunction',
+  crossesAbove:'readable crossing operator; lowers to crossover()',crossesBelow:'readable crossing operator; lowers to crossunder()',
+  edition:'select the source edition before compiler normalization',signal:'emit a deterministic signal fact',plot:'compatibility output form',
+});
+const KEYWORDS:CoreSpiritCompletion[]=CORE_SPIRIT_LANGUAGE_KEYWORDS.map(label=>({label,kind:'keyword' as const,detail:KEYWORD_DETAILS[label]??'CoreSpirit language keyword'}));
 const TEMPORAL_TYPES: CoreSpiritCompletion[] = [
   {label:'scalar<float>',kind:'type',detail:'explicit scalar numeric type'},
   {label:'series<T>',kind:'type',detail:'typed historical/vector data'},
@@ -78,7 +84,7 @@ const UI_ROOT: CoreSpiritCompletion[] = [{ label:'ui', kind:'property', detail:'
 const WORKSPACE_ROOTS: CoreSpiritCompletion[] = [
   { label:'app', kind:'property', detail:'declarative trading workspace namespace' },
 ];
-const STANDARD_LIBRARY_ROOTS: CoreSpiritCompletion[] = CORE_SPIRIT_LIBRARY_ROOT_NAMESPACES.map(label => ({ label, kind:'property' as const, detail:'CoreSpirit standard-library namespace' }));
+const STANDARD_LIBRARY_ROOTS: CoreSpiritCompletion[] = CORE_SPIRIT_LIBRARY_ROOT_NAMESPACES.map(label => ({ label, kind:'property' as const, availability:getCoreSpiritEditorAvailability(label), detail:coreSpiritAvailabilityLabel(getCoreSpiritEditorAvailability(label))+' · CoreSpirit standard-library namespace' }));
 const UI_PANEL_MEMBERS: CoreSpiritCompletion[] = [
   {label:'number',kind:'property',detail:'panel.number(label, value, action?)'},
   {label:'button',kind:'property',detail:'panel.button(label, action?)'},
@@ -157,6 +163,7 @@ function allCompletions(): CoreSpiritCompletion[] {
     .map(x => ({
       label:x.name,
       kind:'function' as const,
+      availability:getCoreSpiritEditorAvailability(x.name),
       detail:`${getCoreSpiritLibraryGroup(x.name)?.label ?? 'Advanced'} • ${x.returnType}${x.capability ? ` • ${x.capability}` : ''}`,
       _rank: groupRank.get(getCoreSpiritLibraryGroup(x.name)?.id ?? 'data') ?? 99,
       _advanced: x.category === 'extension' && !getCoreSpiritLibraryGroup(x.name),
@@ -166,7 +173,8 @@ function allCompletions(): CoreSpiritCompletion[] {
   const advancedVisuals = [...hiddenImplementationVisuals].map(name => ({
     label:name,
     kind:'visual' as const,
-    detail:'advanced/compatibility visual API • SHOW is the primary surface',
+    availability:getCoreSpiritEditorAvailability(name),
+    detail:coreSpiritAvailabilityLabel(getCoreSpiritEditorAvailability(name))+' · advanced/compatibility visual API • SHOW is the primary surface',
   }));
   return [...READABLE_OPERATORS, ...KEYWORDS, ...TEMPORAL_TYPES, ...SAFETY_ANNOTATIONS, ...SERIES, ...SYSTEM_CAPABILITIES, ...UI_ROOT, ...WORKSPACE_ROOTS, ...STANDARD_LIBRARY_ROOTS, ...DATA, ...functions, ...advancedVisuals];
 }
@@ -199,7 +207,8 @@ export function getCoreSpiritCompletions(prefix = '', context: Partial<CoreSpiri
       const members = getCoreSpiritLibraryNamespaceEntries(target as any).map(entry => ({
         label:entry.member,
         kind:'function' as const,
-        detail:`${entry.qualifiedName} • ${entry.status}${entry.canonicalBuiltin ? ` → ${entry.canonicalBuiltin}` : entry.componentId ? ` → ${entry.componentId}` : ''}`,
+        availability:getCoreSpiritEditorAvailability(entry.qualifiedName),
+        detail:coreSpiritAvailabilityLabel(getCoreSpiritEditorAvailability(entry.qualifiedName))+' · '+entry.description+(entry.canonicalBuiltin?' → '+entry.canonicalBuiltin:entry.componentId?' → '+entry.componentId:''),
       }));
       return members.filter(x=>!needle||x.label.toLowerCase().startsWith(needle));
     }
@@ -278,14 +287,44 @@ export function diagnoseCoreSpiritSource(source: string): CoreSpiritEditorDiagno
   }));
 }
 
-export function getCoreSpiritSignature(name: string): string | null {
-  const builtin = CORE_SPIRIT_STDLIB.find(x => x.name === name);
-  if (!builtin) return null;
-  const max = builtin.maxArgs == null ? '…' : String(builtin.maxArgs);
-  return `${name}(${builtin.minArgs}${builtin.maxArgs == null || builtin.maxArgs !== builtin.minArgs ? `..${max}` : ''}) → ${builtin.returnType}`;
+export function getCoreSpiritSignature(name:string):string|null {
+  const qualified=name.split('.');
+  const entry=qualified.length===2?getCoreSpiritLibraryEntry(qualified[0],qualified[1]):undefined;
+  if(entry?.status==='catalog')return null;
+  const canonicalName=entry?.canonicalBuiltin??name;
+  const builtin=CORE_SPIRIT_STDLIB.find(item=>item.name===canonicalName);
+  if(!builtin)return null;
+  const min=builtin.minArgs,max=builtin.maxArgs??builtin.minArgs;
+  const parameters=Array.from({length:max},(_,index)=>'arg'+(index+1)+(index+1>min?'?':''));
+  return name+'('+parameters.join(', ')+') → '+builtin.returnType;
 }
 
-
+/** Find the innermost registered function call and the active argument at a cursor. */
+export function getCoreSpiritSignatureHelp(source:string,cursor=source.length):Readonly<{label:string;documentation:string;parameters:readonly string[];activeParameter:number}>|null {
+  const limit=Math.max(0,Math.min(source.length,cursor));
+  const stack:Array<{callee:string;activeParameter:number}>=[];
+  let quote:'"'|"'"|null=null,escaped=false,lineComment=false,blockComment=false;
+  for(let index=0;index<limit;index+=1){
+    const ch=source[index]!,next=source[index+1];
+    if(lineComment){if(ch==='\n')lineComment=false;continue;}
+    if(blockComment){if(ch==='*'&&next==='/'){blockComment=false;index+=1;}continue;}
+    if(quote){if(escaped){escaped=false;continue;}if(ch==='\\'){escaped=true;continue;}if(ch===quote)quote=null;continue;}
+    if(ch==='/'&&next==='/'){lineComment=true;index+=1;continue;}
+    if(ch==='/'&&next==='*'){blockComment=true;index+=1;continue;}
+    if(ch==='"'||ch==="'"){quote=ch;continue;}
+    if(ch==='('){
+      const prefix=source.slice(0,index);
+      const match=prefix.match(/([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\s*$/);
+      stack.push({callee:match?.[1]??'',activeParameter:0});
+    }else if(ch===')'){stack.pop();}
+    else if(ch===','&&stack.length){stack[stack.length-1]!.activeParameter+=1;}
+  }
+  const active=stack.at(-1);if(!active?.callee)return null;
+  const label=getCoreSpiritSignature(active.callee);if(!label)return null;
+  const text=label.slice(label.indexOf('(')+1,label.lastIndexOf(')')).trim();
+  const parameters=text?text.split(',').map(item=>item.trim()):[];if(!parameters.length)return null;
+  return {label,documentation:'Registered CoreSpirit standard-library signature. Runtime support and host requirements are shown separately in completion and feature maturity.',parameters,activeParameter:Math.min(active.activeParameter,parameters.length-1)};
+}
 export function getCoreSpiritHover(name: string): CoreSpiritHover | null {
   if (name === 'crossesAbove') return { label:'a crossesAbove b', detail:'readable WHEN operator', documentation:'Lowers to crossover(a, b) through the existing CoreSpirit surface-normalization path.' };
   if (name === 'crossesBelow') return { label:'a crossesBelow b', detail:'readable WHEN operator', documentation:'Lowers to crossunder(a, b) through the existing CoreSpirit surface-normalization path.' };
@@ -303,7 +342,7 @@ export function getCoreSpiritSemanticTokens(source: string): CoreSpiritSemanticT
   lines.forEach((line,lineIndex)=>{
     const comment=line.indexOf('//'); if(comment>=0) out.push({line:lineIndex,column:comment,length:line.length-comment,token:'comment'});
     const re=/@(?:causal|noncausal|futureDependent|repainting|realtimeSafe|lookahead)|\b(?:let|if|else|true|false|on)\b|\b(?:open|high|low|close|volume|time)\b|\b(?:[A-Za-z_][A-Za-z0-9_]*)\b|\b(?:\d+(?:\.\d+)?)\b|"(?:[^"\\]|\\.)*"/g;
-    let m:RegExpExecArray|null; while((m=re.exec(line))){ const text=m[0]; if(comment>=0 && m.index>=comment) break; let token:'keyword'|'function'|'series'|'number'|'string'|'identifier'='identifier'; if(/^@/.test(text) || /^(let|if|else|true|false|when|show|model|automate|on|crossesAbove|crossesBelow)$/.test(text)) token='keyword'; else if(/^(open|high|low|close|volume|time)$/.test(text)) token='series'; else if(/^\d/.test(text)) token='number'; else if(/^"/.test(text)) token='string'; else if(/\s*\(/.test(line.slice(m.index+text.length))) token='function'; out.push({line:lineIndex,column:m.index,length:text.length,token}); }
+    let m:RegExpExecArray|null; while((m=re.exec(line))){ const text=m[0]; if(comment>=0 && m.index>=comment) break; let token:'keyword'|'function'|'series'|'number'|'string'|'identifier'='identifier'; if(/^@/.test(text) || (CORE_SPIRIT_LANGUAGE_KEYWORDS as readonly string[]).includes(text)) token='keyword'; else if(/^(open|high|low|close|volume|time)$/.test(text)) token='series'; else if(/^\d/.test(text)) token='number'; else if(/^"/.test(text)) token='string'; else if(/\s*\(/.test(line.slice(m.index+text.length))) token='function'; out.push({line:lineIndex,column:m.index,length:text.length,token}); }
   });
   return out;
 }
