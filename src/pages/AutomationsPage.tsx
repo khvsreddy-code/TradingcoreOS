@@ -114,14 +114,20 @@ export function AutomationsPage({ onNavigate,onBackToLanding,onBroker }:{onNavig
  const transitions=(state:AutomationRule['lifecycle']):CoreSpiritAutomationLifecycleTransition[]=>{const all:CoreSpiritAutomationLifecycleTransition[]=['VALIDATE','ENTER_PAPER','ARM','ACTIVATE_LIVE','PAUSE','STOP','RESUME_ARMED','RESUME_PAPER'];return all.filter(t=>canTransitionAutomationLifecycle(state,t));};
  const transitionSelected=(transition:CoreSpiritAutomationLifecycleTransition)=>{if(!rule)return;try{const snapshot=transitionAutomationLifecycle({automationId:rule.id,state:rule.lifecycle,version:1,updatedAt:rule.updatedAt||Date.now(),history:rule.lifecycleHistory||[]},transition,'user','Automation Center transition');patch({lifecycle:snapshot.state,mode:stateMode(snapshot.state),enabled:isAutomationExecutionEnabled(snapshot.state),updatedAt:snapshot.updatedAt,lifecycleHistory:[...snapshot.history]});setLast(`Lifecycle: ${snapshot.state}`);}catch(e:any){setLast(e?.message||'Lifecycle transition rejected.');}};
  const add=()=>{const r={...starterPredictionRule(),id:`rule-${Date.now()}`,name:`Automation ${rules.length+1}`};setRules(v=>[...v,r]);setSelected(rules.length);};
- useEffect(()=>{
-  let requested=false;
-  try{requested=sessionStorage.getItem('tradingcore:palette:create-automation:v1')==='1';if(requested)sessionStorage.removeItem('tradingcore:palette:create-automation:v1');}catch{}
-  if(!requested)return;
-  const created={...starterPredictionRule(),id:'rule-'+Date.now()+'-palette',name:'Automation '+(rules.length+1)};
-  setPendingPaletteRuleId(created.id);
-  setRules(current=>[...current,created]);
+ const createPaletteRule=()=>{
+  const id='rule-'+Date.now()+'-palette';
+  setPendingPaletteRuleId(id);
+  setRules(current=>[...current,{...starterPredictionRule(),id,name:'Automation '+(current.length+1)}]);
   setLast('New automation rule created. Configure its trigger, conditions and actions, then save it.');
+ };
+ useEffect(()=>{
+  const onCreate=()=>createPaletteRule();
+  window.addEventListener('tco:automations:create',onCreate);
+  try{
+    const requested=sessionStorage.getItem('tradingcore:palette:create-automation:v1')==='1';
+    if(requested){sessionStorage.removeItem('tradingcore:palette:create-automation:v1');createPaletteRule();}
+  }catch{}
+  return ()=>window.removeEventListener('tco:automations:create',onCreate);
  },[]);
  useEffect(()=>{
   if(!pendingPaletteRuleId||integrationLoading)return;

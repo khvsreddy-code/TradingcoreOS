@@ -12,6 +12,9 @@ for(const route of ["'/dashboard'","'/live'","'/indicators'","'/corespirit'","'/
 assert.ok(palette.includes('SYMBOL')&&palette.includes('openSymbol'),'full exchange-qualified symbols open from the palette');
 assert.ok(palette.includes('tradingcore:palette:pending-layout:v1')&&live.includes('tradingcore:palette:pending-layout:v1'),'layout requests survive the lazy route transition');
 assert.ok(palette.includes('tradingcore:palette:open-indicators:v1')&&live.includes('tradingcore:palette:open-indicators:v1'),'indicator requests survive the lazy route transition');
-assert.ok(palette.includes('tradingcore:palette:create-automation:v1')&&read('./pages/AutomationsPage.tsx').includes('pendingPaletteRuleId'),'create automation opens and selects a fresh rule');
+assert.ok(palette.includes('tradingcore:palette:create-automation:v1')&&palette.includes('tco:automations:create')&&read('./pages/AutomationsPage.tsx').includes('tco:automations:create'),'create automation works whether the route is already mounted or must be opened');
+assert.ok(palette.includes("document.activeElement===first")&&palette.includes("document.activeElement===last"),'keyboard focus is trapped inside the modal');
+assert.ok(palette.includes('previouslyFocused.focus()'),'focus returns to the command-palette opener when dismissed');
+assert.ok(palette.includes("tco:open-indicator-library"),'indicator library opens immediately when Trade is already mounted');
 assert.ok(app.includes('<WorkspaceCommandPalette'),'palette is mounted for live and module workspace shells');
 console.log('WORKSPACE_COMMAND_PALETTE_CONTRACT_OK');
