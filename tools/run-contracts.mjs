@@ -235,6 +235,7 @@ const contracts = [
   ['external-automation-trading', ['src/externalAutomationTradingContract.test.mjs', false]],
   ['automation-engine-regressions', ['src/services/automationEngineRegression.test.ts', true]],
   ['automation-evaluator-dry-run', ['src/services/automationEngineDryRunContract.test.mjs', true]],
+  ['automation-trigger-routing', ['src/services/automationTriggerContract.test.mjs', true]],
   ['corescript-automation-prediction-history', ['src/coreScriptAutomationPredictionHistoryContract.test.mjs', false]],
   ['fyers-multi-class-domain-events', ['src/fyersMultiClassDomainEventsContract.test.mjs', true]],
   ['vela-advanced-drawing-family-lazy', ['src/velaAdvancedDrawingFamilyLazyContract.test.mjs', true]],
