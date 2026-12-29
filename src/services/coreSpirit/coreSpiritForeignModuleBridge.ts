@@ -79,11 +79,15 @@ function assertForeignModulePolicy(manifest:CoreSpiritModuleManifest):void {
   }
 }
 
+export type CoreSpiritForeignModuleHostBudget=Readonly<{exportName?:string;maxSteps:number;maxInputBytes?:number}>;
+
 export function buildCoreSpiritPolyglotManifest(
   manifest:CoreSpiritModuleManifest,
-  exportName='main',
+  budget:CoreSpiritForeignModuleHostBudget,
 ):CoreSpiritPolyglotModuleManifest {
   assertForeignModulePolicy(manifest);
+  const exportName=budget.exportName??'main';
+  if(!Number.isSafeInteger(budget.maxSteps)||budget.maxSteps<1||budget.maxSteps>100_000_000)throw new Error('Foreign runtime maxSteps must be an explicit positive host budget within Polyglot v1 policy.');
   if(!/^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/.test(exportName))throw new Error('Foreign module export name is invalid.');
   const language=LANGUAGE_MAP[manifest.language as keyof typeof LANGUAGE_MAP];
   if(!language)throw new Error('Foreign module language has no Polyglot v1 transport mapping.');
@@ -95,6 +99,7 @@ export function buildCoreSpiritPolyglotManifest(
     throw new Error('Polyglot v1 requires 1–64 input and output fields.');
   }
   const maxBytes=Math.min(8*1024*1024,manifest.resources.maxOutputBytes);
+  const maxInputBytes=budget.maxInputBytes??maxBytes;
   const result:CoreSpiritPolyglotModuleManifest={
     abiVersion:1,
     moduleId:manifest.moduleId,
@@ -108,10 +113,10 @@ export function buildCoreSpiritPolyglotManifest(
     dependencies:Object.freeze(manifest.dependencies.map(item=>Object.freeze({...item}))),
     inputs:Object.freeze(inputs),
     outputs:Object.freeze(outputs),
-    maxInputBytes:maxBytes,
+    maxInputBytes,
     maxOutputBytes:maxBytes,
     maxMemoryBytes:manifest.resources.memoryBudgetBytes,
-    maxSteps:Math.min(100_000_000,manifest.resources.maxCalls),
+    maxSteps:budget.maxSteps,
     maxLatencyMs:manifest.resources.timeoutMs,
   };
   validateCoreSpiritPolyglotManifest(result);
@@ -215,8 +220,10 @@ export function registerCoreSpiritForeignModule(args:Readonly<{
   manifest:CoreSpiritModuleManifest;
   host:CoreSpiritPolyglotHost;
   exportName?:string;
+  maxSteps:number;
+  maxInputBytes?:number;
 }>):CoreSpiritForeignModuleRegistration {
-  const polyglot=buildCoreSpiritPolyglotManifest(args.manifest,args.exportName??'main');
+  const polyglot=buildCoreSpiritPolyglotManifest(args.manifest,{exportName:args.exportName??'main',maxSteps:args.maxSteps,maxInputBytes:args.maxInputBytes});
   if(args.moduleRegistry.list().some(item=>item.moduleId===args.manifest.moduleId&&item.artifactHash===args.manifest.artifactHash)){
     throw new Error('Canonical CoreSpirit module artifact is already registered.');
   }

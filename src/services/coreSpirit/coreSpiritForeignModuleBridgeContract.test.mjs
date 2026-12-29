@@ -19,11 +19,12 @@ const manifest={
 assert.deepEqual(coreSpiritForeignTensorSpec('number'),{dtype:'f64',shape:[]});
 assert.deepEqual(coreSpiritForeignTensorSpec('tensor<number>[2, 3]'),{dtype:'f64',shape:[2,3]});
 assert.throws(()=>coreSpiritForeignTensorSpec('series<number>'),/fixed-shape tensor/);
-const polyglot=buildCoreSpiritPolyglotManifest(manifest,'predict');
+const polyglot=buildCoreSpiritPolyglotManifest(manifest,{exportName:'predict',maxSteps:250000});
 assert.equal(polyglot.language,'python');
 assert.equal(polyglot.transport,'host');
 assert.equal(polyglot.version,hash);
 assert.equal(polyglot.maxLatencyMs,2000);
+assert.equal(polyglot.maxSteps,250000);
 assert.equal(polyglot.inputs.features.dtype,'f64');
 assert.deepEqual(polyglot.inputs.features.shape,[3]);
 
@@ -39,7 +40,7 @@ const host={
     return {outputs,checksum:coreSpiritPolyglotResponseChecksum(received,request,outputs)};
   },
 };
-registerCoreSpiritForeignModule({moduleRegistry,polyglotRegistry,manifest,host,exportName:'predict'});
+registerCoreSpiritForeignModule({moduleRegistry,polyglotRegistry,manifest,host,exportName:'predict',maxSteps:250000});
 assert.equal(moduleRegistry.list().length,1);
 assert.equal(polyglotRegistry.list().length,1);
 const registered=moduleRegistry.get(manifest.moduleId,manifest.artifactHash);
@@ -57,7 +58,8 @@ assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,language:'corescr
 assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,transport:'native-rpc'}),/does not match/);
 assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,inputSchema:{optional:{type:'number',required:false}}}),/optional input/);
 assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,inputSchema:{dynamic:{type:'series<number>',required:true}}}),/fixed-shape tensor/);
-assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,resources:{...resources,timeoutMs:31000}}),/resource limit/);
+assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,resources:{...resources,timeoutMs:31000}},{maxSteps:250000}),/resource limit/);
+assert.throws(()=>buildCoreSpiritPolyglotManifest(manifest,{maxSteps:0}),/explicit positive host budget/);
 assert.equal(moduleRegistry.list()[0]?.language,'python');
 assert.equal(sha256HexSync('known'),sha256HexSync('known'));
 console.log('CORESPIRIT_CANONICAL_FOREIGN_MODULE_BRIDGE_OK');

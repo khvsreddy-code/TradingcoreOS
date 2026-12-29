@@ -28,7 +28,7 @@ A compatibility registry is not proof that a host runtime is installed, deployed
 
 `coreSpiritPolicy.ts` owns versioned capability maps and resource ceilings. `sandboxPolicy.ts` and `capabilitySandbox.ts` retain their public APIs but project values from the authority. `coreSpiritModuleSystem.ts` uses its module ceilings, and `coreSpiritExecutionGovernor.ts` rejects limits that exceed them. Do not add independent maps or limits to compatibility modules.
 
-`coreSpiritForeignModuleBridge.ts` is the host-side adapter from canonical compute/prediction/research manifests into the versioned Polyglot tensor ABI. It checks workload, exact runtime pin, deterministic/stateless restrictions, fixed-shape schemas and a no-side-effects capability allow-list before dual registration. Results are returned as named scalar or row-major tensor values. It does not install or provision a remote host and does not make the proposed `@!` source block executable.
+`coreSpiritForeignModuleBridge.ts` is the host-side adapter from canonical compute/prediction/research manifests into the versioned Polyglot tensor ABI. It checks workload, exact runtime pin, deterministic/stateless restrictions, fixed-shape schemas and a no-side-effects capability allow-list before dual registration. Results are returned as named scalar or row-major tensor values. The host must supply its `maxSteps` compute budget explicitly; it is not inferred from canonical `maxCalls`, because those are different units. Input and output payload limits share a conservative byte budget unless the host supplies a lower input limit. The bridge does not install or provision a remote host and does not make the proposed `@!` source block executable.
 
 ## Maturity and release language
 
