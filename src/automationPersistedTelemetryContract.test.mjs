@@ -30,6 +30,8 @@ assert.ok(page.includes('PERSISTED EXECUTION ACTIVITY'));
 
 assert.ok(page.includes('Nested condition groups'),'visual builder exposes nested groups');
 assert.ok(page.includes('const addNestedGroup='),'nested groups can be created');
+assert.ok(page.includes('const addGroupedCondition='),'conditions can be added to an existing group');
+assert.ok(page.includes('+ CONDITION</button>'),'visual editor exposes sibling condition creation inside a group');
 assert.ok(page.includes('const setNestedGroupLogic='),'each group exposes ALL/ANY logic');
 assert.ok(page.includes('const removeNestedGroup='),'groups can be removed without a separate evaluator');
 assert.ok(page.includes('groupPath'),'nested group membership is persisted with condition records');
