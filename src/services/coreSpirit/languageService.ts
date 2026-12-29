@@ -323,8 +323,8 @@ export function getCoreSpiritAvailabilityDiagnostics(source:string):CoreSpiritEd
     while((match=matcher.exec(executableText))){
       const index=match.index+match[1]!.length;
       const prefix=source.slice(0,index);
-      const line=prefix.split('\\n').length;
-      const column=index-(prefix.lastIndexOf('\\n')+1)+1;
+      const line=prefix.split('\n').length;
+      const column=index-(prefix.lastIndexOf('\n')+1)+1;
       const availability=feature.availability;
       const message=availability==='requires_host_capability'
         ?feature.label+' requires a configured host capability for this execution target.'
@@ -499,7 +499,7 @@ export function getCoreSpiritEditorPreviewSnapshot(source:string,prefix=''):Core
 export function getCoreSpiritEditorSnapshot(source: string, prefix=''): CoreSpiritEditorSnapshot {
   const context=getCoreSpiritCompletionContext(source, source.length);
   const key=`${source}\u0000${prefix}\u0000${context.mode}`; const cached=SNAPSHOT_CACHE.get(key); if(cached) return cached;
-  const snapshot={diagnostics:diagnoseCoreSpiritSource(source),completions:getCoreSpiritCompletions(prefix || context.prefix, {...context,cursor:source.length}, source),formatted:formatCoreSpiritSource(source),tokens:getCoreSpiritSemanticTokens(source),definitions:getCoreSpiritDefinitions(source),folds:getCoreSpiritFoldingRanges(source)};
+  const snapshot={diagnostics:[...diagnoseCoreSpiritSource(source),...getCoreSpiritAvailabilityDiagnostics(source)],completions:getCoreSpiritCompletions(prefix || context.prefix, {...context,cursor:source.length}, source),formatted:formatCoreSpiritSource(source),tokens:getCoreSpiritSemanticTokens(source),definitions:getCoreSpiritDefinitions(source),folds:getCoreSpiritFoldingRanges(source)};
   SNAPSHOT_CACHE.set(key,snapshot); if(SNAPSHOT_CACHE.size>200) SNAPSHOT_CACHE.delete(SNAPSHOT_CACHE.keys().next().value as string);
   return snapshot;
 }

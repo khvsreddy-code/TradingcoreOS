@@ -112,6 +112,7 @@ const contracts = [
   ['corespirit-native-language-surface', ['src/services/coreSpirit/nativeLanguageSurfaceContract.test.mjs', true]],
   ['corespirit-language-evidence', ['src/services/coreSpirit/coreSpiritLanguageEvidenceContract.test.mjs', true]],
   ['corespirit-feature-registry-signature-help', ['src/services/coreSpirit/coreSpiritFeatureRegistryContract.test.mjs', true]],
+  ['corespirit-feature-availability-diagnostics', ['src/services/coreSpirit/coreSpiritAvailabilityDiagnosticsContract.test.mjs', true]],
   ['corespirit-final-language-design', ['src/services/coreSpirit/coreSpiritFinalLanguageDesignContract.test.mjs', true]],
   ['corescript-progressive-unified-language', ['src/coreScriptProgressiveLanguageContract.test.mjs', true]],
   ['architecture-consolidation', ['src/architectureConsolidationGuard.test.mjs', false]],
