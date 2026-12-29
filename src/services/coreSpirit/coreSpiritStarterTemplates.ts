@@ -20,8 +20,15 @@ export const CORE_SPIRIT_LEVEL_STARTERS:Readonly<Record<CoreSpiritAuthoringLevel
   beginner:CORE_SPIRIT_BEGINNER_STARTER,
   trader:`edition@1.2
 
+strategy "NIFTY Relative Strength":
+    initialCapital = 100000
+    commission = 0.05
+    slippage = 2
+    processOrdersOnClose = true
+    pyramiding = 0
+
 data nifty = market("NSE:NIFTY50", "5m")
-data bank = market("NSE:BANKNIFTY", "15m")
+data bank = market("NSE:BANKNIFTY", "5m")
 
 let trend = ta.ema(nifty.close, 50)
 let strength = ta.rsi(nifty.close, 14)
@@ -31,6 +38,24 @@ when trend > trend[1] and strength > 55 and relative > relative[20]:
     signal("LONG")
 
 show line(trend)`,
+  quant:`edition@1.2
+
+let returns = log(close / close[1])
+let z = stats.zscore(returns, 100)
+let beta = stats.beta(returns, market("NSE:NIFTY50").returns, 252)
+
+model alpha {
+    inputs: returns, z, beta
+    predict: forward_return(20)
+}
+
+let prediction: prediction<float> = alpha.predict()
+let confidence: probability = alpha.probability()
+
+show line(prediction)
+
+when confidence > 0.70:
+    signal("LONG")`,
   quant:`edition@1.2
 
 let returns = log(close / close[1])
@@ -69,7 +94,7 @@ requires automation
 
 on signal("LONG") {
     if (risk.allowed()) {
-        automation.notify("High-confidence bullish regime")
+        automation.notify("High-confidence bullish regime", "ops")
         automation.route("execution.long")
     }
 }`,
