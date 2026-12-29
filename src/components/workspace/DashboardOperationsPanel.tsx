@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Activity, AlertTriangle, Bot, Clock3, Radio, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, Bot, Radio, ShieldAlert } from 'lucide-react';
 import { Panel } from './WorkspaceModuleShell';
 import { getSupabaseClient } from '../../services/auth/supabaseClient';
 import type { CoreSpiritLifecycleEvent } from '../../services/coreSpirit/coreSpiritExecutionLifecycle';

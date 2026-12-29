@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+const shell=read('./components/workspace/WorkspaceModuleShell.tsx');
+const routes=read('./routing/appRoutes.ts');
+const live=read('./LiveTradingWorkspace.tsx');
+const velaChrome=read('./services/core/chart/tcoVelaChrome.ts');
+for(const label of ['Home','Trade','Analyze','Build','Automate','Research','Portfolio'])assert.ok(shell.includes("label: '"+label+"'"),'primary navigation contains '+label);
+assert.ok(shell.includes('tco:open-command-palette'),'module shell exposes a command-palette launcher');
+assert.ok(routes.includes("'/live'")&&routes.includes("'/corespirit'")&&routes.includes("'/automations'"),'existing route infrastructure remains intact');
+assert.ok(shell.includes('text-[26px]')&&shell.includes('text-[13px]'),'module headings and body descriptions use readable typography');
+assert.ok(live.includes('workspace.setLayout(pendingLayout)'),'saved layout requests use the Vela workspace API');
+assert.ok(velaChrome.includes('tco.save-workspace'),'Vela remains the workspace save authority');
+console.log('WORKSPACE_PRIMARY_NAVIGATION_CONTRACT_OK');

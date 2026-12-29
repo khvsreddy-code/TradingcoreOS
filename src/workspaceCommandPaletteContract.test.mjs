@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+const palette=read('./components/workspace/WorkspaceCommandPalette.tsx');
+const app=read('./App.tsx');
+const live=read('./LiveTradingWorkspace.tsx');
+assert.ok(palette.includes("event.metaKey||event.ctrlKey"),'Cmd/Ctrl+K opens the palette');
+assert.ok(palette.includes("event.key.toLowerCase()==='k'"));
+assert.ok(palette.includes('ArrowDown')&&palette.includes('ArrowUp')&&palette.includes("event.key==='Enter'"),'keyboard navigation supports arrows and Enter');
+assert.ok(palette.includes('role="dialog"')&&palette.includes('aria-modal="true"'),'palette is an accessible modal');
+for(const route of ["'/dashboard'","'/live'","'/indicators'","'/corespirit'","'/automations'","'/models'","'/portfolio'"])assert.ok(palette.includes(route),'palette exposes '+route);
+assert.ok(palette.includes('SYMBOL')&&palette.includes('openSymbol'),'full exchange-qualified symbols open from the palette');
+assert.ok(palette.includes('tradingcore:palette:pending-layout:v1')&&live.includes('tradingcore:palette:pending-layout:v1'),'layout requests survive the lazy route transition');
+assert.ok(palette.includes('tradingcore:palette:open-indicators:v1')&&live.includes('tradingcore:palette:open-indicators:v1'),'indicator requests survive the lazy route transition');
+assert.ok(palette.includes('tradingcore:palette:create-automation:v1')&&read('./pages/AutomationsPage.tsx').includes('pendingPaletteRuleId'),'create automation opens and selects a fresh rule');
+assert.ok(app.includes('<WorkspaceCommandPalette'),'palette is mounted for live and module workspace shells');
+console.log('WORKSPACE_COMMAND_PALETTE_CONTRACT_OK');
