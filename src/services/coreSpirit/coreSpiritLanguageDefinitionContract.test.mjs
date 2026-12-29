@@ -452,6 +452,9 @@ const expectedFeatureStatuses = {
   'prediction-output-statements':'planned',
   'strategy-position-actions':'partial',
   'operator-overloading':'deferred',
+  'foreign-module-block-syntax':'planned',
+  'python-arbitrary-user-code':'planned',
+  'foreign-module-results':'partial',
 };
 assert.deepEqual(
   Object.fromEntries(CORE_SPIRIT_LANGUAGE_FEATURES.map(feature=>[feature.id,feature.status])),

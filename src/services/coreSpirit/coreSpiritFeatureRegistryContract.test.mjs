@@ -13,7 +13,7 @@ assert.equal(getCoreSpiritEditorAvailability('ta.macd'),'planned','catalog-only 
 assert.equal(getCoreSpiritEditorFeature('language:foreign-module-block-syntax')?.availability,'planned');
 assert.ok(getCoreSpiritEditorFeature('foreign-runtime:python')?.summary.includes('not shipped'));
 assert.equal(coreSpiritAvailabilityLabel('requires_host_capability'),'Requires host capability');
-assert.match(getCoreSpiritSignature('ta.ema')??'',/^ta\.ema\(arg1, arg2\) → /);
+assert.match(getCoreSpiritSignature('ta.ema')??'',/^ta\.ema\(arg1, arg2\??\) → /);
 assert.equal(getCoreSpiritSignature('ta.macd'),null,'catalog-only functions have no executable signature help');
 const call='let fast = ta.ema(close, 9)\nlet result = ta.rsi(close, 14)';
 const cursor=call.indexOf('14')+2;

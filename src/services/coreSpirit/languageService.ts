@@ -10,7 +10,7 @@ import { CORE_SPIRIT_LIBRARY_ROOT_NAMESPACES, getCoreSpiritLibraryNamespaceEntri
 import { getPineFeatureEditorCompletions } from './pine/pineFeatureRegistry';
 import { CORE_SPIRIT_SURFACE_CAPABILITIES } from './languageConcepts';
 import { readCoreScriptEdition } from './languageEdition.js';
-import { CORE_SPIRIT_LANGUAGE_KEYWORDS } from './coreSpiritLanguageDefinition';
+import { CORE_SPIRIT_LANGUAGE_KEYWORDS, CORE_SPIRIT_EDITION_12_KEYWORDS } from './coreSpiritLanguageDefinition';
 import { getCoreSpiritEditorAvailability, coreSpiritAvailabilityLabel } from './coreSpiritFeatureRegistry';
 import { getCoreSpiritLibraryEntry } from './standardLibraryNamespaces';
 
@@ -199,7 +199,9 @@ export function getCoreSpiritCompletions(prefix = '', context: Partial<CoreSpiri
   const coreSwitchCompletions = !pineEditorContext && readCoreScriptEdition(source).edition==='1.2'
     ? CORE_SWITCH_COMPLETIONS
     : [];
-  const all = [...allCompletions(), ...pineCompletions, ...coreSwitchCompletions, ...getCoreSpiritUdtInfos(source).map(u=>({label:u.name,kind:'type' as const,detail:`CoreSpirit type • ${u.fields.length} fields`}))];
+  const edition=readCoreScriptEdition(source).edition;
+  const editionFilteredCompletions=allCompletions().filter(item=>edition==='1.2'||!(CORE_SPIRIT_EDITION_12_KEYWORDS as readonly string[]).includes(item.label));
+  const all = [...editionFilteredCompletions, ...pineCompletions, ...coreSwitchCompletions, ...getCoreSpiritUdtInfos(source).map(u=>({label:u.name,kind:'type' as const,detail:`CoreSpirit type • ${u.fields.length} fields`}))];
   const needle = (prefix || context.prefix || '').trim().toLowerCase();
   if (context.mode === 'member') {
     const before=source.slice(0,Math.max(0,context.cursor ?? source.length)); const target=before.match(/((?:[A-Za-z_][A-Za-z0-9_]*)|(?:market|timeframe)\s*\([^)]*\))\.([A-Za-z_]*)$/)?.[1];

@@ -7,6 +7,10 @@ import { CORE_SPIRIT_AUTHORING_LEVELS as RUNTIME_AUTHORING_LEVELS } from './core
  * Existing serialized IR ABI: CoreScript v1 (kept stable for compatibility).
  */
 /** Shared inventory for language-service completions, semantic tokens and Monaco highlighting. */
+export const CORE_SPIRIT_EDITION_12_KEYWORDS:readonly string[]=Object.freeze([
+  'enum','import','from','as','while','for','in','break','continue','switch','case','default',
+]);
+
 export const CORE_SPIRIT_LANGUAGE_KEYWORDS:readonly string[]=Object.freeze([
   'edition','indicator','strategy','automation','prediction','library','requires','data',
   'let','const','var','varip','fn','return','type','enum','import','from','as',
