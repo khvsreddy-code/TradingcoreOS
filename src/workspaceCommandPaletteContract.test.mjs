@@ -13,12 +13,15 @@ assert.ok(palette.includes('SYMBOL')&&palette.includes('openSymbol'),'full excha
 assert.ok(palette.includes('tradingcore:palette:pending-layout:v1')&&live.includes('tradingcore:palette:pending-layout:v1'),'layout requests survive the lazy route transition');
 assert.ok(palette.includes('tradingcore:palette:open-indicators:v1')&&live.includes('tradingcore:palette:open-indicators:v1'),'indicator requests survive the lazy route transition');
 assert.ok(palette.includes('tradingcore:palette:create-automation:v1')&&palette.includes('tco:automations:create')&&read('./pages/AutomationsPage.tsx').includes('tco:automations:create'),'create automation works whether the route is already mounted or must be opened');
+assert.ok(palette.includes("window.location.pathname==='/automations'")&&palette.includes('sessionStorage.setItem(\'tradingcore:palette:create-automation:v1\''),'automation creation uses a pending flag only when Automate must be mounted');
 assert.ok(palette.includes("document.activeElement===first")&&palette.includes("document.activeElement===last"),'keyboard focus is trapped inside the modal');
 assert.ok(palette.includes('previouslyFocused.focus()')&&palette.includes('previouslyFocused?.isConnected'),'focus returns to the command-palette opener when dismissed');
 assert.ok(palette.includes('aria-activedescendant')&&palette.includes('tco-command-option-'),'combobox announces its active result');
 assert.ok(palette.includes("event.key==='Home'")&&palette.includes("event.key==='End'"),'Home and End navigate the result list');
 assert.ok(palette.includes("action==='create-script'")&&palette.includes('tradingcore:palette:create-script:v1')&&palette.includes('tco:corespirit:create-script'),'new CoreSpirit script opens a local draft');
 assert.ok(read('./pages/CoreSpiritEditorPage.tsx').includes('tco:corespirit:create-script'),'the mounted IDE consumes the new-script command');
+assert.ok(palette.includes("window.location.pathname==='/corespirit'")&&palette.includes('sessionStorage.setItem(\'tradingcore:palette:create-script:v1\''),'script creation uses a pending flag only when Build must be mounted');
 assert.ok(palette.includes("tco:open-indicator-library"),'indicator library opens immediately when Trade is already mounted');
+assert.ok(palette.includes("window.location.pathname==='/live'")&&palette.includes('sessionStorage.setItem(INDICATOR_KEY'),'indicator action uses a pending flag only when Trade must be mounted');
 assert.ok(app.includes('<WorkspaceCommandPalette'),'palette is mounted for live and module workspace shells');
 console.log('WORKSPACE_COMMAND_PALETTE_CONTRACT_OK');
