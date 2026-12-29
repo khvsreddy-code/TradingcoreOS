@@ -5,6 +5,7 @@ const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
 const repository=read('./server/automation/AutomationIntegrationRepository.ts');
 const route=read('./server/routes/automation-integration.routes.ts');
 const page=read('./pages/AutomationsPage.tsx');
+const groupEditor=read('./components/automations/AutomationConditionGroupEditor.tsx');
 
 assert.ok(repository.includes('triggerType:string'));
 assert.ok(repository.includes("triggerType:String(row.trigger_type??'conditions')"),'database trigger_type is normalized into the shared authoring trigger');
@@ -28,10 +29,11 @@ assert.ok(page.includes('TRIGGER SIGNALS TODAY · IST'));
 assert.ok(page.includes('Persisted signal events received, not condition-match count'),'signal receipts are not mislabelled as condition matches');
 assert.ok(page.includes('PERSISTED EXECUTION ACTIVITY'));
 
-assert.ok(page.includes('Nested condition groups'),'visual builder exposes nested groups');
+assert.ok(page.includes('<AutomationConditionGroupEditor groups={nestedGroups}'),'visual builder mounts the nested group feature component');
+assert.ok(groupEditor.includes('Nested condition groups'),'nested group component exposes its own title');
 assert.ok(page.includes('const addNestedGroup='),'nested groups can be created');
 assert.ok(page.includes('const addGroupedCondition='),'conditions can be added to an existing group');
-assert.ok(page.includes('+ CONDITION</button>'),'visual editor exposes sibling condition creation inside a group');
+assert.ok(groupEditor.includes('+ CONDITION</button>'),'visual editor exposes sibling condition creation inside a group');
 assert.ok(page.includes('const setNestedGroupLogic='),'each group exposes ALL/ANY logic');
 assert.ok(page.includes('const removeNestedGroup='),'groups can be removed without a separate evaluator');
 assert.ok(page.includes('groupPath'),'nested group membership is persisted with condition records');

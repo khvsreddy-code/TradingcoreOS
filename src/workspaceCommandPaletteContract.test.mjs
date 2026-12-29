@@ -6,7 +6,7 @@ const app=read('./App.tsx');
 const live=read('./LiveTradingWorkspace.tsx');
 assert.ok(palette.includes("event.metaKey||event.ctrlKey"),'Cmd/Ctrl+K opens the palette');
 assert.ok(palette.includes("event.key.toLowerCase()==='k'"));
-assert.ok(palette.includes('ArrowDown')&&palette.includes('ArrowUp')&&palette.includes("event.key==='Enter'"),'keyboard navigation supports arrows and Enter');
+assert.ok(palette.includes('ArrowDown')&&palette.includes('ArrowUp')&&palette.includes("e.key==='Enter'"),'keyboard navigation supports arrows and Enter');
 assert.ok(palette.includes('role="dialog"')&&palette.includes('aria-modal="true"'),'palette is an accessible modal');
 for(const route of ["'/dashboard'","'/live'","'/indicators'","'/corespirit'","'/automations'","'/models'","'/portfolio'"])assert.ok(palette.includes(route),'palette exposes '+route);
 assert.ok(palette.includes('SYMBOL')&&palette.includes('openSymbol'),'full exchange-qualified symbols open from the palette');
@@ -17,7 +17,7 @@ assert.ok(palette.includes("window.location.pathname==='/automations'")&&palette
 assert.ok(palette.includes("document.activeElement===first")&&palette.includes("document.activeElement===last"),'keyboard focus is trapped inside the modal');
 assert.ok(palette.includes('previouslyFocused.focus()')&&palette.includes('previouslyFocused?.isConnected'),'focus returns to the command-palette opener when dismissed');
 assert.ok(palette.includes('aria-activedescendant')&&palette.includes('tco-command-option-'),'combobox announces its active result');
-assert.ok(palette.includes("event.key==='Home'")&&palette.includes("event.key==='End'"),'Home and End navigate the result list');
+assert.ok(palette.includes("e.key==='Home'")&&palette.includes("e.key==='End'"),'Home and End navigate the result list');
 assert.ok(palette.includes("action==='create-script'")&&palette.includes('tradingcore:palette:create-script:v1')&&palette.includes('tco:corespirit:create-script'),'new CoreSpirit script opens a local draft');
 assert.ok(read('./pages/CoreSpiritEditorPage.tsx').includes('tco:corespirit:create-script'),'the mounted IDE consumes the new-script command');
 assert.ok(palette.includes("window.location.pathname==='/corespirit'")&&palette.includes('sessionStorage.setItem(\'tradingcore:palette:create-script:v1\''),'script creation uses a pending flag only when Build must be mounted');
