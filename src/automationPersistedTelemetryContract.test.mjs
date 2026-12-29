@@ -27,6 +27,13 @@ assert.ok(page.includes("telemetryState==='ready'"),'only a successful telemetry
 assert.ok(page.includes('TRIGGER SIGNALS TODAY · IST'));
 assert.ok(page.includes('Persisted signal events received, not condition-match count'),'signal receipts are not mislabelled as condition matches');
 assert.ok(page.includes('PERSISTED EXECUTION ACTIVITY'));
+
+assert.ok(page.includes('Nested condition groups'),'visual builder exposes nested groups');
+assert.ok(page.includes('const addNestedGroup='),'nested groups can be created');
+assert.ok(page.includes('const setNestedGroupLogic='),'each group exposes ALL/ANY logic');
+assert.ok(page.includes('const removeNestedGroup='),'groups can be removed without a separate evaluator');
+assert.ok(page.includes('groupPath'),'nested group membership is persisted with condition records');
+
 assert.ok(!/TRIGGERS TODAY[\s\S]{0,160}>0</.test(page),'the trigger count must not be hardcoded');
 
 console.log('AUTOMATION_PERSISTED_TELEMETRY_CONTRACT_OK');
