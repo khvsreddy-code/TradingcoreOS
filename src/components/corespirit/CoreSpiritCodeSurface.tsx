@@ -6,7 +6,6 @@ import type {
   RefObject,
   UIEventHandler,
 } from 'react';
-import { Panel } from '../workspace/WorkspaceModuleShell';
 
 export type CoreSpiritCompletionItemView = Readonly<{
   label:string;
@@ -39,7 +38,7 @@ export function CoreSpiritCodeSurface({
   showCompletions,completionItems,completionIndex,onChange,onKeyDown,onKeyUp,onClick,
   onScroll,onCompletionMouseDown,
 }:Props){
-  return <Panel title="SCRIPT EDITOR" subtitle="Compile, review diagnostics, and run the validated artifact on the active Vela chart." className="min-h-[650px] overflow-hidden">
+  return <>
     <div className="flex h-[610px] overflow-hidden rounded-lg border border-[var(--tco-border)] bg-[var(--tco-code-bg)] font-mono text-[12px]">
       <div className="w-12 shrink-0 select-none overflow-hidden border-r border-[var(--tco-border-soft)] bg-[var(--tco-surface)] py-3 text-right text-[var(--tco-slate)]">
         {lines.map(number=><div key={number} className="h-[20px] pr-3 leading-[20px]">{number}</div>)}
@@ -79,5 +78,5 @@ export function CoreSpiritCodeSurface({
     {useMonaco&&monacoStatus==='fallback'&&<div role="status" className="mt-2 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-200">
       The locally bundled Monaco editor could not start. The classic CoreSpirit editor remains available; no external CDN is required.
     </div>}
-  </Panel>;
+  </>;
 }
