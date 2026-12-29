@@ -3,6 +3,7 @@ import { Activity, Bell, Bot, CheckCircle2, ChevronRight, Clock3, Copy, KeyRound
 import { WorkspaceModuleShell, ModuleHeader, Panel, WorkspaceRoute } from '../components/workspace/WorkspaceModuleShell';
 import { AutomationRule, starterPredictionRule, automationPresets, parseAutomationDryRunContext, parseAutomationDryRunTriggerEvent, previewAutomationEvent, type AutomationAction, type AutomationEvaluation, type AutomationTriggerType, type AutomationConditionGroupPathSegment } from '../services/automationEngine';
 import { getSupabaseClient } from '../services/auth/supabaseClient';
+import { AutomationConditionGroupEditor } from '../components/automations/AutomationConditionGroupEditor';
 import { useAuth } from '../auth/hooks/useAuth';
 import { canTransitionAutomationLifecycle, isAutomationExecutionEnabled, transitionAutomationLifecycle, type CoreSpiritAutomationLifecycleTransition } from '../services/coreSpirit/automationLifecycle';
 const key='tradingcore:automation-rules:v3';
@@ -175,16 +176,7 @@ export function AutomationsPage({ onNavigate,onBackToLanding,onBroker }:{onNavig
  </div>)}
  <p className="text-[9px] leading-4 text-[var(--tco-dim)]">Crossovers compare previous and current values and trigger only on confirmed bars. Choose Feature to compare EMA 9 against EMA 21 without recalculating each condition.</p>
  <button onClick={()=>patch({conditions:[...rule.conditions,{field:'price',operator:'>',value:0}]})} className="text-[9px] font-mono text-[#7c5cff]">+ ADD CONDITION</button>
- <div className="mt-3 space-y-2 rounded-lg border border-[var(--tco-border)] bg-[var(--tco-surface-2)] p-3">
-  <div className="flex items-center justify-between gap-2"><div className="text-[9px] font-mono uppercase tracking-widest text-[var(--tco-dim)]">Nested condition groups</div><button onClick={()=>addNestedGroup()} className="text-[9px] font-mono text-[#7c5cff]">+ ADD GROUP</button></div>
-  {nestedGroups.length===0?<p className="text-[9px] leading-4 text-[var(--tco-dim)]">Group individual conditions to build nested ALL / ANY logic. The top-level rule logic combines root-level conditions and top-level groups.</p>:nestedGroups.map(group=><div key={group.key} style={{marginLeft:Math.min(group.depth,6)*12}} className="flex flex-wrap items-center gap-2 rounded-md border border-[var(--tco-border)] px-2 py-2">
-    <span className="text-[9px] font-mono text-[var(--tco-muted)]">{group.depth===0?'ROOT GROUP':'NESTED GROUP'} · {group.conditionCount} condition(s)</span>
-    <select aria-label={'Nested group logic '+group.id} value={group.logic} onChange={event=>setNestedGroupLogic(group.id,event.target.value as 'ALL'|'ANY')} className="premium-input !w-auto"><option value="ALL">ALL</option><option value="ANY">ANY</option></select>
-    <button onClick={()=>addGroupedCondition(group.id)} className="text-[9px] font-mono text-[#7c5cff]">+ CONDITION</button><button onClick={()=>addNestedGroup(group.id)} className="text-[9px] font-mono text-[#7c5cff]">+ CHILD GROUP</button>
-    <button onClick={()=>removeNestedGroup(group.id)} className="text-[9px] font-mono text-[var(--tco-dim)]">UNGROUP</button>
-   </div>)}
-  <p className="text-[9px] leading-4 text-[var(--tco-dim)]">Each condition remains editable above. Group paths are saved inside the existing conditions array and evaluated recursively by the same automation engine; conflicting group definitions fail closed.</p>
- </div>
+ <AutomationConditionGroupEditor groups={nestedGroups} onAddGroup={addNestedGroup} onAddCondition={addGroupedCondition} onSetLogic={setNestedGroupLogic} onRemoveGroup={removeNestedGroup} /> </div>
  </div></section>
   <section><div className="mb-2 flex items-center justify-between gap-2 text-[9px] font-mono uppercase tracking-widest text-[var(--tco-dim)]"><span className="flex items-center gap-2"><ChevronRight className="w-4 h-4"/> Actions</span><button onClick={()=>patch({actions:[...rule.actions,{type:'NOTIFY',payload:{message:'Condition matched.'}}]})} className="text-[#7c5cff]">+ ADD ACTION</button></div>
    <div className="space-y-3">{rule.actions.map((a,i)=><div key={i} className="rounded-lg border border-[var(--tco-border)] bg-[var(--tco-surface-2)] p-3 space-y-2">

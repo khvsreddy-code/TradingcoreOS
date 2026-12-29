@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+const editor=read('./components/automations/AutomationConditionGroupEditor.tsx');
+const page=read('./pages/AutomationsPage.tsx');
+assert.ok(page.includes('<AutomationConditionGroupEditor groups={nestedGroups}'),'Automation Studio delegates nested-group rendering to a feature component');
+assert.ok(editor.includes('onAddGroup')&&editor.includes('onAddCondition')&&editor.includes('onSetLogic')&&editor.includes('onRemoveGroup'),'the extracted component exposes explicit callbacks');
+assert.ok(editor.includes('value={group.logic}'),'ALL/ANY state remains controlled by the parent workflow');
+assert.ok(editor.includes('+ CONDITION')&&editor.includes('+ CHILD GROUP'),'sibling leaves and child groups remain available');
+assert.ok(editor.includes('AutomationConditionGroupView'),'the visual group model is explicitly typed');
+console.log('AUTOMATION_CONDITION_GROUP_EDITOR_EXTRACTION_OK');
