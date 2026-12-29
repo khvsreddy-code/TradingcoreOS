@@ -255,6 +255,24 @@ assert.deepEqual(
 );
 assert.ok(validateCoreSpiritIr(compactV12Result.ir));
 
+// Implicit callable shorthand is equivalent to an expanded output declaration.
+const compactCallableV12 = `edition@1.2
+ema(close, 20) color=blue width=2`;
+const expandedCallableV12 = `edition@1.2
+plot(ema(close, 20), "blue", 2, 0, null);`;
+assert.equal(normalizeCoreSpiritSource(compactCallableV12), normalizeCoreSpiritSource(expandedCallableV12));
+assert.deepEqual(parseCoreSpirit(compactCallableV12), parseCoreSpirit(expandedCallableV12));
+const compactCallableResult = compileCoreSpirit(compactCallableV12, 'corescript-v12-implicit-callable');
+const expandedCallableResult = compileCoreSpirit(expandedCallableV12, 'corescript-v12-expanded-callable');
+assert.deepEqual(compactCallableResult.diagnostics.filter(d => d.severity === 'error'), []);
+assert.deepEqual(expandedCallableResult.diagnostics.filter(d => d.severity === 'error'), []);
+assert.ok(compactCallableResult.ir && expandedCallableResult.ir);
+assert.deepEqual(
+  normalizeV12SourceIdentity(compactCallableResult.ir.entry.instructions),
+  normalizeV12SourceIdentity(expandedCallableResult.ir.entry.instructions),
+  'compact call + attributes must preserve the same typed IR and runtime output contract',
+);
+
 const legacyV10Result = compileCoreSpirit('plot(vwap());', 'corescript-v10-legacy');
 const explicitV10Result = compileCoreSpirit('edition@1.0\nplot(vwap());', 'corescript-v10-explicit');
 assert.ok(legacyV10Result.ir && explicitV10Result.ir);
