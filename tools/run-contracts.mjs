@@ -16,6 +16,7 @@ const contracts = [
   ['corescript-capability-maturity', ['src/coreScriptCapabilityMaturityContract.test.mjs', true]],
   ['corespirit-policy-authority', ['src/services/coreSpirit/coreSpiritPolicyContract.test.mjs', true]],
   ['corespirit-module-architecture', ['src/services/coreSpirit/coreSpiritModuleArchitectureContract.test.mjs', true]],
+  ['corespirit-foreign-module-bridge', ['src/services/coreSpirit/coreSpiritForeignModuleBridgeContract.test.mjs', true]],
   ['vela-scene-graph', ['src/velaSceneGraphContract.test.mjs', false]],
   ['vela-adaptive-graphics-budget', ['src/velaAdaptiveGraphicsBudgetContract.test.ts', true]],
   ['vela-adaptive-graphics-integration', ['src/velaAdaptiveGraphicsIntegrationContract.test.mjs', false]],
