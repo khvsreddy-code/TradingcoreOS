@@ -38,6 +38,7 @@ function openSymbol(symbol:string){
 export function WorkspaceCommandPalette({onNavigate,onBroker}:Props){
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[activeIndex,setActiveIndex]=useState(0);
  const input=useRef<HTMLInputElement|null>(null);
+ const dialog=useRef<HTMLElement|null>(null);
  useEffect(()=>{
   const key=(event:KeyboardEvent)=>{
    if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){event.preventDefault();setOpen(true);}
@@ -47,7 +48,19 @@ export function WorkspaceCommandPalette({onNavigate,onBroker}:Props){
   window.addEventListener('keydown',key);window.addEventListener('tco:open-command-palette',show);
   return ()=>{window.removeEventListener('keydown',key);window.removeEventListener('tco:open-command-palette',show);};
  },[]);
- useEffect(()=>{if(open){setQuery('');setActiveIndex(0);const id=requestAnimationFrame(()=>input.current?.focus());return ()=>cancelAnimationFrame(id);}},[open]);
+ useEffect(()=>{
+  if(!open)return;
+  const previouslyFocused=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  const previousOverflow=document.body.style.overflow;
+  document.body.style.overflow='hidden';
+  setQuery('');setActiveIndex(0);
+  const frame=requestAnimationFrame(()=>input.current?.focus());
+  return ()=>{
+   cancelAnimationFrame(frame);
+   document.body.style.overflow=previousOverflow;
+   if(previouslyFocused?.isConnected)previouslyFocused.focus();
+  };
+ },[open]);
  const filtered=useMemo(()=>{
   const q=query.trim().toLowerCase();
   const items=ITEMS.filter(item=>!q||(item.title+' '+item.detail+' '+item.keywords).toLowerCase().includes(q));
@@ -66,7 +79,7 @@ export function WorkspaceCommandPalette({onNavigate,onBroker}:Props){
   if(item.action==='create-script'){try{sessionStorage.setItem('tradingcore:palette:create-script:v1','1');}catch{}window.dispatchEvent(new Event('tco:corespirit:create-script'));onNavigate('/corespirit');return;}
   if(item.action==='layout'&&item.layoutId){
    const vela=(window as Window&{__TCO_VELA__?:{setLayout?:(layout:string)=>void}}).__TCO_VELA__;
-   if(typeof vela?.setLayout==='function')vela.setLayout(item.layoutId);
+   if(window.location.pathname==='/live'&&typeof vela?.setLayout==='function')vela.setLayout(item.layoutId);
    else{try{sessionStorage.setItem(LAYOUT_KEY,item.layoutId);}catch{}onNavigate('/live');}
    return;
   }
@@ -74,18 +87,27 @@ export function WorkspaceCommandPalette({onNavigate,onBroker}:Props){
  };
  if(!open)return null;
  return <div className="fixed inset-0 z-[300] flex items-start justify-center bg-black/65 px-3 pt-[12vh] backdrop-blur-sm" onMouseDown={event=>{if(event.target===event.currentTarget)setOpen(false);}}>
-  <section role="dialog" aria-modal="true" aria-label="Workspace command palette" className="w-full max-w-[640px] overflow-hidden rounded-2xl border border-[var(--tco-border)] bg-[var(--tco-surface)] shadow-[0_28px_100px_rgba(0,0,0,.65)]">
+  <section ref={dialog} role="dialog" aria-modal="true" aria-label="Workspace command palette" tabIndex={-1} onKeyDown={event=>{
+    if(event.key!=='Tab')return;
+    const focusable=dialog.current?.querySelectorAll<HTMLElement>('input:not([disabled]),button:not([disabled])');
+    if(!focusable?.length)return;
+    const first=focusable[0],last=focusable[focusable.length-1];
+    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}
+    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
+   }} className="w-full max-w-[640px] overflow-hidden rounded-2xl border border-[var(--tco-border)] bg-[var(--tco-surface)] shadow-[0_28px_100px_rgba(0,0,0,.65)]">
    <div className="flex items-center gap-3 border-b border-[var(--tco-border)] px-4"><Search className="h-5 w-5 shrink-0 text-[var(--tco-muted)]"/>
-    <input ref={input} role="combobox" aria-label="Search workspaces and actions or enter a full exchange symbol" aria-expanded="true" aria-controls="tco-command-list" aria-autocomplete="list" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{
+    <input ref={input} role="combobox" aria-label="Search workspaces and actions or enter a full exchange symbol" aria-expanded="true" aria-controls="tco-command-list" aria-autocomplete="list" aria-activedescendant={filtered[activeIndex]?`tco-command-option-${filtered[activeIndex]!.id}`:undefined} value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{
       if(e.key==='ArrowDown'){e.preventDefault();setActiveIndex(i=>Math.min(filtered.length-1,i+1));}
       else if(e.key==='ArrowUp'){e.preventDefault();setActiveIndex(i=>Math.max(0,i-1));}
+      else if(e.key==='Home'){e.preventDefault();setActiveIndex(0);}
+      else if(e.key==='End'){e.preventDefault();setActiveIndex(Math.max(0,filtered.length-1));}
       else if(e.key==='Enter'&&filtered[activeIndex]){e.preventDefault();run(filtered[activeIndex]!);}
     }} placeholder="Search workspaces, actions or enter NSE:SYMBOL…" className="h-16 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--tco-dim)]"/>
     <kbd className="hidden rounded border border-[var(--tco-border)] px-2 py-1 text-[10px] text-[var(--tco-dim)] sm:inline">ESC</kbd>
     <button type="button" onClick={()=>setOpen(false)} aria-label="Close command palette" className="rounded-lg p-2 text-[var(--tco-muted)] hover:bg-[var(--tco-hover)]"><X className="h-4 w-4"/></button>
    </div>
    <div id="tco-command-list" role="listbox" aria-label="Commands" className="max-h-[min(62vh,560px)] overflow-y-auto p-2">
-    {filtered.length?filtered.map((item,index)=>{const Icon=item.icon;return <button type="button" key={item.id} role="option" aria-selected={activeIndex===index} onMouseEnter={()=>setActiveIndex(index)} onClick={()=>run(item)} className={'flex min-h-[58px] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left '+(activeIndex===index?'bg-[var(--tco-hover)]':'hover:bg-[var(--tco-hover)]')}>
+    {filtered.length?filtered.map((item,index)=>{const Icon=item.icon;return <button type="button" id={`tco-command-option-${item.id}`} key={item.id} role="option" aria-selected={activeIndex===index} onMouseEnter={()=>setActiveIndex(index)} onClick={()=>run(item)} className={'flex min-h-[58px] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left '+(activeIndex===index?'bg-[var(--tco-hover)]':'hover:bg-[var(--tco-hover)]')}>
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[var(--tco-border)] bg-[var(--tco-surface-2)]"><Icon className="h-4 w-4 text-[var(--tco-accent)]"/></span>
       <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold">{item.title}</span><span className="mt-0.5 block truncate text-[11px] text-[var(--tco-muted)]">{item.detail}</span></span>
       {item.route&&<span className="text-[10px] text-[var(--tco-dim)]">OPEN</span>}
