@@ -23,11 +23,12 @@ export const CORE_SPIRIT_LEVEL_STARTERS:Readonly<Record<CoreSpiritAuthoringLevel
 data nifty = market("NSE:NIFTY50", "5m")
 data bank = market("NSE:BANKNIFTY", "15m")
 
-let trend = ta.ema(nifty.close, 20)
+let trend = ta.ema(nifty.close, 50)
+let strength = ta.rsi(nifty.close, 14)
 let relative = nifty.close / bank.close
 
-when trend > trend[1]:
-    show signal("LONG")
+when trend > trend[1] and strength > 55 and relative > relative[20]:
+    signal("LONG")
 
 show line(trend)`,
   quant:`edition@1.2
@@ -36,11 +37,16 @@ let returns = log(close / close[1])
 let zScore = stats.zscore(returns, 100)
 
 model alpha {
-    inputs: returns, zScore
-    predict: forward_return(20)
+    inputs:
+        returns,
+        zScore
+    predict:
+        forward_return(20)
 }
 
 let prediction: prediction<float> = alpha.predict()
+let confidence: probability = alpha.probability()
+
 show line(prediction)
 
 backtest alpha
@@ -54,6 +60,7 @@ evaluate {
     turnover
     hit_rate
     profit_factor
+    exposure
 }`,
   system:`edition@1.2
 requires execution.route
@@ -62,11 +69,10 @@ requires automation
 
 on signal("LONG") {
     if (risk.allowed()) {
-        automation.notify("High-confidence bullish regime", "ops")
+        automation.notify("High-confidence bullish regime")
         automation.route("execution.long")
     }
-}
-`,
+}`,
 });
 
 export const CORE_SPIRIT_LEVEL_GUIDANCE:Readonly<Record<CoreSpiritAuthoringLevel,string>>=Object.freeze({
