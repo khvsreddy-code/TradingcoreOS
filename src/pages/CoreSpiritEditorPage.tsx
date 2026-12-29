@@ -6,6 +6,7 @@ import { mountCoreSpiritMonaco, type CoreSpiritMonacoAdapter } from '../services
 import { CoreSpiritIdeRuntimeBridge, type CoreSpiritIdeRuntimeSnapshot } from '../services/coreSpirit/ideRuntimeBridge';
 import type { CoreSpiritSourceInspection } from '../services/coreSpirit/sourceInspector';
 import { CoreSpiritAnalysisPanels } from '../components/corespirit/CoreSpiritAnalysisPanels';
+import { CoreSpiritCodeSurface } from '../components/corespirit/CoreSpiritCodeSurface';
 import type { CoreSpiritCompileResult } from '../services/coreSpirit/compiler';
 import { compileCoreSpiritSourceOffThread, previewCoreSpiritArtifactOffThread } from '../services/coreSpirit/coreSpiritCompilerClient';
 import { getSupabaseClient } from '../services/auth/supabaseClient';
@@ -983,35 +984,50 @@ export function CoreSpiritEditorPage({ onNavigate, onBackToLanding, onBroker }: 
     <ModuleHeader eyebrow="CoreSpirit IDE" title="CoreSpirit Coder" description="A CoreSpirit-first script workspace for TradingCoreOS, with a small language surface that can express indicators, models, drawings, multi-symbol data and realtime automation." action={<div className="flex flex-wrap gap-2"><button onClick={()=>onNavigate('/corespirit')} className="premium-button"><BookOpen className="w-4 h-4"/> Script Docs</button><button onClick={()=>setUseMonaco(v=>!v)} className="premium-button"><Code2 className="w-4 h-4"/>{useMonaco && monacoStatus==='ready' ? 'Classic Editor' : 'Monaco Editor'}</button><button onClick={save} className="premium-button"><Save className="w-4 h-4"/> Save</button><button onClick={compile} className="premium-button premium-button-primary"><Play className="w-4 h-4"/> Compile</button><button onClick={runOnChart} className="premium-button"><Zap className="w-4 h-4"/> Run on chart</button></div>} />
     <main aria-label="CoreSpirit research workspace" className="grid min-h-[calc(100vh-170px)] gap-4 p-4 md:p-6 xl:grid-cols-[1fr_300px]">
       <Panel title="SCRIPT EDITOR" subtitle="Compile, review diagnostics, and run the validated artifact on the active Vela chart." className="min-h-[650px] overflow-hidden">
-        <div className="flex h-[610px] overflow-hidden rounded-lg border border-[var(--tco-border)] bg-[var(--tco-code-bg)] font-mono text-[12px]">
-          <div className="w-12 shrink-0 select-none overflow-hidden border-r border-[var(--tco-border-soft)] bg-[var(--tco-surface)] py-3 text-right text-[var(--tco-slate)]">{lines.map(n => <div key={n} className="h-[20px] pr-3 leading-[20px]">{n}</div>)}</div>
-          <div className="relative min-w-0 flex-1 overflow-hidden">
-            <div ref={monacoRef} className={`absolute inset-0 z-30 ${useMonaco && monacoStatus !== 'fallback' ? 'block' : 'hidden'}`} />
-            <pre ref={highlightRef} aria-hidden className="pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre-wrap break-words p-3 leading-[20px] text-[var(--tco-code-text)]">{highlighted.map((line,i)=><div key={i} className="h-[20px]">{line}</div>)}</pre>
-            <textarea
-              ref={editorRef}
-              value={source}
-              onChange={e => setEditorSource(e.target.value,{completionPrefix:completionState.prefix,cursor:e.target.selectionStart,showCompletions:true})}
-              onKeyDown={e => {
-                if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); void save(); return; }
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void runOnChart(); return; }
-                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); const snap=editorModel.undo(); setEditorSource(snap.source,{modelAlreadyUpdated:true}); return; }
-                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); const snap=editorModel.redo(); setEditorSource(snap.source,{modelAlreadyUpdated:true}); return; }
-                if (showCompletions && e.key === 'ArrowDown') { e.preventDefault(); setCompletionIndex(i=>Math.min(i+1,Math.max(0,completionItems.length-1))); return; }
-                if (showCompletions && e.key === 'ArrowUp') { e.preventDefault(); setCompletionIndex(i=>Math.max(0,i-1)); return; }
-                if (showCompletions && e.key === 'Enter' && completionItems[completionIndex]) { e.preventDefault(); const item=completionItems[completionIndex]; const start=e.currentTarget.selectionStart-(completionState.prefix?.length||0); const next=editorModel.applyEdit({start,end:e.currentTarget.selectionStart,text:item.label},'',{deferSemanticAnalysis:true}); setEditorSource(next.source,{modelAlreadyUpdated:true,showCompletions:false}); requestAnimationFrame(()=>{ const pos=start+item.label.length; editorRef.current?.setSelectionRange(pos,pos); }); return; }
-                if (e.key === 'Escape') setShowCompletions(false);
-              }}
-              onKeyUp={e => { setCursor(e.currentTarget.selectionStart); if (/[A-Za-z_.]/.test(e.key) || e.key === 'Backspace') { setShowCompletions(true); setCompletionIndex(0); } }}
-              onClick={e => { setCursor(e.currentTarget.selectionStart); setShowCompletions(false); }}
-              onScroll={e => { if (highlightRef.current) { highlightRef.current.scrollTop=e.currentTarget.scrollTop; highlightRef.current.scrollLeft=e.currentTarget.scrollLeft; } }}
-              spellCheck={false}
-              className="relative z-10 h-full w-full resize-none overflow-auto bg-transparent p-3 leading-[20px] text-transparent caret-[#f8fafc] outline-none selection:bg-[#3b82f6]/20"
-              aria-label="CoreSpirit source editor"
-            />
-            {showCompletions && completionItems.length > 0 && <div className="absolute left-4 top-14 z-20 w-72 overflow-hidden rounded-lg border border-[var(--tco-control)] bg-[#0b0f17]/95 shadow-2xl backdrop-blur">{completionItems.map((item,i)=><button key={item.label} onMouseDown={e=>{e.preventDefault(); const ta=editorRef.current; if(!ta)return; const start=ta.selectionStart-(completionState.prefix?.length||0); const snap=editorModel.applyEdit({start,end:ta.selectionStart,text:item.label},'',{deferSemanticAnalysis:true}); setEditorSource(snap.source,{modelAlreadyUpdated:true,showCompletions:false}); requestAnimationFrame(()=>{const pos=start+item.label.length; ta.focus(); ta.setSelectionRange(pos,pos);});}} className={`block w-full px-3 py-2 text-left text-[10px] ${i===completionIndex?'bg-[#3b82f6]/15 text-[#f8fafc]':'text-[var(--tco-code-muted)]'} hover:bg-[#3b82f6]/10`}><span className="mr-2 text-[#60a5fa]">{item.kind}</span>{item.label}<span className="ml-2 text-[var(--tco-slate)]">{item.detail}</span></button>)}</div>}
-          </div>
-        </div>
+        <CoreSpiritCodeSurface
+          lines={lines}
+          highlighted={highlighted}
+          source={source}
+          editorRef={editorRef}
+          highlightRef={highlightRef}
+          monacoRef={monacoRef}
+          useMonaco={useMonaco}
+          monacoStatus={monacoStatus}
+          showCompletions={showCompletions}
+          completionItems={completionItems}
+          completionIndex={completionIndex}
+          onChange={event=>setEditorSource(event.target.value,{completionPrefix:completionState.prefix,cursor:event.target.selectionStart,showCompletions:true})}
+          onKeyDown={event=>{
+            if((event.ctrlKey||event.metaKey)&&event.key==='s'){event.preventDefault();void save();return;}
+            if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();void runOnChart();return;}
+            if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='z'){event.preventDefault();const snapshot=editorModel.undo();setEditorSource(snapshot.source,{modelAlreadyUpdated:true});return;}
+            if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='y'){event.preventDefault();const snapshot=editorModel.redo();setEditorSource(snapshot.source,{modelAlreadyUpdated:true});return;}
+            if(showCompletions&&event.key==='ArrowDown'){event.preventDefault();setCompletionIndex(index=>Math.min(index+1,Math.max(0,completionItems.length-1)));return;}
+            if(showCompletions&&event.key==='ArrowUp'){event.preventDefault();setCompletionIndex(index=>Math.max(0,index-1));return;}
+            if(showCompletions&&event.key==='Enter'&&completionItems[completionIndex]){
+              event.preventDefault();
+              const item=completionItems[completionIndex]!;
+              const start=event.currentTarget.selectionStart-(completionState.prefix?.length||0);
+              const next=editorModel.applyEdit({start,end:event.currentTarget.selectionStart,text:item.label},'',{deferSemanticAnalysis:true});
+              setEditorSource(next.source,{modelAlreadyUpdated:true,showCompletions:false});
+              requestAnimationFrame(()=>{const position=start+item.label.length;editorRef.current?.setSelectionRange(position,position);});
+              return;
+            }
+            if(event.key==='Escape')setShowCompletions(false);
+          }}
+          onKeyUp={event=>{setCursor(event.currentTarget.selectionStart);if(/[A-Za-z_.]/.test(event.key)||event.key==='Backspace'){setShowCompletions(true);setCompletionIndex(0);}}}
+          onClick={event=>{setCursor(event.currentTarget.selectionStart);setShowCompletions(false);}}
+          onScroll={event=>{if(highlightRef.current){highlightRef.current.scrollTop=event.currentTarget.scrollTop;highlightRef.current.scrollLeft=event.currentTarget.scrollLeft;}}}
+          onCompletionMouseDown={(event,item)=>{
+            event.preventDefault();
+            const textarea=editorRef.current;
+            if(!textarea)return;
+            const start=textarea.selectionStart-(completionState.prefix?.length||0);
+            const next=editorModel.applyEdit({start,end:textarea.selectionStart,text:item.label},'',{deferSemanticAnalysis:true});
+            setEditorSource(next.source,{modelAlreadyUpdated:true,showCompletions:false});
+            requestAnimationFrame(()=>{const position=start+item.label.length;textarea.focus();textarea.setSelectionRange(position,position);});
+          }}
+        />
         <div role="status" aria-live="polite" aria-atomic="true" className="mt-3 flex items-center gap-2 text-[9px] font-mono uppercase tracking-wider"><span className={`rounded border px-2 py-1 ${compiled ? 'border-[#3b82f6]/30 text-[#3b82f6]' : 'border-[var(--tco-control)] text-[var(--tco-dim)]'}`}>{compilePending?'COMPILING…':compiled?'COMPILED':'EDITING'}</span><span className="text-[var(--tco-slate)]">CoreSpirit compiler / IR</span><span className="text-[var(--tco-dim)]">{useMonaco ? `Monaco ${monacoStatus}` : 'Classic editor'}</span><span className="ml-2 text-[var(--tco-code-muted)]">{coreSpiritLifecycleLabel(lifecycleStage)} · {runStatus}</span>{runningSourceRef.current && runningSourceRef.current!==source && <span className="rounded border border-amber-500/30 px-2 py-1 text-[8px] text-amber-300">UNAPPLIED EDITS · CHART RUNS PREVIOUS SOURCE</span>}<span className={`ml-auto ${cloudStatus === 'saved' ? 'text-[#3b82f6]' : cloudStatus === 'error' ? 'text-[#f59e0b]' : 'text-[var(--tco-dim)]'}`}>{cloudStatus === 'saved' ? `CLOUD${cloudScriptId ? ' • SYNCED' : ''}` : cloudStatus === 'loading' ? 'CLOUD • SAVING…' : cloudStatus === 'error' ? 'CLOUD • LOCAL FALLBACK' : 'LOCAL'}</span></div>
         {diagnostics.length > 0 && <div role="log" aria-label="CoreSpirit compiler diagnostics" aria-live="polite" className="mt-3 space-y-2 rounded-lg border border-[var(--tco-border)] bg-[#090b11] p-3">{diagnostics.map((d, i) => { const actions=editorModel.codeActions({message:d.message,line:d.line||1,column:1,severity:d.severity==='error'?'error':'warning'}); return <div key={i} className="rounded-md border border-transparent px-1 py-1 hover:border-[var(--tco-border)]"><div className="flex gap-2 text-[10px] leading-5"><span className={d.severity === 'error' ? 'text-[#ef4444]' : 'text-[#3b82f6]'}>{d.severity === 'error' ? <AlertTriangle className="mt-0.5 h-3 w-3"/> : <CheckCircle2 className="mt-0.5 h-3 w-3"/>}</span><span className="text-[var(--tco-code-muted)]">{d.line ? `Line ${d.line}: ` : ''}{d.message}</span></div>{actions.map(a=><button key={a.title} onClick={()=>{ if(!a.edit)return; const snap=editorModel.applyEdit(a.edit,'',{deferSemanticAnalysis:true}); setEditorSource(snap.source,{modelAlreadyUpdated:true}); }} className="ml-5 mt-1 text-[9px] text-[#60a5fa] hover:text-[#93c5fd]">{a.title}</button>)}</div>})}</div>}
       </Panel>
