@@ -21,29 +21,40 @@ export const CORE_SPIRIT_LEVEL_STARTERS:Readonly<Record<CoreSpiritAuthoringLevel
   trader:`edition@1.2
 
 data nifty = market("NSE:NIFTY50", "5m")
-data bank = market("NSE:BANKNIFTY", "5m")
+data bank = market("NSE:BANKNIFTY", "15m")
 
-let trend = ta.ema(nifty.close, 50)
-let strength = ta.rsi(nifty.close, 14)
+let trend = ta.ema(nifty.close, 20)
 let relative = nifty.close / bank.close
 
-when trend > trend[1] and strength > 55 and relative > relative[20]:
+when trend > trend[1]:
     show signal("LONG")
 
-show line(trend)
-`,
+show line(trend)`,
   quant:`edition@1.2
 
-let sampleReturns = returns(close)
-let zScore = stats.zscore(sampleReturns, 100)
-let dispersion = stats.stdev(sampleReturns, 100)
+let returns = log(close / close[1])
+let zScore = stats.zscore(returns, 100)
 
-when zScore > 2:
-    show signal("EXTREME POSITIVE")
+model alpha {
+    inputs: returns, zScore
+    predict: forward_return(20)
+}
 
-show line(zScore)
-show line(dispersion)
-`,
+let prediction: prediction<float> = alpha.predict()
+show line(prediction)
+
+backtest alpha
+    from "2018-01-01"
+    to "2026-01-01"
+
+evaluate {
+    sharpe
+    sortino
+    max_drawdown
+    turnover
+    hit_rate
+    profit_factor
+}`,
   system:`edition@1.2
 requires execution.route
 requires risk.evaluate
