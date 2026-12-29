@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {compileCoreSpirit} from './compiler.ts';
+import {compileCoreSpirit} from './coreSpiritPipeline.ts';
 import {normalizeCoreSpiritSource} from './syntax.ts';
 import {CORE_SPIRIT_BEGINNER_STARTER,CORE_SPIRIT_EDITOR_EXAMPLES,CORE_SPIRIT_LEVEL_STARTERS} from './coreSpiritStarterTemplates.ts';
 
