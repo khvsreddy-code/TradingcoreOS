@@ -951,7 +951,7 @@ export function CoreSpiritEditorPage({ onNavigate, onBackToLanding, onBroker }: 
   useEffect(()=>{
     const createDraft=()=>{
       setCloudScriptId(null);
-      setCloudStatus('idle');
+      setCloudStatus('local');
       setEditorSource(DEFAULT_SOURCE);
       setRunStatus('New local CoreSpirit draft. Give it a name and save when ready.');
       setDiagnostics([]);

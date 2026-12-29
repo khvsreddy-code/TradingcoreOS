@@ -44,7 +44,7 @@ assert.ok(!monaco.includes('jsdelivr.net')&&!monaco.includes('unpkg.com'),'Monac
 assert.ok(dashboard.includes('MARKET_INDEXES')&&dashboard.includes('liveChanges'),'dashboard computes market status from observed quotes');
 
 assert.ok(dashboard.includes('loadDefaultTerminalWatchlist'),'dashboard reads the authenticated terminal Main watchlist');
-assert.ok(dashboard.includes('watchlistState===\\'unavailable\\''),'dashboard reports a watchlist load failure separately');
+assert.ok(dashboard.includes("watchlistState==='unavailable'"),'dashboard reports a watchlist load failure separately');
 assert.ok(dashboard.includes("order.status === 'PENDING'"),'only broker-persisted pending orders are shown as outstanding');
 assert.ok(dashboard.includes('snapshot?.orders'),'outstanding orders come from the broker portfolio snapshot');
 assert.ok(dashboard.includes('grossMarketValueKnown')&&dashboard.includes('Math.abs(quantity * ltp)'),'gross market value uses observed quantities and prices only');
@@ -52,7 +52,7 @@ assert.ok(dashboard.includes('item.live&&change!=null'),'watchlist percentage ch
 assert.ok(dashboard.includes('No QUOTE')||dashboard.includes('NO QUOTE'),'missing watchlist prices are visibly unavailable');
 
 assert.ok(operations.includes('MARKET DATA FRESHNESS')&&operations.includes('AUTOMATION ACTIVITY'),'dashboard includes feed and automation health');
-assert.ok(operations.includes('telemetryState===\'unavailable\''),'dashboard distinguishes unavailable telemetry from zero');
+assert.ok(operations.includes("telemetryState==='unavailable'"),'dashboard distinguishes unavailable telemetry from zero');
 assert.ok(operations.includes('CORESPIRIT EXECUTION ERRORS'),'dashboard surfaces recent CoreSpirit errors');
 assert.ok(errorJournal.includes("window.addEventListener('tco:corespirit:lifecycle'"),'CoreSpirit failures are journaled at the authenticated workspace shell boundary');
 assert.ok(app.includes('<CoreSpiritErrorJournalHost />'),'the error journal host stays mounted across workspace routes');

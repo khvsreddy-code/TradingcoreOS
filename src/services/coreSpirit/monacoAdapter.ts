@@ -119,33 +119,38 @@ export async function mountCoreSpiritMonaco(container: HTMLElement, model: CoreS
   const renameProvider=monaco.languages.registerRenameProvider('corespirit',{
     resolveRenameLocation:(m:any,p:any)=>{
       const word=m.getWordAtPosition(p);
-      if(!word)return {rejectReason:'Select a CoreSpirit variable to rename.'};
+      if(!word)return null;
       const definitions=model.getSnapshot().definitions.filter(item=>item.name===word.word);
-      if(definitions.length!==1||definitions[0]?.kind!=='variable')return {rejectReason:'Rename is available only for uniquely resolved local variables.'};
+      if(definitions.length!==1||definitions[0]?.kind!=='variable')return null;
       return {range:new monaco.Range(p.lineNumber,word.startColumn,p.lineNumber,word.endColumn),text:word.word};
     },
     provideRenameEdits:(m:any,p:any,newName:string)=>{
-      if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(newName))return {edits:[],rejectReason:'Use a valid CoreSpirit identifier.'};
+      if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(newName))return null;
       const word=m.getWordAtPosition(p);
-      if(!word)return {edits:[],rejectReason:'No identifier is selected.'};
+      if(!word)return null;
       const definitions=model.getSnapshot().definitions.filter(item=>item.name===word.word);
-      if(definitions.length!==1||definitions[0]?.kind!=='variable')return {edits:[],rejectReason:'Rename is available only for uniquely resolved local variables.'};
+      if(definitions.length!==1||definitions[0]?.kind!=='variable')return null;
       const references=referenceRanges(m,p);
-      if(!references.length)return {edits:[],rejectReason:'No semantic references were resolved for this variable.'};
-      return {edits:references.map((reference:any)=>({resource:reference.uri,edit:{range:reference.range,text:newName}}))};
+      if(!references.length)return null;
+      return {edits:references.map((reference:any)=>({
+        resource:reference.uri,
+        textEdit:{range:reference.range,text:newName},
+        versionId:m.getVersionId(),
+      }))};
     },
   });
   const codeActionProvider=monaco.languages.registerCodeActionProvider('corespirit',{
     provideCodeActions:(m:any,_range:any,context:any)=>{
       const actions=context.markers.flatMap((marker:any)=>{
-        const diagnostic={message:String(marker.message??''),line:Number(marker.startLineNumber)||1,column:Number(marker.startColumn)||1,severity:marker.severity===monaco.MarkerSeverity.Warning?'warning':'error'};
+        const severity:'warning'|'error'=marker.severity===monaco.MarkerSeverity.Warning?'warning':'error';
+        const diagnostic={message:String(marker.message??''),line:Number(marker.startLineNumber)||1,column:Number(marker.startColumn)||1,severity};
         return model.codeActions(diagnostic).map(action=>{
           const start=positionAt(m.getValue(),action.edit?.start??0);
           const end=positionAt(m.getValue(),action.edit?.end??action.edit?.start??0);
           return {
             title:action.title,
-            kind:action.kind==='refactor'?monaco.languages.CodeActionKind.Refactor:monaco.languages.CodeActionKind.QuickFix,
-            edit:action.edit?{edits:[{resource:m.uri,edit:{range:new monaco.Range(start.lineNumber,start.column,end.lineNumber,end.column),text:action.edit.text}}]}:undefined,
+            kind:action.kind==='refactor'?'refactor':'quickfix',
+            edit:action.edit?{edits:[{resource:m.uri,textEdit:{range:new monaco.Range(start.lineNumber,start.column,end.lineNumber,end.column),text:action.edit.text},versionId:m.getVersionId()}]}:undefined,
           };
         });
       });

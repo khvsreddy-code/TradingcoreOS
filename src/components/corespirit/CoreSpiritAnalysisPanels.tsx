@@ -1,5 +1,5 @@
-import { Panel } from '../components/workspace/WorkspaceModuleShell';
-import type { CoreSpiritSourceInspection } from '../services/coreSpirit/sourceInspector';
+import { Panel } from '../workspace/WorkspaceModuleShell';
+import type { CoreSpiritSourceInspection } from '../../services/coreSpirit/sourceInspector';
 
 export function CoreSpiritAnalysisPanels({inspection,source}:{inspection:CoreSpiritSourceInspection;source:string}){
   return <>
