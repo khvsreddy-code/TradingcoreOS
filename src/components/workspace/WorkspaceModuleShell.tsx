@@ -138,7 +138,7 @@ export function ModuleHeader({ eyebrow, title, description, action }: { eyebrow:
     <div className="tco-stitch-module-header border-b border-[var(--tco-border)] bg-[var(--tco-surface)] px-5 py-6 md:px-8">
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <div className="text-[9px] font-mono uppercase tracking-[.2em] text-[var(--tco-accent)]">{eyebrow}</div>
+          <div className="text-[10px] font-mono uppercase tracking-[.2em] text-[var(--tco-accent)]">{eyebrow}</div>
           <h1 className="mt-1 text-[26px] leading-tight md:text-[30px] font-bold tracking-tight">{title}</h1>
           <p className="mt-2 max-w-3xl text-[13px] md:text-[14px] leading-6 text-[var(--tco-muted)]">{description}</p>
         </div>
@@ -152,8 +152,8 @@ export function Panel({ title, subtitle, children, className = '' }: { title: st
   return (
     <section className={`tco-stitch-panel rounded-2xl border border-[var(--tco-border)] bg-[var(--tco-surface)] shadow-[0_10px_30px_rgba(0,0,0,.10)] ${className}`}>
       <div className="border-b border-[var(--tco-border-soft)] px-4 py-3">
-        <div className="text-[11px] font-mono uppercase tracking-widest text-[var(--tco-text-2)]">{title}</div>
-        {subtitle && <div className="mt-1 text-[11px] leading-5 text-[var(--tco-dim)]">{subtitle}</div>}
+        <div className="text-[13px] font-semibold font-mono uppercase tracking-wider text-[var(--tco-text-2)]">{title}</div>
+        {subtitle && <div className="mt-1 text-[12px] leading-5 text-[var(--tco-dim)]">{subtitle}</div>}
       </div>
       <div className="p-4">{children}</div>
     </section>

@@ -650,19 +650,19 @@ html[data-tco-workspace-appearance="custom"] .tco-workspace-root [class*="bg-[#3
 .tco-stitch-brand-name span { color: #00f2fe; }
 .tco-stitch-nav { display: flex; align-items: center; gap: 3px; min-width: 0; flex: 1 1 auto; overflow-x: auto; scrollbar-width: none; }
 .tco-stitch-nav::-webkit-scrollbar { display: none; }
-.tco-stitch-nav-item { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; white-space: nowrap; color: #8190a5; background: transparent; font-size: 11px; font-weight: 600; cursor: pointer; transition: background .16s ease,color .16s ease,border-color .16s ease; }
+.tco-stitch-nav-item { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; white-space: nowrap; color: #8190a5; background: transparent; font-size: 12px; font-weight: 600; cursor: pointer; transition: background .16s ease,color .16s ease,border-color .16s ease; }
 .tco-stitch-nav-item:hover { color: #e2e2eb; background: rgba(255,255,255,.045); }
 .tco-stitch-nav-item.is-active { color: #00f2fe; border-color: rgba(0,242,254,.22); background: rgba(0,242,254,.075); }
 .tco-stitch-topbar-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.tco-stitch-broker-pill { display: inline-flex; align-items: center; gap: 7px; max-width: 160px; border: 1px solid rgba(255,255,255,.08); border-radius: 8px; padding: 7px 8px; color: #8b9bb0; background: rgba(255,255,255,.02); font: 600 8px/1 'JetBrains Mono', monospace; white-space: nowrap; }
+.tco-stitch-broker-pill { display: inline-flex; align-items: center; gap: 7px; max-width: 160px; border: 1px solid rgba(255,255,255,.08); border-radius: 8px; padding: 8px 9px; color: #8b9bb0; background: rgba(255,255,255,.02); font: 600 10px/1.2 'JetBrains Mono', monospace; white-space: nowrap; }
 .tco-stitch-broker-pill.is-connected { border-color: rgba(0,230,118,.20); color: #37fa87; background: rgba(0,230,118,.055); }
 .tco-stitch-broker-pill span:nth-child(2) { max-width: 86px; overflow: hidden; text-overflow: ellipsis; }
 .tco-stitch-status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #6b7280; flex-shrink: 0; }
 .tco-stitch-broker-pill.is-connected .tco-stitch-status-dot { background: #00e676; box-shadow: 0 0 9px rgba(0,230,118,.35); }
 .tco-stitch-broker-count { opacity: .7; }
-.tco-stitch-icon-link,.tco-stitch-icon-button { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 34px; border: 1px solid rgba(255,255,255,.08); border-radius: 8px; color: #9aa7ba; background: rgba(255,255,255,.025); }
+.tco-stitch-icon-link,.tco-stitch-icon-button { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 40px; border: 1px solid rgba(255,255,255,.08); border-radius: 8px; color: #9aa7ba; background: rgba(255,255,255,.025); }
 .tco-stitch-icon-link:hover,.tco-stitch-icon-button:hover,.tco-stitch-icon-button.is-active { color: #00f2fe; border-color: rgba(0,242,254,.3); background: rgba(0,242,254,.07); }
-.tco-stitch-broker-button { height: 34px; display: inline-flex; align-items: center; gap: 7px; padding: 0 10px; border: 1px solid rgba(0,242,254,.24); border-radius: 8px; color: #00f2fe; background: rgba(0,242,254,.055); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.tco-stitch-broker-button { min-height: 40px; display: inline-flex; align-items: center; gap: 7px; padding: 0 10px; border: 1px solid rgba(0,242,254,.24); border-radius: 8px; color: #00f2fe; background: rgba(0,242,254,.055); font-size: 10px; font-weight: 700; white-space: nowrap; }
 .tco-stitch-broker-button:hover { background: rgba(0,242,254,.12); }
 .tco-stitch-shell .premium-button-primary {
   color: #031216;
@@ -679,6 +679,11 @@ html[data-tco-workspace-appearance="custom"] .tco-workspace-root [class*="bg-[#3
 
 .tco-stitch-module-header { background: linear-gradient(180deg, rgba(16,19,27,.92), rgba(11,13,19,.92)) !important; border-color: rgba(255,255,255,.075) !important; }
 .tco-stitch-module-header h1 { letter-spacing: -.035em; }
+.tco-stitch-shell :where(button,a,input,select,textarea,[role="button"]):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--tco-accent) 82%, white);
+  outline-offset: 3px;
+}
+.tco-stitch-panel > div:first-child { min-height: 48px; }
 .tco-stitch-panel { border-radius: 13px !important; border-color: rgba(255,255,255,.085) !important; background: linear-gradient(180deg, rgba(255,255,255,.018), rgba(255,255,255,.004)), #0b0d13 !important; box-shadow: 0 14px 38px rgba(0,0,0,.18), inset 0 1px rgba(255,255,255,.018) !important; }
 .tco-stitch-panel > div:first-child { border-color: rgba(255,255,255,.065) !important; }
 .tco-stitch-shell input:not([type=checkbox]):not([type=radio]),.tco-stitch-shell select,.tco-stitch-shell textarea { border-color: rgba(255,255,255,.12); }
