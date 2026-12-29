@@ -7,7 +7,9 @@ import { WorkspaceModuleShell, WorkspaceRoute, Panel } from '../components/works
 import { loadTradingCoreRuntime, type TradingCoreRuntimeApi } from '../services/runtime/tradingCoreRuntimeLoader';
 import { listPublicIndicatorPublications, type IndicatorPublication } from '../services/coreSpirit/indicatorPublicationService';
 import type { NormalizedMarketTick } from '../types/market';
+import type { Holding, OrderResult, Position } from '../services/brokers/BrokerAdapter';
 import { hasValidFyersSession } from '../services/marketData/yahooFallback';
+import { loadDefaultTerminalWatchlist, type TerminalWatchlistItem } from '../services/terminal/terminalDataService';
 import { DashboardOperationsPanel } from '../components/workspace/DashboardOperationsPanel';
 
 type MarketIndex = { symbol: string; label: string };
@@ -84,6 +86,10 @@ export function DashboardPage({ onNavigate, onBroker }: { onNavigate: (p: Worksp
   const [scripts, setScripts] = useState<IndicatorPublication[]>([]);
   const [scriptsLoading, setScriptsLoading] = useState(true);
   const [scriptsError, setScriptsError] = useState('');
+  const [mainWatchlist, setMainWatchlist] = useState<TerminalWatchlistItem[]>([]);
+  const [watchlistConfigured, setWatchlistConfigured] = useState(false);
+  const [watchlistState, setWatchlistState] = useState<'loading'|'ready'|'unavailable'>('loading');
+  const [watchlistError, setWatchlistError] = useState('');
 
   const sync = useCallback(async () => {
     setError('');
@@ -186,6 +192,27 @@ export function DashboardPage({ onNavigate, onBroker }: { onNavigate: (p: Worksp
 
   useEffect(() => {
     let cancelled = false;
+    setWatchlistState('loading');
+    void loadDefaultTerminalWatchlist()
+      .then(items => {
+        if (cancelled) return;
+        setMainWatchlist(items ?? []);
+        setWatchlistConfigured(items !== null);
+        setWatchlistState('ready');
+        setWatchlistError('');
+      })
+      .catch(error => {
+        if (cancelled) return;
+        setMainWatchlist([]);
+        setWatchlistConfigured(false);
+        setWatchlistState('unavailable');
+        setWatchlistError(error instanceof Error ? error.message : 'The saved Main watchlist is unavailable.');
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
     void Promise.all([
       listPublicIndicatorPublications({ query: '', category: 'All', openSourceOnly: false, sort: 'popular', scriptKind: 'indicator' }),
       listPublicIndicatorPublications({ query: '', category: 'All', openSourceOnly: false, sort: 'popular', scriptKind: 'strategy' }),
@@ -200,6 +227,13 @@ export function DashboardPage({ onNavigate, onBroker }: { onNavigate: (p: Worksp
     return () => { cancelled = true; };
   }, []);
 
+  const watchlistQuotes = useMemo(() => {
+    const fyersReady = Boolean(runtime && hasValidFyersSession(runtime.getAllConnections()));
+    return mainWatchlist.map(item => fyersReady
+      ? readMarketQuote(item, runtime, Date.now())
+      : { ...readMarketQuote(item), tick:null, receivedAt:0, ageMs:Number.POSITIVE_INFINITY, live:false, source:'none' as const });
+  }, [mainWatchlist, runtime, marketQuotes]);
+
   const liveChanges = useMemo(() => marketQuotes
     .filter(item => item.live && Number.isFinite(Number(item.tick?.changePercent ?? item.tick?.change)))
     .map(item => Number(item.tick?.changePercent ?? item.tick?.change)), [marketQuotes]);
@@ -212,9 +246,16 @@ export function DashboardPage({ onNavigate, onBroker }: { onNavigate: (p: Worksp
     ? `Calculated from ${liveChanges.length} fresh index snapshots only; unavailable or stale quotes are excluded.`
     : 'Open Live Trading or connect a broker to populate real index quotes. No sentiment score is fabricated.';
   const funds = snapshot?.funds;
-  const positions = snapshot?.positions || [];
-  const holdings = snapshot?.holdings || [];
+  const positions:Position[] = Array.isArray(snapshot?.positions) ? snapshot.positions : [];
+  const holdings:Holding[] = Array.isArray(snapshot?.holdings) ? snapshot.holdings : [];
+  const orders:OrderResult[] = Array.isArray(snapshot?.orders) ? snapshot.orders : [];
   const trades = snapshot?.trades || [];
+  const outstandingOrders = orders.filter(order => order.status === 'PENDING');
+  const grossMarketValue = [...positions, ...holdings].reduce((sum, item) => {
+    const quantity = Number(item.quantity), ltp = Number(item.ltp);
+    return Number.isFinite(quantity) && Number.isFinite(ltp) ? sum + Math.abs(quantity * ltp) : sum;
+  }, 0);
+  const grossMarketValueKnown = [...positions, ...holdings].every(item => Number.isFinite(Number(item.quantity)) && Number.isFinite(Number(item.ltp)));
   const open = positions.reduce((sum: number, position: any) => sum + Number(position.pnl || 0), 0);
   const day = [...positions, ...holdings].reduce((sum: number, position: any) => sum + Number(position.dayChangePnl ?? position.dayChange ?? 0), 0);
   const pnlMap = new Map<string, number>();
@@ -277,6 +318,45 @@ export function DashboardPage({ onNavigate, onBroker }: { onNavigate: (p: Worksp
         unavailable:marketQuotes.filter(item=>!item.tick).length,
       }} />
 
+      <section className="grid gap-4 xl:grid-cols-2">
+        <Panel title="Main watchlist" subtitle="Your saved terminal watchlist · prices use the current authorized quote cache">
+          {watchlistState==='loading' ? <div className="py-5 text-xs text-[var(--tco-muted)]">Loading your saved watchlist…</div>
+           : watchlistState==='unavailable' ? <div className="py-5 text-xs text-[var(--tco-muted)]">{watchlistError || 'Watchlist data is unavailable.'}</div>
+           : !watchlistConfigured ? <div className="py-5 text-xs text-[var(--tco-muted)]">No saved Main watchlist is available for this account. Add symbols in the Trade terminal.</div>
+           : watchlistQuotes.length ? <div className="divide-y divide-[var(--tco-border-soft)]">
+              {watchlistQuotes.slice(0,8).map(item=>{
+                const price=item.tick?.ltp??item.tick?.close;
+                const change=Number.isFinite(Number(item.tick?.changePercent))?Number(item.tick?.changePercent):null;
+                return <a key={item.symbol} href={`/live?symbol=${encodeURIComponent(item.symbol)}&timeframe=5`} className="grid min-h-[56px] grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2.5 hover:text-[var(--tco-accent)]">
+                  <span className="min-w-0"><span className="block truncate text-xs font-semibold">{item.label}</span><span className="mt-0.5 block truncate text-[10px] text-[var(--tco-dim)]">{item.symbol}</span></span>
+                  <span className="text-right font-mono text-xs tabular-nums">{price!=null?fmtPrice(price):'—'}</span>
+                  <span className={`min-w-[76px] text-right text-[10px] font-mono ${item.live?signedTone(change):'text-[var(--tco-dim)]'}`}>{item.live&&change!=null?fmtPercent(change):item.tick?'STALE':'NO QUOTE'}</span>
+                </a>;
+              })}
+            </div>
+           : <div className="py-5 text-xs text-[var(--tco-muted)]">Your Main watchlist is empty. Add instruments in the Trade terminal.</div>}
+          <div className="mt-3 border-t border-[var(--tco-border-soft)] pt-3"><button type="button" onClick={()=>onNavigate('/live')} className="text-[10px] font-semibold text-[var(--tco-accent)] hover:underline">Manage watchlist in Trade</button></div>
+        </Panel>
+        <Panel title="Open positions & outstanding orders" subtitle="Current broker snapshot · pending orders are not assumed to be filled">
+          {!connected ? <div className="py-5 text-xs text-[var(--tco-muted)]">Connect a broker to view live positions and outstanding orders.</div>
+           : loading&&!snapshot ? <div className="py-5 text-xs text-[var(--tco-muted)]">Loading broker account state…</div>
+           : <div className="space-y-4">
+              <div>
+                <div className="mb-2 flex items-center justify-between"><span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--tco-muted)]">Positions</span><span className="text-[10px] font-mono text-[var(--tco-dim)]">{positions.length} open</span></div>
+                {positions.length ? <div className="space-y-1.5">{positions.slice(0,4).map(position=><div key={position.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 rounded-lg border border-[var(--tco-border)] bg-[var(--tco-surface-2)] px-3 py-2"><span className="min-w-0 truncate text-xs font-medium">{position.symbol}</span><span className="text-[10px] font-mono text-[var(--tco-muted)]">Qty {position.quantity}</span><span className={`text-right text-[10px] font-mono ${signedTone(Number(position.pnl))}`}>₹{fmtPrice(position.pnl)}</span></div>)}</div>
+                  : <div className="text-[10px] text-[var(--tco-dim)]">No open positions.</div>}
+              </div>
+              <div className="border-t border-[var(--tco-border-soft)] pt-3">
+                <div className="mb-2 flex items-center justify-between"><span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--tco-muted)]">Outstanding orders</span><span className="text-[10px] font-mono text-[var(--tco-dim)]">{outstandingOrders.length} pending</span></div>
+                {outstandingOrders.length ? <div className="space-y-1.5">{outstandingOrders.slice(0,4).map(order=><div key={order.orderId} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--tco-border)] bg-[var(--tco-surface-2)] px-3 py-2"><span className="min-w-0 truncate text-xs font-medium">{order.symbol||order.orderId}</span><span className="shrink-0 rounded border border-amber-500/25 px-2 py-1 text-[9px] font-mono text-amber-300">{order.status}</span></div>)}</div>
+                  : <div className="text-[10px] text-[var(--tco-dim)]">No pending broker orders.</div>}
+              </div>
+              <div className="text-[9px] text-[var(--tco-dim)]">Snapshot refresh: use the Portfolio or Trade workspace for full position and order details.</div>
+            </div>}
+          <div className="mt-3 border-t border-[var(--tco-border-soft)] pt-3"><button type="button" onClick={()=>onNavigate('/portfolio')} className="text-[10px] font-semibold text-[var(--tco-accent)] hover:underline">Open full portfolio</button></div>
+        </Panel>
+      </section>
+
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,.75fr)]">
         <Panel title="Market news" subtitle={`${newsProvider} · refreshed every 5 minutes · headlines link to their publisher`}>
           {newsLoading && newsItems.length === 0 ? <div className="flex items-center gap-2 py-5 text-xs text-[var(--tco-muted)]"><RefreshCw size={13} className="animate-spin"/>Loading current headlines…</div>
@@ -310,7 +390,7 @@ export function DashboardPage({ onNavigate, onBroker }: { onNavigate: (p: Worksp
       <section>
         <div className="mb-3 flex items-center justify-between gap-3"><div><div className="text-[10px] font-mono uppercase tracking-widest text-[var(--tco-muted)]">Account workspace</div><h2 className="mt-1 text-lg font-semibold">Performance and activity</h2></div><button type="button" onClick={() => void sync()} className="rounded-lg border border-[var(--tco-border)] px-3 py-2 text-[10px] hover:bg-[var(--tco-hover)]"><RefreshCw size={12} className={loading ? 'mr-1 inline animate-spin' : 'mr-1 inline'}/>Refresh account</button></div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          {([['Account value', funds?.totalCapital], ['Day P&L', day], ['Open P&L', open], ['Available margin', funds?.availableMargin], ['Executions', trades.length]] as Array<[string, unknown]>).map(([label, value]) => <div className="rounded-xl border border-[var(--tco-border)] bg-[var(--tco-surface)] p-4" key={label}><div className="text-[9px] font-mono uppercase tracking-widest text-[var(--tco-dim)]">{label}</div><div className={`mt-2 text-lg font-bold font-mono ${(label === 'Day P&L' || label === 'Open P&L') && typeof value === 'number' ? signedTone(value) : ''}`}>{typeof value === 'number' ? label === 'Executions' ? value : `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '—'}</div></div>)}
+          {([['Account value', funds?.totalCapital], ['Day P&L', day], ['Open P&L', open], ['Available margin', funds?.availableMargin], ['Gross market value', grossMarketValueKnown ? grossMarketValue : undefined], ['Executions', trades.length]] as Array<[string, unknown]>).map(([label, value]) => <div className="rounded-xl border border-[var(--tco-border)] bg-[var(--tco-surface)] p-4" key={label}><div className="text-[9px] font-mono uppercase tracking-widest text-[var(--tco-dim)]">{label}</div><div className={`mt-2 text-lg font-bold font-mono ${(label === 'Day P&L' || label === 'Open P&L') && typeof value === 'number' ? signedTone(value) : ''}`}>{typeof value === 'number' ? label === 'Executions' ? value : `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '—'}</div></div>)}
         </div>
       </section>
 
