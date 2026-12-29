@@ -1,4 +1,4 @@
-import 'monaco-editor/esm/vs/editor/editor.main.css';
+import 'monaco-editor/min/vs/editor/editor.main.css';
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
 import type { CoreSpiritEditorModel } from './editorModel';
 import type { CoreSpiritCompileDiagnostic, CoreSpiritCompileSymbol } from './compiler';
