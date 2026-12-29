@@ -50,14 +50,14 @@ const result=await registered.adapter.execute(manifest,{features:[1,2,3],confirm
 assert.deepEqual(result,{score:0.75,probabilities:[0.75,0.15,0.10]});
 
 for(const capabilities of [['orders:submit'],['visual:write'],['state:write'],['alerts:emit']]){
-  assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,capabilities}),/side-effect or host authority/);
+  assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,capabilities},{maxSteps:250000}),/side-effect or host authority/);
 }
-assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,workload:'automation'}),/limited to compute/);
-assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,deterministic:false}),/deterministic/);
-assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,language:'corescript'}),/does not accept native/);
-assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,transport:'native-rpc'}),/does not match/);
-assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,inputSchema:{optional:{type:'number',required:false}}}),/optional input/);
-assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,inputSchema:{dynamic:{type:'series<number>',required:true}}}),/fixed-shape tensor/);
+assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,workload:'automation'},{maxSteps:250000}),/limited to compute/);
+assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,deterministic:false},{maxSteps:250000}),/deterministic/);
+assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,language:'corescript'},{maxSteps:250000}),/does not accept native/);
+assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,transport:'native-rpc'},{maxSteps:250000}),/does not match/);
+assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,inputSchema:{optional:{type:'number',required:false}}},{maxSteps:250000}),/optional input/);
+assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,inputSchema:{dynamic:{type:'series<number>',required:true}}},{maxSteps:250000}),/fixed-shape tensor/);
 assert.throws(()=>buildCoreSpiritPolyglotManifest({...manifest,resources:{...resources,timeoutMs:31000}},{maxSteps:250000}),/resource limit/);
 assert.throws(()=>buildCoreSpiritPolyglotManifest(manifest,{maxSteps:0}),/explicit positive host budget/);
 assert.equal(moduleRegistry.list()[0]?.language,'python');

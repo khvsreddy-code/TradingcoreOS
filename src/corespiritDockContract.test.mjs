@@ -29,6 +29,7 @@ const lifecycleTest = read('./services/coreSpirit/coreSpiritExecutionLifecycleCo
 const visualAbi = read('./services/core/chart/coreSpiritVisualAbi.ts');
 const velaNativeRenderer = read('../vendor/vela/src/renderers/native/NativeRenderer.ts');
 const editorPage = read('./pages/CoreSpiritEditorPage.tsx');
+const authoringTemplates = read('./services/coreSpirit/coreSpiritStarterTemplates.ts');
 const indicatorsPage = read('./pages/IndicatorsPage.tsx');
 const copilotRoute = read('./server/routes/coreSpirit-copilot.routes.ts');
 const cell = read('../vendor/vela/src/workspace/ChartCell.ts');
@@ -250,7 +251,7 @@ excludes(topbarComposition, "'tco.corespirit-code'", 'CoreSpirit must be removed
 includes(editorPage, 'CORE_SPIRIT_AUTHORING_LEVELS', 'the editor retains one compiler-backed four-level authoring model');
 includes(editorPage, 'getCoreSpiritAuthoringProfileForLevel', 'authoring levels resolve through the existing shared profile');
 for (const level of ['beginner', 'trader', 'quant', 'system']) {
-  includes(editorPage, `${level}:`, `${level} authoring guidance remains available`);
+  includes(authoringTemplates, `${level}:`, `${level} authoring starter remains available in the shared template registry`);
 }
 includes(editorPage, 'editorModel.getSource()!==draft.baseSource||editorModel.getVersion()!==draft.baseEditorVersion', 'AI draft application rejects source edits made after generation');
 includes(editorPage, 'previewCoreSpiritArtifactOffThread(compiled.artifact,recentBars', 'AI-generated source must pass an isolated replay before it is approved to run');

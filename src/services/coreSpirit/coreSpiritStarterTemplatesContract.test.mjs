@@ -4,9 +4,10 @@ import {normalizeCoreSpiritSource} from './syntax.ts';
 import {CORE_SPIRIT_BEGINNER_STARTER,CORE_SPIRIT_EDITOR_EXAMPLES,CORE_SPIRIT_LEVEL_STARTERS} from './coreSpiritStarterTemplates.ts';
 
 assert.ok(CORE_SPIRIT_BEGINNER_STARTER.startsWith('edition@1.2'));
+const LEVEL_TO_COMPILER_LAYER={beginner:'script',trader:'strategy',quant:'model',system:'automation'};
 for(const level of ['beginner','trader','quant','system']){
   assert.ok(CORE_SPIRIT_LEVEL_STARTERS[level].startsWith('edition@1.2'),level+' starter must pin a source edition');
-  const levelResult=compileCoreSpirit(CORE_SPIRIT_LEVEL_STARTERS[level],'corespirit-level-'+level);
+  const levelResult=compileCoreSpirit(CORE_SPIRIT_LEVEL_STARTERS[level],'corespirit-level-'+level,{layer:LEVEL_TO_COMPILER_LAYER[level]});
   assert.deepEqual(
     levelResult.diagnostics.filter(item=>item.severity==='error'),
     [],

@@ -243,7 +243,7 @@ const normalizeV12SourceIdentity = (value) => {
   return Object.fromEntries(Object.entries(value).map(([key, child]) => [
     key,
     key === 'sourceNodeId' && typeof child === 'string'
-      ? child.replace(/^corescript-v12-(?:compact|expanded):/, 'corescript-v12:')
+      ? child.replace(/^corescript-v12-[^:]+:/, 'corescript-v12:')
       : normalizeV12SourceIdentity(child),
   ]));
 };

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 const root=process.cwd();
 const read=file=>fs.readFileSync(path.join(root,file),'utf8');
 const editor=read('src/pages/CoreSpiritEditorPage.tsx');
+const authoringTemplates=read('src/services/coreSpirit/coreSpiritStarterTemplates.ts');
 const worker=read('src/services/coreSpirit/coreSpiritCompiler.worker.ts');
 const replayWorker=read('src/services/coreSpirit/coreSpiritReplay.worker.ts');
 const client=read('src/services/coreSpirit/coreSpiritCompilerClient.ts');
@@ -102,12 +103,12 @@ assert.match(editor,/validateCoreScriptCapabilitiesAgainstSandbox/,
   'the selected authoring view must not replace host capability enforcement');
 console.log('CORESPIRIT_FOUR_LEVEL_EDITOR_GUIDANCE_OK');
 
-assert.match(editor,/initialCapital = 100000/,
-  'trader starter must set explicit initial capital for backtest assumptions');
-assert.match(editor,/commission = 0\.05/,
-  'trader starter must include transaction commission');
-assert.match(editor,/slippage = 2/,
-  'trader starter must include an explicit slippage assumption');
-assert.match(editor,/processOrdersOnClose = true/,
-  'trader starter must make order-processing timing explicit');
+assert.match(authoringTemplates,/initialCapital = 100000/,
+  'shared Trader starter must set explicit initial capital for backtest assumptions');
+assert.match(authoringTemplates,/commission = 0\.05/,
+  'shared Trader starter must include transaction commission');
+assert.match(authoringTemplates,/slippage = 2/,
+  'shared Trader starter must include an explicit slippage assumption');
+assert.match(authoringTemplates,/processOrdersOnClose = true/,
+  'shared Trader starter must make order-processing timing explicit');
 console.log('CORESPIRIT_TRADER_STARTER_EXECUTION_ASSUMPTIONS_OK');
