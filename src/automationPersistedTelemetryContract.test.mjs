@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+const repository=read('./server/automation/AutomationIntegrationRepository.ts');
+const route=read('./server/routes/automation-integration.routes.ts');
+const page=read('./pages/AutomationsPage.tsx');
+
+assert.match(repository,/signalEventsToday:number/);
+assert.match(repository,/recentActivity:AutomationActivityRecord\[\]/);
+assert.match(repository,/timeZone:'Asia\\/Kolkata'/,'daily trigger counts use the India exchange day');
+assert.match(repository,/eq\\('user_id',userId\\)\\.gte\\('created_at',todaySince\\)/,'today count is scoped to the authenticated owner');
+assert.match(repository,/eq\\('user_id',userId\\)\\.order\\('created_at',\\{ascending:false\\}\\)\\.limit\\(8\\)/,'recent signal activity is user-scoped and bounded');
+assert.match(repository,/eq\\('user_id',userId\\)\\.order\\('updated_at',\\{ascending:false\\}\\)\\.limit\\(8\\)/,'recent order activity is user-scoped and bounded');
+assert.match(repository,/\\.slice\\(0,12\\)/,'activity feed is bounded');
+assert.match(route,/getUserTelemetry\\(req\\.tradingCoreUserId!\\)/,'telemetry route uses the authenticated user identity');
+assert.match(page,/telemetryState==='loading'/,'loading is not rendered as zero');
+assert.match(page,/telemetryState==='unavailable'/,'unavailable telemetry is distinct from zero');
+assert.match(page,/telemetryState==='ready'/,'only a successful telemetry read renders numeric zero');
+assert.match(page,/TRIGGER SIGNALS TODAY · IST/);
+assert.match(page,/Persisted signal events received, not condition-match count/,'the UI does not mislabel signal receipts as successful condition matches');
+assert.match(page,/PERSISTED EXECUTION ACTIVITY/);
+assert.doesNotMatch(page,/TRIGGERS TODAY[\\s\\S]{0,160}>0</,'the trigger count must not be hardcoded');
+console.log('AUTOMATION_PERSISTED_TELEMETRY_CONTRACT_OK');

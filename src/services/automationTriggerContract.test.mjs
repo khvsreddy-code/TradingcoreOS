@@ -59,5 +59,6 @@ assert.equal(matchAutomationTrigger({...base,triggerType:'webhook'},context,{kin
 
 assert.equal(parseAutomationDryRunTriggerEvent(undefined,context,'price_condition').kind,'market_bar');
 assert.throws(()=>parseAutomationDryRunTriggerEvent(undefined,context,'webhook'),/requires a triggerEvent/);
-assert.throws(()=>parseAutomationDryRunTriggerEvent({kind:'webhook',source:'partner',hostVerified:false},context,'webhook'),error=>error instanceof Error);
+assert.equal(parseAutomationDryRunTriggerEvent({kind:'webhook',source:'partner',hostVerified:false,eventId:'preview-hook'},context,'webhook').hostVerified,false,
+  'dry-run parsing preserves the simulated verification flag; the trigger matcher still rejects false');
 console.log('AUTOMATION_TRIGGER_ROUTING_AND_SHARED_EVALUATOR_OK');

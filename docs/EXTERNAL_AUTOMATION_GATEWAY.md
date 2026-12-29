@@ -176,3 +176,16 @@ Order events are idempotently applied to the canonical ledger. Reconciliation ma
 External automation is a requestor, not the execution authority. It can read only the capabilities explicitly granted by its token and can ask for an order, but it cannot supply its own risk verdict, omit idempotency, change its symbols/caps, or call a browser broker adapter directly. The server re-loads automation ownership and lifecycle on each request, and the existing broker state engine remains the canonical order-state source.
 
 Run `npm run test:contracts`, `npm run typecheck`, and `npm run build` after applying the migration and configuring deployment secrets. Verify the relevant FYERS margin payload against a paper account first; unavailable or unrecognized margin results fail closed rather than allowing live submission.
+
+## Automation telemetry and activity
+
+The authenticated `GET /api/automation-integrations/telemetry` response is backed by persisted gateway records, not client-side counters. It includes:
+
+- `signalEvents`: signal events received during the trailing 24-hour window.
+- `signalEventsToday`: persisted signal events received since midnight in `Asia/Kolkata`.
+- `orderRequests`: durable external order requests created during the trailing 24-hour window.
+- `recentActivity`: a bounded, newest-first activity view of signal receipts and durable order-request states.
+
+A signal receipt is a trigger input, not proof that the automation's condition set matched. It must not be presented as a successful condition evaluation. A zero is displayed only after a successful telemetry response; loading and unavailable states remain distinct.
+
+The Automation Studio dry-run uses `previewAutomationEvent` and the same trigger matcher/condition evaluator used by host adapters. It reads the submitted confirmed OHLCV snapshot, does not mutate cooldown/daily-limit/bar-identity state, and never invokes external actions. Scheduled, order-event and webhook trigger events must be verified by a server-side producer before any production adapter passes them to `evaluateAutomationEvent`. A user-supplied `hostVerified` flag in dry-run JSON is only a simulation input and is not an authentication mechanism.

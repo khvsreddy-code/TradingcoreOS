@@ -434,7 +434,7 @@ export class AutomationIntegrationRepository {
       this.db().from('automation_signal_events').select('id',{count:'exact',head:true}).eq('user_id',userId).gte('created_at',todaySince),
       this.db().from('automation_signal_events').select('created_at').eq('user_id',userId).gte('created_at',since).order('created_at',{ascending:false}).limit(1).maybeSingle(),
       this.db().from('automation_signal_events').select('id,event_type,symbol,timeframe,mode,created_at').eq('user_id',userId).order('created_at',{ascending:false}).limit(8),
-      this.db().from('automation_order_requests').select('id,payload,state,response,created_at,updated_at').eq('user_id',userId).order('updated_at',{ascending:false}).limit(8),
+      this.db().from('automation_order_requests').select('id,payload,state,response,broker_order_id,created_at,updated_at').eq('user_id',userId).order('updated_at',{ascending:false}).limit(8),
     ]);
     if(signals.error)throw new Error('Unable to read persisted automation signal telemetry: '+signals.error.message);
     if(orders.error)throw new Error('Unable to read persisted automation order telemetry: '+orders.error.message);
