@@ -14,12 +14,14 @@ import { sha256HexSync } from '../services/coreSpirit/artifactIdentity';
 import { loadEditorScript, saveEditorScript, saveExecutionRun } from '../services/coreSpirit/cloudPersistence';
 import { versionedStorageKey } from '../services/coreSpirit/storageSchema';
 import { normalizeCoreSpiritSource } from '../services/coreSpirit/syntax';
-import { CORE_SPIRIT_DRAWING_NAMESPACE_REQUIREMENTS, CORE_SPIRIT_NATIVE_NAMESPACE_REQUIREMENTS } from '../services/coreSpirit/nativeLanguageSurface';
+import { CORE_SPIRIT_DRAWING_NAMESPACE_REQUIREMENTS } from '../services/coreSpirit/nativeLanguageSurface';
 import {
   CORE_SPIRIT_AUTHORING_LEVELS,
   getCoreSpiritAuthoringProfileForLevel,
 } from '../services/coreSpirit/coreSpiritAuthoring';
 import type { CoreSpiritAuthoringLevel } from '../services/coreSpirit/coreSpiritExecutionModel';
+import { CORE_SPIRIT_BEGINNER_STARTER as DEFAULT_SOURCE, CORE_SPIRIT_EDITOR_EXAMPLES as EXAMPLES, CORE_SPIRIT_LEVEL_GUIDANCE as LEVEL_GUIDANCE, CORE_SPIRIT_LEVEL_STARTERS as LEVEL_STARTERS } from '../services/coreSpirit/coreSpiritStarterTemplates';
+import { CORE_SPIRIT_EDITOR_FEATURE_REGISTRY, coreSpiritAvailabilityLabel } from '../services/coreSpirit/coreSpiritFeatureRegistry';
 import {
   coreSpiritLifecycleDiagnostic, coreSpiritLifecycleLabel, coreSpiritLifecycleStageForError,
   publishCoreSpiritLifecycle, validateCoreSpiritChartCapabilities,
@@ -27,48 +29,6 @@ import {
 } from '../services/coreSpirit/coreSpiritExecutionLifecycle';
 
 
-const DEFAULT_SOURCE = `indicator("CoreSpirit Trend") {
-    overlay: true
-}
-
-fast = ema(close, 20)
-slow = ema(close, 40)
-
-plot fast
-plot slow
-
-if fast crossesAbove slow {
-    signal "BUY"
-}
-
-if fast crossesBelow slow {
-    signal "SELL"
-}
-`;
-
-const EXAMPLES: Array<[string, string]> = [
-  ['Trend', DEFAULT_SOURCE],
-  ['RSI signal', `indicator("RSI Signal") {
-    overlay: false
-}
-
-strength = rsi(close, 14)
-plot strength
-
-if strength crossesAbove 30 {
-    signal "RSI RECOVERY"
-}
-`],
-  ['Levels', `indicator("Range Levels") {
-    overlay: true
-}
-
-hi = highest(high, 20)
-lo = lowest(low, 20)
-plot hi
-plot lo
-`],
-];
 const CORESPIRIT_CAPABILITIES = [
   { area: 'Compile and run', status: 'Available', statusClass: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300', detail: 'Native CoreSpirit artifacts compile and run on the active chart through the shared Vela output path.' },
   { area: 'Editor services', status: 'Available', statusClass: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300', detail: 'The IDE and chart dock share a source model and Monaco adapter, with diagnostics and revision-aware compile results; the dock retains a textarea fallback.' },
@@ -79,19 +39,6 @@ const CORESPIRIT_CAPABILITIES = [
   { area: 'Python and other runtimes', status: 'Host required', statusClass: 'border-sky-500/25 bg-sky-500/10 text-sky-200', detail: 'Typed, content-addressed service adapters are present. Each external runtime still needs a deployed isolated host, quotas, cancellation and ABI conformance before it is production-ready.' },
 ] as const;
 
-const LEVEL_STARTERS: Readonly<Record<CoreSpiritAuthoringLevel, string>> = Object.freeze({
-  beginner: DEFAULT_SOURCE,
-  trader: "strategy \"NIFTY Relative Strength\":\n    initialCapital = 100000\n    commission = 0.05\n    slippage = 2\n    processOrdersOnClose = true\n    pyramiding = 0\n\ndata nifty = market(\"NSE:NIFTY50\", \"5m\")\ndata bank = market(\"NSE:BANKNIFTY\", \"5m\")\n\nlet trend = ta.ema(nifty.close, 50)\nlet strength = ta.rsi(nifty.close, 14)\nlet relative = nifty.close / bank.close\n\nwhen trend > trend[1]\nand strength > 55\nand relative > relative[20]\n    signal(\"LONG\")\n",
-  quant: "let returns = log(close / close[1])\nlet z = stats.zscore(returns, 100)\nlet beta = stats.beta(returns, market(\"NSE:NIFTY50\").returns, 252)\n\nmodel alpha {\n    inputs: returns, z, beta\n    predict: forward_return(20)\n}\n\nlet prediction: prediction<float> = alpha.predict()\nlet confidence: probability = alpha.probability()\n\nshow line(prediction)\nwhen confidence > 0.70\n    signal(\"LONG\")\n",
-  system: "requires execution.route\nrequires risk.evaluate\nrequires automation\n\non signal(\"LONG\") {\n    if (risk.allowed()) {\n        automation.notify(\"High-confidence bullish regime\", \"ops\")\n        automation.route(\"execution.long\")\n    }\n}\n",
-});
-
-const LEVEL_GUIDANCE: Readonly<Record<CoreSpiritAuthoringLevel, string>> = Object.freeze({
-  beginner: 'Start with common indicators, readable conditions, editable source and clear syntax/compile diagnostics.',
-  trader: 'Inspect symbol/timeframe context and signals. Before comparing results, review warm-up, bar confirmation, commission and slippage assumptions.',
-  quant: 'Inspect typed features, model inputs, lookback windows, and causality/repaint diagnostics. Keep training and holdout periods separate and review leakage warnings.',
-  system: 'Review event triggers, declared capabilities, risk gates and execution traces. This view never grants permissions; compiler, sandbox and host policy remain authoritative.',
-});
 type CopilotMode = 'generate'|'explain-error'|'fix'|'optimize'|'convert-to-quant'|'generate-tests'|'generate-backtest'|'generate-features'|'generate-model'|'generate-docs'|'explain-lookback'|'find-lookahead'|'find-repainting'|'find-unused-computation';
 const COPILOT_MODE_OPTIONS:ReadonlyArray<{value:CopilotMode;label:string}> = [
   {value:'generate',label:'Generate script'},
@@ -479,22 +426,19 @@ export function CoreSpiritEditorPage({ onNavigate, onBackToLanding, onBroker }: 
       return;
     }
     const guidedSource = [
-      'indicator("Guided EMA Cross") {',
-      '    overlay: true',
-      '    input fastLength = int(' + fast + ', min: 1, max: 499)',
-      '    input slowLength = int(' + slow + ', min: 2, max: 500)',
-      '}',
+      'edition@1.2',
       '',
-      'fast = ema(close, fastLength)',
-      'slow = ema(close, slowLength)',
-      'plot fast',
-      'plot slow',
-      'if fast crossesAbove slow {',
-      '    signal "BUY"',
-      '}',
-      'if fast crossesBelow slow {',
-      '    signal "SELL"',
-      '}',
+      'let fast = ta.ema(close, ' + fast + ')',
+      'let slow = ta.ema(close, ' + slow + ')',
+      '',
+      'when fast crossesAbove slow:',
+      '    show signal("BUY")',
+      '',
+      'when fast crossesBelow slow:',
+      '    show signal("SELL")',
+      '',
+      'show line(fast)',
+      'show line(slow)',
     ].join('\n');
     setEditorSource(guidedSource);
     setRunStatus('Generated editable CoreScript from guided EMA settings. Review it, then compile; nothing has run on a chart.');
@@ -1090,7 +1034,7 @@ export function CoreSpiritEditorPage({ onNavigate, onBackToLanding, onBroker }: 
             <button onClick={()=>{ if(window.confirm('Replace the current source with the '+authoringProfile.label+' starter? The current editor contents will be replaced only after confirmation.')) { setEditorSource(LEVEL_STARTERS[authoringLens]); setRunStatus('Loaded the '+authoringProfile.label+' starter. Review it and compile.'); } }} className="premium-button w-full justify-center"><BookOpen className="h-4 w-4"/>Replace editor with {authoringProfile.label} starter</button>
             {authoringLens==='beginner' && <div className="space-y-2 rounded border border-[var(--tco-border)] p-3">
               <div className="text-[9px] font-semibold text-[var(--tco-text-2)]">Guided EMA crossover</div>
-              <p className="text-[9px] leading-4 text-[var(--tco-code-muted)]">Choose the lengths, then generate ordinary editable CoreScript with visible inputs and BUY/SELL conditions. This does not compile or run it automatically.</p>
+              <p className="text-[9px] leading-4 text-[var(--tco-code-muted)]">Choose the lengths, then generate ordinary editable CoreSpirit with readable conditions, signal facts and plot outputs. This does not compile or run it automatically.</p>
               <div className="grid grid-cols-2 gap-2">
                 <label className="text-[8px] text-[var(--tco-dim)]">Fast EMA length
                   <input type="number" min={1} max={499} step={1} value={guidedFastLength} onChange={event=>setGuidedFastLength(Number(event.target.value))} className="mt-1 w-full rounded border border-[var(--tco-border)] bg-[#090b11] p-2 text-[10px] text-white"/>
@@ -1276,17 +1220,25 @@ export function CoreSpiritEditorPage({ onNavigate, onBackToLanding, onBroker }: 
             CoreSpirit visuals are renderer-neutral and Vela-owned. The next visual milestone is a complete native style/input API with reviewed examples, stable object updates and exact-coordinate fixtures.
           </p>
         </Panel>
-        <Panel title="NATIVE LANGUAGE MATURITY" subtitle="Status comes from the namespace implementation and conformance inventory">
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            {CORE_SPIRIT_NATIVE_NAMESPACE_REQUIREMENTS.map(requirement => (
-              <article key={requirement.id} className="rounded-xl border border-[var(--tco-border)] bg-[#090b11]/70 p-3">
-                <div className="flex items-center justify-between gap-2"><h3 className="text-[10px] font-semibold text-[var(--tco-text-2)]">{requirement.namespace}</h3><span className={'shrink-0 rounded-full border px-2 py-0.5 text-[8px] font-semibold ' + (requirement.status==='conformant'?'border-emerald-500/25 bg-emerald-500/10 text-emerald-300':requirement.status==='host_limited'?'border-sky-500/25 bg-sky-500/10 text-sky-200':'border-amber-500/25 bg-amber-500/10 text-amber-200')}>{requirement.status.replaceAll('_',' ')}</span></div>
-                <p className="mt-2 text-[9px] leading-4 text-[var(--tco-muted)]">{requirement.purpose}</p>
-                <p className="mt-2 text-[8px] leading-4 text-[var(--tco-dim)]">Open gap: {requirement.knownGaps[0]}</p>
+        <Panel title="FEATURE AVAILABILITY" subtitle="One derived registry powers editor completions, docs and capability reporting">
+          <div className="max-h-[430px] space-y-2 overflow-y-auto pr-1">
+            {CORE_SPIRIT_EDITOR_FEATURE_REGISTRY.filter(item=>item.kind==='language'||item.kind==='namespace'||item.kind==='foreign-runtime').map(item=>(
+              <article key={item.id} className="rounded-lg border border-[var(--tco-border)] bg-[#090b11]/70 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[10px] font-semibold text-[var(--tco-text-2)]">{item.label}</h3>
+                  <span className={'shrink-0 rounded-full border px-2 py-0.5 text-[8px] font-semibold '+(item.availability==='available'?'border-emerald-500/25 bg-emerald-500/10 text-emerald-300':item.availability==='requires_host_capability'?'border-sky-500/25 bg-sky-500/10 text-sky-200':item.availability==='unsupported'?'border-red-500/25 bg-red-500/10 text-red-200':'border-amber-500/25 bg-amber-500/10 text-amber-200')}>{coreSpiritAvailabilityLabel(item.availability)}</span>
+                </div>
+                <p className="mt-2 text-[9px] leading-4 text-[var(--tco-muted)]">{item.summary}</p>
               </article>
             ))}
           </div>
-          <div className="mt-3 rounded-lg border border-[var(--tco-border)] p-3 text-[9px] leading-4 text-[var(--tco-muted)]">Drawing constructors ({CORE_SPIRIT_DRAWING_NAMESPACE_REQUIREMENTS.map(item=>item.namespace).join(', ')}) remain catalog-only in the native source ABI. Vela alone owns retained drawing identity, limits, deletion, layering and rendering.</div>
+          <details className="mt-3 rounded-lg border border-[var(--tco-border)] p-3">
+            <summary className="cursor-pointer text-[9px] font-mono text-[var(--tco-muted)]">INDIVIDUAL BUILTIN STATUS · {CORE_SPIRIT_EDITOR_FEATURE_REGISTRY.filter(item=>item.kind==='builtin').length} entries</summary>
+            <div className="mt-2 grid gap-1 sm:grid-cols-2">
+              {CORE_SPIRIT_EDITOR_FEATURE_REGISTRY.filter(item=>item.kind==='builtin').map(item=><div key={item.id} className="flex items-center justify-between gap-2 border-b border-[var(--tco-border)] py-1 text-[8px]"><span>{item.label}</span><span className="text-[var(--tco-dim)]">{coreSpiritAvailabilityLabel(item.availability)}</span></div>)}
+            </div>
+          </details>
+          <div className="mt-3 rounded-lg border border-[var(--tco-border)] p-3 text-[9px] leading-4 text-[var(--tco-muted)]">Drawing constructors ({CORE_SPIRIT_DRAWING_NAMESPACE_REQUIREMENTS.map(item=>item.namespace).join(', ')}) remain catalog-only in the native source ABI. Vela alone owns retained drawing identity, updates, deletion, limits, layering and rendering.</div>
         </Panel>
         <Panel title="RESET"><button onClick={() => setEditorSource(DEFAULT_SOURCE)} className="premium-button w-full"><RotateCcw className="h-4 w-4"/> Reset starter script</button></Panel>
       </div>
