@@ -80,7 +80,7 @@ const allGroupRule={
   ...nestedRule,
   conditions:nestedRule.conditions.map(condition=>({
     ...condition,
-    groupPath:condition.groupPath?.map(segment=>({...segment,logic:'ALL' as const})),
+    groupPath:condition.groupPath?.map(segment=>({...segment,logic:'ALL'})),
   })),
 };
 assert.equal(previewAutomationEvent(allGroupRule,context,bar).triggered,false,
@@ -88,7 +88,7 @@ assert.equal(previewAutomationEvent(allGroupRule,context,bar).triggered,false,
 const inconsistentGroup={
   ...nestedRule,
   conditions:nestedRule.conditions.map((condition,index)=>index===1
-    ?{...condition,groupPath:[{id:'regime',logic:'ALL' as const}]}
+    ?{...condition,groupPath:[{id:'regime',logic:'ALL'}]}
     :condition),
 };
 const inconsistentResult=previewAutomationEvent(inconsistentGroup,context,bar);
@@ -97,7 +97,7 @@ assert.equal(inconsistentResult.reason,'condition_group_logic_conflict',
   'conflicting declarations for the same group fail closed');
 const tooDeep={
   ...nestedRule,
-  conditions:[{field:'price',operator:'>',value:0,groupPath:Array.from({length:9},(_,index)=>({id:'g'+index,logic:'ALL' as const}))}],
+  conditions:[{field:'price',operator:'>',value:0,groupPath:Array.from({length:9},(_,index)=>({id:'g'+index,logic:'ALL'}))}],
 };
 assert.equal(previewAutomationEvent(tooDeep,context,bar).reason,'condition_group_depth_exceeded',
   'nested group depth is bounded');
