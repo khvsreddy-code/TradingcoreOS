@@ -5,12 +5,6 @@ import type { CoreSpiritCompileDiagnostic, CoreSpiritCompileSymbol } from './com
 import { formatCoreSpiritSource, getCoreSpiritSignatureHelp } from './languageService';
 import { CORE_SPIRIT_LANGUAGE_KEYWORDS } from './coreSpiritLanguageDefinition';
 
-declare global {
-  interface Window {
-    MonacoEnvironment?: { getWorker?: (moduleId:string,label:string)=>Worker };
-  }
-}
-
 let monacoModulePromise:Promise<typeof import('monaco-editor/esm/vs/editor/editor.api')>|null=null;
 let monacoWorkerConfigured=false;
 
