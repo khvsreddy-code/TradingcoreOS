@@ -7,7 +7,9 @@ const route=read('./server/routes/automation-integration.routes.ts');
 const page=read('./pages/AutomationsPage.tsx');
 
 assert.ok(repository.includes('triggerType:string'));
-assert.ok(repository.includes("trigger_type: row.trigger_type"));
+assert.ok(repository.includes("triggerType:String(row.trigger_type??'conditions')"),'database trigger_type is normalized into the shared authoring trigger');
+assert.ok(repository.includes("conditions:Array.isArray(row.conditions)?row.conditions as Record<string,unknown>[]:[]"));
+assert.ok(repository.includes("actions:Array.isArray(row.actions)?row.actions as Record<string,unknown>[]:[]"));
 assert.ok(repository.includes(".select('id,name,status,lifecycle_status,lifecycle_state,allow_order_execution,require_confirmation,trigger_type,conditions,condition_logic,actions,cooldown_seconds,max_runs_per_day,updated_at')"));
 assert.ok(page.includes('const restored=cloud.map(item=>'));
 assert.ok(page.includes('conditions:Array.isArray(item.conditions)?item.conditions:[]'));
