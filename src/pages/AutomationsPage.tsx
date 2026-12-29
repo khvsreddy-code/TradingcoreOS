@@ -182,7 +182,7 @@ export function AutomationsPage({ onNavigate,onBackToLanding,onBroker }:{onNavig
  </div>)}
  <p className="text-[9px] leading-4 text-[var(--tco-dim)]">Crossovers compare previous and current values and trigger only on confirmed bars. Choose Feature to compare EMA 9 against EMA 21 without recalculating each condition.</p>
  <button onClick={()=>patch({conditions:[...rule.conditions,{field:'price',operator:'>',value:0}]})} className="text-[9px] font-mono text-[#7c5cff]">+ ADD CONDITION</button>
- <AutomationConditionGroupEditor groups={nestedGroups} onAddGroup={addNestedGroup} onAddCondition={addGroupedCondition} onSetLogic={setNestedGroupLogic} onRemoveGroup={removeNestedGroup} /> </div>
+ <AutomationConditionGroupEditor groups={nestedGroups} onAddGroup={addNestedGroup} onAddCondition={addGroupedCondition} onSetLogic={setNestedGroupLogic} onRemoveGroup={removeNestedGroup} />
  </div></section>
   <section><div className="mb-2 flex items-center justify-between gap-2 text-[9px] font-mono uppercase tracking-widest text-[var(--tco-dim)]"><span className="flex items-center gap-2"><ChevronRight className="w-4 h-4"/> Actions</span><button onClick={()=>patch({actions:[...rule.actions,{type:'NOTIFY',payload:{message:'Condition matched.'}}]})} className="text-[#7c5cff]">+ ADD ACTION</button></div>
    <div className="space-y-3">{rule.actions.map((a,i)=><div key={i} className="rounded-lg border border-[var(--tco-border)] bg-[var(--tco-surface-2)] p-3 space-y-2">
