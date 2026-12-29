@@ -6,6 +6,11 @@ const repository=read('./server/automation/AutomationIntegrationRepository.ts');
 const route=read('./server/routes/automation-integration.routes.ts');
 const page=read('./pages/AutomationsPage.tsx');
 
+assert.ok(repository.includes('triggerType:string'));
+assert.ok(repository.includes("trigger_type: row.trigger_type"));
+assert.ok(repository.includes(".select('id,name,status,lifecycle_status,lifecycle_state,allow_order_execution,require_confirmation,trigger_type,conditions,condition_logic,actions,cooldown_seconds,max_runs_per_day,updated_at')"));
+assert.ok(page.includes('const restored=cloud.map(item=>'));
+assert.ok(page.includes('conditions:Array.isArray(item.conditions)?item.conditions:[]'));
 assert.ok(repository.includes('signalEventsToday:number'));
 assert.ok(repository.includes('recentActivity:AutomationActivityRecord[]'));
 assert.ok(repository.includes("timeZone:'Asia/Kolkata'"),'daily trigger counts use the India exchange day');

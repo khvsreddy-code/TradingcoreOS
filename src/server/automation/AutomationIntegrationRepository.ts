@@ -17,6 +17,13 @@ export interface AutomationRecord {
   lifecycleState: string;
   allowOrderExecution: boolean;
   requireConfirmation: boolean;
+  triggerType:string;
+  conditions:Record<string,unknown>[];
+  conditionLogic:'ALL'|'ANY';
+  actions:Record<string,unknown>[];
+  cooldownSeconds:number;
+  maxRunsPerDay:number;
+  updatedAt:string;
 }
 
 export interface AutomationIntegration {
@@ -169,6 +176,13 @@ export class AutomationIntegrationRepository {
       lifecycleState: String(row.lifecycle_state ?? 'CREATED').toUpperCase(),
       allowOrderExecution: row.allow_order_execution === true,
       requireConfirmation: row.require_confirmation !== false,
+      triggerType:String(row.trigger_type??'conditions')==='conditions'?'price_condition':String(row.trigger_type??'price_condition'),
+      conditions:Array.isArray(row.conditions)?row.conditions as Record<string,unknown>[]:[],
+      conditionLogic:String(row.condition_logic??'ALL').toUpperCase()==='ANY'?'ANY':'ALL',
+      actions:Array.isArray(row.actions)?row.actions as Record<string,unknown>[]:[],
+      cooldownSeconds:Math.max(0,Number(row.cooldown_seconds??0)),
+      maxRunsPerDay:Math.max(0,Number(row.max_runs_per_day??0)),
+      updatedAt:String(row.updated_at??new Date(0).toISOString()),
     };
   }
 
@@ -214,7 +228,7 @@ export class AutomationIntegrationRepository {
 
   static async getAutomationForOwner(userId: string, automationId: string): Promise<AutomationRecord | undefined> {
     const { data, error } = await this.db().from('automations')
-      .select('id,name,status,lifecycle_status,lifecycle_state,allow_order_execution,require_confirmation')
+      .select('id,name,status,lifecycle_status,lifecycle_state,allow_order_execution,require_confirmation,trigger_type,conditions,condition_logic,actions,cooldown_seconds,max_runs_per_day,updated_at')
       .eq('id', automationId).eq('user_id', userId).maybeSingle();
     if (error) throw new Error(`Unable to load automation ownership and lifecycle: ${error.message}`);
     return data ? this.fromAutomation(data as Record<string, unknown>) : undefined;
@@ -226,7 +240,7 @@ export class AutomationIntegrationRepository {
 
   static async listAutomations(userId: string): Promise<AutomationRecord[]> {
     const { data, error } = await this.db().from('automations')
-      .select('id,name,status,lifecycle_status,lifecycle_state,allow_order_execution,require_confirmation')
+      .select('id,name,status,lifecycle_status,lifecycle_state,allow_order_execution,require_confirmation,trigger_type,conditions,condition_logic,actions,cooldown_seconds,max_runs_per_day,updated_at')
       .eq('user_id', userId).order('updated_at', { ascending: false }).limit(100);
     if (error) throw new Error(`Unable to list owned automations: ${error.message}`);
     return (data ?? []).map(row => this.fromAutomation(row as Record<string, unknown>));
