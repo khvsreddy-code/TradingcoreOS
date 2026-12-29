@@ -61,4 +61,45 @@ assert.equal(parseAutomationDryRunTriggerEvent(undefined,context,'price_conditio
 assert.throws(()=>parseAutomationDryRunTriggerEvent(undefined,context,'webhook'),/requires a triggerEvent/);
 assert.equal(parseAutomationDryRunTriggerEvent({kind:'webhook',source:'partner',hostVerified:false,eventId:'preview-hook'},context,'webhook').hostVerified,false,
   'dry-run parsing preserves the simulated verification flag; the trigger matcher still rejects false');
+
+const nestedRule={
+  ...base,
+  logic:'ALL',
+  conditions:[
+    {field:'price',operator:'>',value:100,groupPath:[{id:'regime',logic:'ANY'}]},
+    {field:'price',operator:'<',value:50,groupPath:[{id:'regime',logic:'ANY'}]},
+    {field:'volume',operator:'>=',value:1000},
+    {field:'price',operator:'>',value:90,groupPath:[{id:'regime',logic:'ANY'},{id:'confirmation',logic:'ALL'}]},
+    {field:'volume',operator:'>',value:1000,groupPath:[{id:'regime',logic:'ANY'},{id:'confirmation',logic:'ALL'}]},
+  ],
+};
+const nestedPreview=previewAutomationEvent(nestedRule,context,bar,Date.parse('2026-12-29T10:00:00+05:30'));
+assert.equal(nestedPreview.triggered,true,'root ALL combines the root volume condition with a nested ANY group');
+assert.equal(nestedPreview.results.length,5,'nested group evaluation keeps all leaf diagnostics');
+const allGroupRule={
+  ...nestedRule,
+  conditions:nestedRule.conditions.map(condition=>({
+    ...condition,
+    groupPath:condition.groupPath?.map(segment=>({...segment,logic:'ALL' as const})),
+  })),
+};
+assert.equal(previewAutomationEvent(allGroupRule,context,bar).triggered,false,
+  'an ALL group fails when one nested leaf is false');
+const inconsistentGroup={
+  ...nestedRule,
+  conditions:nestedRule.conditions.map((condition,index)=>index===1
+    ?{...condition,groupPath:[{id:'regime',logic:'ALL' as const}]}
+    :condition),
+};
+const inconsistentResult=previewAutomationEvent(inconsistentGroup,context,bar);
+assert.equal(inconsistentResult.triggered,false);
+assert.equal(inconsistentResult.reason,'condition_group_logic_conflict',
+  'conflicting declarations for the same group fail closed');
+const tooDeep={
+  ...nestedRule,
+  conditions:[{field:'price',operator:'>',value:0,groupPath:Array.from({length:9},(_,index)=>({id:'g'+index,logic:'ALL' as const}))}],
+};
+assert.equal(previewAutomationEvent(tooDeep,context,bar).reason,'condition_group_depth_exceeded',
+  'nested group depth is bounded');
+
 console.log('AUTOMATION_TRIGGER_ROUTING_AND_SHARED_EVALUATOR_OK');
