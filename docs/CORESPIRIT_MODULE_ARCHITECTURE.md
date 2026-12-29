@@ -20,7 +20,9 @@ The strict model manifest is the semantic model contract. `coreSpiritStrictManif
 
 ## Polyglot compatibility layer
 
-`polyglotModules.ts` is a specialized deterministic tensor ABI for Python, native RPC, ONNX and WASM host adapters. It validates exact runtime pins, schemas, bounded tensors, cancellation, deadlines and response checksums. It is not a user-facing language runtime and does not grant the CoreSpirit VM direct process or network access. Existing deployments can retain this ABI while a tested migration path is prepared.
+`polyglotModules.ts` is a specialized deterministic tensor ABI for Python, native RPC, ONNX and WASM host adapters. It validates exact runtime pins, schemas, bounded tensors, cancellation, deadlines and response checksums. It is not a user-facing language runtime and does not grant the CoreSpirit VM direct process or network access.
+
+The repository includes a deployable Python ML service (`ml/app/main.py`, `ml/Dockerfile`, `ml/DEPLOYMENT.md`) for authenticated `/predict` inference and restricted `/corespirit/train` XGBoost jobs. This is a model-specific ML service, not the generic package execution protocol in `pythonModuleServiceHost.ts`, which expects `/v1/modules/*` endpoints. The latter still requires a separately implemented and isolated runtime host.
 
 A compatibility registry is not proof that a host runtime is installed, deployed, reachable or production-ready. Public capability claims must distinguish parsing, validation, execution and deployed-host availability.
 

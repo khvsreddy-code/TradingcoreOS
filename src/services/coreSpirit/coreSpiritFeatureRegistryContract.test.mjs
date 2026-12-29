@@ -11,7 +11,7 @@ assert.equal(getCoreSpiritEditorAvailability('request.security'),'requires_host_
 assert.equal(getCoreSpiritEditorAvailability('ta.ema'),'available_with_restrictions','namespace maturity qualifies callable members');
 assert.equal(getCoreSpiritEditorAvailability('ta.macd'),'planned','catalog-only indicators must not be advertised as executable');
 assert.equal(getCoreSpiritEditorFeature('language:foreign-module-block-syntax')?.availability,'planned');
-assert.ok(getCoreSpiritEditorFeature('foreign-runtime:python')?.summary.includes('not shipped'));
+assert.ok(getCoreSpiritEditorFeature('foreign-runtime:python')?.summary.includes('generic module package runner'));
 assert.equal(coreSpiritAvailabilityLabel('requires_host_capability'),'Requires host capability');
 assert.match(getCoreSpiritSignature('ta.ema')??'',/^ta\.ema\(arg1, arg2\??\) → /);
 assert.equal(getCoreSpiritSignature('ta.macd'),null,'catalog-only functions have no executable signature help');

@@ -24,7 +24,9 @@ Set server-side environment variables:
 Use HTTPS outside localhost development. Never expose the secret through `VITE_*`.
 
 ## 5. CoreSpirit host-model integration
-CoreSpirit's Python adapter registers a version-pinned model through the existing Model ABI and `CoreSpiritModelRuntime`. It sends confirmed OHLCV windows only, enforces the registered artifact version, and returns typed direction-probability and confidence tensors. A model is unavailable when its exact trained artifact is not installed.
+CoreSpirit's Python ML adapter registers a version-pinned model through the existing Model ABI and `CoreSpiritModelRuntime`. It sends confirmed OHLCV windows only, enforces the registered artifact version, and returns typed direction-probability and confidence tensors. A model is unavailable when its exact trained artifact is not installed.
+
+This service implements `/predict` and the restricted `/corespirit/train` endpoint. It does not implement the general Python module package protocol (`/v1/modules/*`) expected by `pythonModuleServiceHost.ts`; arbitrary user Python modules therefore remain unavailable until a separate isolated runner is provisioned.
 
 This host adapter does not make the synchronous chart worker perform remote HTTP requests. Direct chart-worker prediction requires a separately designed asynchronous host/worker request-and-response lifecycle; do not silently substitute local formulas while that capability is unavailable.
 

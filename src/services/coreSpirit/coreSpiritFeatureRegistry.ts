@@ -66,7 +66,7 @@ const registry:CoreSpiritEditorFeature[]=[
   ...CORE_SPIRIT_NATIVE_NAMESPACE_REQUIREMENTS.map(requirement=>Object.freeze({id:'namespace:'+requirement.id,label:requirement.namespace,kind:'namespace' as const,availability:conformanceStatusMap[requirement.status],summary:requirement.knownGaps[0]??requirement.purpose,sourceStatus:requirement.status})),
   ...CORE_SPIRIT_LIBRARY_NAMESPACE_ENTRIES.map(entry=>Object.freeze({id:'builtin:'+entry.qualifiedName,label:entry.qualifiedName,kind:'builtin' as const,availability:entryAvailability(entry),summary:entry.description,sourceStatus:entry.status})),
   ...[
-    ['python','Python remote host adapter exists; the isolated Python execution service is not shipped or provisioned by this repository.'],
+    ['python','A deployable, authenticated Python ML service exists for pinned /predict inference and /corespirit/train jobs. The generic module package runner expected by pythonModuleServiceHost.ts at /v1/modules/* is a separate host and is not implemented here.'],
     ['wasm','A WASM compute backend and ABI adapter exist; general user-module publication and deployment remain host-integrated work.'],
     ['onnx','An ONNX ABI adapter exists; a configured ONNX inference host is required.'],
     ['rust','A native-RPC adapter contract exists; an isolated Rust runtime host is required.'],
