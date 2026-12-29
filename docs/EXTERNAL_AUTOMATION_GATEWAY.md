@@ -192,7 +192,7 @@ The Automation Studio dry-run uses `previewAutomationEvent` and the same trigger
 
 ## Automation Studio trigger and action readiness
 
-The Automation Studio persists trigger type, ALL/ANY condition logic, editable action configuration, lifecycle and safety settings in the existing owner-scoped `automations` row. Cloud loading restores that saved configuration to the visual editor.
+The Automation Studio persists trigger type, ALL/ANY condition logic, editable action configuration, lifecycle and safety settings in the existing owner-scoped `automations` row. Cloud loading restores that saved configuration to the visual editor. Nested groups are represented as root-to-leaf `groupPath` segments on the existing condition records, so they remain in the same `conditions` JSONB array. The top-level rule logic combines root conditions and top-level groups; each group applies its own ALL/ANY logic. Nesting is bounded to eight levels, and conflicting declarations for the same group fail closed.
 
 The shared evaluator now has typed event matching for market bars, confirmed bars, indicator signals, schedules, order events and webhook events. `previewAutomationEvent` uses the same matcher and condition evaluation without executing actions or consuming cooldown/daily-run/bar-identity state. `evaluateAutomationEvent` retains normal lifecycle/enable gates; live order permission remains governed by the established host, risk, policy and execution path.
 
