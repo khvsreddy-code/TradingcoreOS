@@ -10,4 +10,15 @@ assert.ok(adapter.includes("import('monaco-editor/esm/vs/editor/editor.api')"),'
 assert.ok(adapter.includes("monaco-editor/esm/vs/editor/editor.worker?worker"),'editor worker is bundled by Vite');
 assert.ok(adapter.includes("monaco-editor/esm/vs/editor/editor.main.css"),'editor styles are included in the lazy IDE graph');
 assert.ok(!adapter.includes('cdn.jsdelivr.net')&&!adapter.includes('MONACO_LOADER')&&!adapter.includes('window.require'),'runtime editor initialization no longer depends on an AMD CDN');
+
+for(const provider of [
+  'registerReferenceProvider',
+  'registerRenameProvider',
+  'registerCodeActionProvider',
+  'registerFoldingRangeProvider',
+  'registerInlayHintsProvider',
+])assert.ok(adapter.includes(provider),'Monaco registers '+provider);
+assert.ok(adapter.includes("source.split(/\\r?\\n/)"),'semantic reference lookup splits CRLF and LF source correctly');
+assert.ok(adapter.includes("definitions.length!==1"),'rename fails closed when a variable cannot be uniquely resolved');
+
 console.log('LOCAL_MONACO_BUNDLE_CONTRACT_OK');

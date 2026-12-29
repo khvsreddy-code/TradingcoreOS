@@ -116,7 +116,7 @@ export async function mountCoreSpiritMonaco(container: HTMLElement, model: CoreS
     if(definitions.length!==1)return [];
     const source=m.getValue();
     return model.getSnapshot().tokens
-      .filter(token=>token.token==='identifier'&&source.split(/\\r?\\n/)[token.line-1]?.slice(token.column-1,token.column-1+token.length)===word.word)
+      .filter(token=>token.token==='identifier'&&source.split(/\r?\n/)[token.line-1]?.slice(token.column-1,token.column-1+token.length)===word.word)
       .map(token=>({uri:m.uri,range:new monaco.Range(token.line,token.column,token.line,token.column+token.length)}));
   };
   const referenceProvider=monaco.languages.registerReferenceProvider('corespirit',{
@@ -167,7 +167,6 @@ export async function mountCoreSpiritMonaco(container: HTMLElement, model: CoreS
   });
   const inlayHintsProvider=monaco.languages.registerInlayHintsProvider('corespirit',{
     provideInlayHints:(m:any,range:any)=>{
-      const source=m.getValue();
       const hints=model.getSnapshot().symbols
         .filter(symbol=>symbol.line>=range.startLineNumber&&symbol.line<=range.endLineNumber)
         .flatMap(symbol=>{
