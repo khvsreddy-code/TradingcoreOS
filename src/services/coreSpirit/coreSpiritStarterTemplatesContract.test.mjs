@@ -6,7 +6,6 @@ import {CORE_SPIRIT_BEGINNER_STARTER,CORE_SPIRIT_EDITOR_EXAMPLES,CORE_SPIRIT_LEV
 assert.ok(CORE_SPIRIT_BEGINNER_STARTER.startsWith('edition@1.2'));
 for(const level of ['beginner','trader','quant','system']){
   assert.ok(CORE_SPIRIT_LEVEL_STARTERS[level].startsWith('edition@1.2'),level+' starter must pin a source edition');
-}
   const levelResult=compileCoreSpirit(CORE_SPIRIT_LEVEL_STARTERS[level],'corespirit-level-'+level);
   assert.deepEqual(
     levelResult.diagnostics.filter(item=>item.severity==='error'),
@@ -14,6 +13,7 @@ for(const level of ['beginner','trader','quant','system']){
     level+' starter must compile through the canonical pipeline: '+levelResult.diagnostics.map(item=>item.code+': '+item.message).join(' | '),
   );
   assert.ok(levelResult.ir,level+' starter must produce the shared typed IR');
+}
 
 assert.match(CORE_SPIRIT_BEGINNER_STARTER,/let fast = ta\.ema\(close, 9\)/);
 assert.match(CORE_SPIRIT_BEGINNER_STARTER,/when fast > slow:/);
