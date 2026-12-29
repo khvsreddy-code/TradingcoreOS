@@ -189,3 +189,13 @@ The authenticated `GET /api/automation-integrations/telemetry` response is backe
 A signal receipt is a trigger input, not proof that the automation's condition set matched. It must not be presented as a successful condition evaluation. A zero is displayed only after a successful telemetry response; loading and unavailable states remain distinct.
 
 The Automation Studio dry-run uses `previewAutomationEvent` and the same trigger matcher/condition evaluator used by host adapters. It reads the submitted confirmed OHLCV snapshot, does not mutate cooldown/daily-limit/bar-identity state, and never invokes external actions. Scheduled, order-event and webhook trigger events must be verified by a server-side producer before any production adapter passes them to `evaluateAutomationEvent`. A user-supplied `hostVerified` flag in dry-run JSON is only a simulation input and is not an authentication mechanism.
+
+## Automation Studio trigger and action readiness
+
+The Automation Studio persists trigger type, ALL/ANY condition logic, editable action configuration, lifecycle and safety settings in the existing owner-scoped `automations` row. Cloud loading restores that saved configuration to the visual editor.
+
+The shared evaluator now has typed event matching for market bars, confirmed bars, indicator signals, schedules, order events and webhook events. `previewAutomationEvent` uses the same matcher and condition evaluation without executing actions or consuming cooldown/daily-run/bar-identity state. `evaluateAutomationEvent` retains normal lifecycle/enable gates; live order permission remains governed by the established host, risk, policy and execution path.
+
+Readiness is intentionally narrower than the trigger menu: market-bar and confirmed indicator paths have evaluator contracts, while schedule timers, broker fill/order event subscriptions and authenticated webhook ingress still require deployed server-side producers. A `hostVerified` boolean in a dry-run JSON payload is only a simulated input, never authentication.
+
+The current configurable action set is signal, in-app notification, order ticket and host-gated order-intent request. Webhook delivery, model invocation and research-job dispatch need separate server-side action adapters and are not implemented as executable actions. The activity panel reports persisted signal receipts and durable order-request state; it does not claim to be a complete internal condition/risk/action trace.
