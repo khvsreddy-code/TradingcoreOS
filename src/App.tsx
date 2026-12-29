@@ -5,6 +5,7 @@ import { useProfile } from './auth/hooks/useProfile';
 import type { WorkspaceRoute } from './components/workspace/WorkspaceModuleShellTypes';
 import { isWorkspaceRoute } from './routing/appRoutes';
 import { LoadingScreen } from './components/common/LoadingScreen';
+import { WorkspaceCommandPalette } from './components/workspace/WorkspaceCommandPalette';
 import { LandingShell } from './appShells/LandingShell';
 const TradingWorkspaceShell = lazy(() => import('./appShells/TradingWorkspaceShell').then(m => ({ default: m.TradingWorkspaceShell })));
 const LiveTradingShell = lazy(() => import('./appShells/LiveTradingShell').then(m => ({ default: m.LiveTradingShell })));
@@ -269,15 +270,18 @@ function AppContent() {
           navigate('/dashboard');
         }}
       >
-        <Suspense key={workspacePath} fallback={routeFallback()}>
-          {workspacePath === '/live'
-            ? <LiveTradingShell />
-            : <TradingWorkspaceShell
-                route={workspacePath}
-                onNavigate={navigateWorkspace}
-                onBroker={() => navigate('/broker')}
-              />}
-        </Suspense>
+        <>
+          <Suspense key={workspacePath} fallback={routeFallback()}>
+            {workspacePath === '/live'
+              ? <LiveTradingShell />
+              : <TradingWorkspaceShell
+                  route={workspacePath}
+                  onNavigate={navigateWorkspace}
+                  onBroker={() => navigate('/broker')}
+                />}
+          </Suspense>
+          <WorkspaceCommandPalette onNavigate={navigateWorkspace} onBroker={()=>navigate('/broker')} />
+        </>
       </RouteErrorBoundary>
     );
   }

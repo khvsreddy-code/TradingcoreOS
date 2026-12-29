@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useState } from 'react';
 import {
   Activity, Bot, BrainCircuit, Gauge, BriefcaseBusiness, UserCircle,
-  SlidersHorizontal, LayoutDashboard, Code2, Newspaper, BookOpen, ArrowUpRight,
+  SlidersHorizontal, LayoutDashboard, Code2, Newspaper, BookOpen, ArrowUpRight, Search,
 } from 'lucide-react';
 import { loadTradingCoreRuntime, type TradingCoreRuntimeApi } from '../../services/runtime/tradingCoreRuntimeLoader';
 import { ThemeToggle } from '../common/ThemeToggle';
@@ -10,15 +10,13 @@ import type { WorkspaceRoute } from './WorkspaceModuleShellTypes';
 export type { WorkspaceRoute } from './WorkspaceModuleShellTypes';
 
 const nav: Array<{ path: WorkspaceRoute; label: string; icon: typeof Activity }> = [
-  { path: '/dashboard', label: 'Command Center', icon: LayoutDashboard },
-  { path: '/live', label: 'Live Trading', icon: Activity },
-  { path: '/corespirit', label: 'CoreSpirit IDE', icon: Code2 },
-  { path: '/indicators', label: 'Indicators', icon: Gauge },
-  { path: '/models', label: 'Models', icon: BrainCircuit },
-  { path: '/predictions', label: 'Predictions', icon: BrainCircuit },
-  { path: '/automations', label: 'Automations', icon: Bot },
+  { path: '/dashboard', label: 'Home', icon: LayoutDashboard },
+  { path: '/live', label: 'Trade', icon: Activity },
+  { path: '/indicators', label: 'Analyze', icon: Gauge },
+  { path: '/corespirit', label: 'Build', icon: Code2 },
+  { path: '/automations', label: 'Automate', icon: Bot },
+  { path: '/models', label: 'Research', icon: BrainCircuit },
   { path: '/portfolio', label: 'Portfolio', icon: BriefcaseBusiness },
-  { path: '/news', label: 'Market News', icon: Newspaper },
 ];
 
 type Props = {
@@ -106,6 +104,10 @@ export function WorkspaceModuleShell({ active, children, onNavigate, onBackToLan
           </nav>
 
           <div className="tco-stitch-topbar-actions">
+            <button type="button" onClick={()=>window.dispatchEvent(new Event('tco:open-command-palette'))} className="tco-stitch-icon-button hidden sm:inline-flex" aria-label="Open command palette" title="Search workspaces and actions · Ctrl K">
+              <Search className="h-4 w-4" />
+              <span className="ml-1 text-[10px]">Ctrl K</span>
+            </button>
             <span className={`tco-stitch-broker-pill ${broker ? 'is-connected' : ''}`} title={broker ? `Connected: ${broker.name}` : 'No connected broker'}>
               <span className="tco-stitch-status-dot" />
               <span>{broker ? broker.name : 'NO BROKER'}</span>
@@ -137,8 +139,8 @@ export function ModuleHeader({ eyebrow, title, description, action }: { eyebrow:
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
           <div className="text-[9px] font-mono uppercase tracking-[.2em] text-[var(--tco-accent)]">{eyebrow}</div>
-          <h1 className="mt-1 text-2xl md:text-3xl font-bold tracking-tight">{title}</h1>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--tco-muted)]">{description}</p>
+          <h1 className="mt-1 text-[26px] leading-tight md:text-[30px] font-bold tracking-tight">{title}</h1>
+          <p className="mt-2 max-w-3xl text-[13px] md:text-[14px] leading-6 text-[var(--tco-muted)]">{description}</p>
         </div>
         {action}
       </div>
@@ -150,8 +152,8 @@ export function Panel({ title, subtitle, children, className = '' }: { title: st
   return (
     <section className={`tco-stitch-panel rounded-2xl border border-[var(--tco-border)] bg-[var(--tco-surface)] shadow-[0_10px_30px_rgba(0,0,0,.10)] ${className}`}>
       <div className="border-b border-[var(--tco-border-soft)] px-4 py-3">
-        <div className="text-[10px] font-mono uppercase tracking-widest text-[var(--tco-text-2)]">{title}</div>
-        {subtitle && <div className="mt-1 text-[10px] text-[var(--tco-dim)]">{subtitle}</div>}
+        <div className="text-[11px] font-mono uppercase tracking-widest text-[var(--tco-text-2)]">{title}</div>
+        {subtitle && <div className="mt-1 text-[11px] leading-5 text-[var(--tco-dim)]">{subtitle}</div>}
       </div>
       <div className="p-4">{children}</div>
     </section>

@@ -138,6 +138,12 @@ function DeferredTerminalIndicatorLibraryHost() {
   useEffect(() => {
     const show = () => setRequested(true);
     window.addEventListener('tco:open-indicator-library', show);
+    try {
+      if(sessionStorage.getItem('tradingcore:palette:open-indicators:v1')==='1'){
+        sessionStorage.removeItem('tradingcore:palette:open-indicators:v1');
+        setRequested(true);
+      }
+    } catch {}
     return () => window.removeEventListener('tco:open-indicator-library', show);
   }, []);
   if (!requested) return null;
@@ -631,7 +637,13 @@ const browserRuntimeMetrics = useRef({
       );
       bindActiveChart();
       workspaceRef.current = workspace;
-
+      try {
+        const pendingLayout=sessionStorage.getItem('tradingcore:palette:pending-layout:v1');
+        if(pendingLayout){
+          workspace.setLayout(pendingLayout);
+          sessionStorage.removeItem('tradingcore:palette:pending-layout:v1');
+        }
+      } catch {}
       // Bridge the docked React CoreSpirit terminal to the active Vela cell. Keep
       // the callback scoped to this mounted workspace and remove it on teardown.
       const addCoreSpiritToChart = async (
