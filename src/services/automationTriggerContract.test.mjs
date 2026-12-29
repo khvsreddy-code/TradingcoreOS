@@ -101,5 +101,12 @@ const tooDeep={
 };
 assert.equal(previewAutomationEvent(tooDeep,context,bar).reason,'condition_group_depth_exceeded',
   'nested group depth is bounded');
+const malformedGroup={
+  ...nestedRule,
+  conditions:[{field:'price',operator:'>',value:0,groupPath:[{id:'bad/group',logic:'ALL'}]}],
+};
+assert.equal(previewAutomationEvent(malformedGroup,context,bar).reason,'invalid_condition_group_path',
+  'group identifiers and logic must be valid and collision-safe');
+
 
 console.log('AUTOMATION_TRIGGER_ROUTING_AND_SHARED_EVALUATOR_OK');

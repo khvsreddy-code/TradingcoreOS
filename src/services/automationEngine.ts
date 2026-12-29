@@ -241,7 +241,7 @@ function matchAutomationConditionTree(
     let parentKey='root';
     for(const segment of path){
       const id=segment.id.trim();
-      if(!id||visited.has(id))return {matched:false,error:'invalid_condition_group_path'};
+      if(!/^[A-Za-z0-9_-]{1,80}$/.test(id)||visited.has(id)||(segment.logic!=='ALL'&&segment.logic!=='ANY'))return {matched:false,error:'invalid_condition_group_path'};
       visited.add(id);
       const key=parentKey+'/'+id;
       let group=groups.get(key);
