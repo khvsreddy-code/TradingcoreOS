@@ -41,36 +41,20 @@ show line(trend)`,
   quant:`edition@1.2
 
 let returns = log(close / close[1])
-let zScore = zscore(returns, 100)
-let betaValue = beta(returns, market("NSE:NIFTY50").returns, 252)
-let regimeFeatures = regime.detect(
-    volatility = stdev(returns(close), 20),
-    trend = trendStrength(close, 50)
-)
+let zScore = stats.zscore(returns, 100)
+let betaValue = stats.beta(returns, market("NSE:NIFTY50").returns, 252)
 
 model alpha {
-    features:
+    inputs:
+        returns,
         zScore,
-        betaValue,
-        regimeFeatures,
-        volume.zscore(100)
-    target:
+        betaValue
+    predict:
         forward_return(20)
 }
 
-backtest alpha
-    from "2018-01-01"
-    to "2026-01-01"
-
-evaluate {
-    sharpe
-    sortino
-    max_drawdown
-    turnover
-    hit_rate
-    profit_factor
-    exposure
-}`,
+let prediction: prediction<float> = alpha.predict()
+let confidence: probability = alpha.probability()`,
   system:`edition@1.2
 requires execution.route
 requires risk.evaluate
@@ -92,7 +76,6 @@ model trendModel {
 
 let prediction: prediction<float> = trendModel.predict()
 let confidence: probability = trendModel.probability()
-show line(prediction)
 
 when prediction > 0.70:
     signal("LONG")
