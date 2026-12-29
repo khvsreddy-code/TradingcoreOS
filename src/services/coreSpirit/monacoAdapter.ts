@@ -1,12 +1,31 @@
+import 'monaco-editor/esm/vs/editor/editor.main.css';
+import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
 import type { CoreSpiritEditorModel } from './editorModel';
 import type { CoreSpiritCompileDiagnostic, CoreSpiritCompileSymbol } from './compiler';
 import { formatCoreSpiritSource, getCoreSpiritSignatureHelp } from './languageService';
 import { CORE_SPIRIT_LANGUAGE_KEYWORDS } from './coreSpiritLanguageDefinition';
 
-declare global { interface Window { require?: any; monaco?: any; } }
+declare global {
+  interface Window {
+    MonacoEnvironment?: { getWorker?: (moduleId:string,label:string)=>Worker };
+  }
+}
 
-const MONACO_VERSION = '0.52.2';
-const MONACO_LOADER = `https://cdn.jsdelivr.net/npm/monaco-editor@${MONACO_VERSION}/min/vs/loader.js`;
+let monacoModulePromise:Promise<typeof import('monaco-editor/esm/vs/editor/editor.api')>|null=null;
+let monacoWorkerConfigured=false;
+
+async function loadLocalMonaco(){
+  if(!monacoWorkerConfigured){
+    const environment=globalThis as typeof globalThis&{MonacoEnvironment?:{getWorker?:(moduleId:string,label:string)=>Worker}};
+    environment.MonacoEnvironment={
+      ...environment.MonacoEnvironment,
+      getWorker:()=>new EditorWorker(),
+    };
+    monacoWorkerConfigured=true;
+  }
+  monacoModulePromise??=import('monaco-editor/esm/vs/editor/editor.api');
+  return monacoModulePromise;
+}
 
 export type CoreSpiritMonacoAdapter = {
   editor:any;
@@ -17,21 +36,9 @@ export type CoreSpiritMonacoAdapter = {
   dispose():void;
 };
 
-function loadScript(src: string): Promise<void> {
-  if (typeof document === 'undefined') return Promise.reject(new Error('Monaco requires a browser document'));
-  if (document.querySelector(`script[data-corespirit-monaco="${MONACO_VERSION}"]`)) return new Promise(resolve => {
-    if (window.require) resolve(); else setTimeout(()=>loadScript(src).then(resolve), 25);
-  });
-  return new Promise((resolve,reject)=>{
-    const script=document.createElement('script'); script.src=src; script.async=true; script.dataset.corespiritMonaco=MONACO_VERSION;
-    script.onload=()=>resolve(); script.onerror=()=>reject(new Error('Unable to load Monaco editor')); document.head.appendChild(script);
-  });
-}
-
 export async function mountCoreSpiritMonaco(container: HTMLElement, model: CoreSpiritEditorModel, onChange:(source:string)=>void): Promise<CoreSpiritMonacoAdapter> {
-  await loadScript(MONACO_LOADER);
-  await new Promise<void>((resolve,reject)=>window.require?.(['vs/editor/editor.main'],()=>resolve(),reject));
-  const monaco=window.monaco;
+  if(typeof document==='undefined')throw new Error('Monaco requires a browser document');
+  const monaco=await loadLocalMonaco();
   monaco.languages.register({id:'corespirit'});
   const escapeRegExp=(value:string)=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
   const keywordPattern=new RegExp('\\b(?:'+CORE_SPIRIT_LANGUAGE_KEYWORDS.map(escapeRegExp).join('|')+')\\b');
