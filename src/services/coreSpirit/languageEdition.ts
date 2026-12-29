@@ -148,9 +148,10 @@ export function normalizeCoreScriptV12PlotShorthand(source: string): string {
   return String(source ?? '').split('\n').map(line => {
     const trimmed = line.trim();
     const header = trimmed.match(/^plot\s+([\s\S]+)$/i);
-    if (!header) return line;
+    const compactCall = !header && /\s+(?:color|width|style|title)\s*=/i.test(trimmed);
+    if (!header && !compactCall) return line;
 
-    let expressionAndOptions = header[1]!.replace(/;\s*$/, '').trim();
+    let expressionAndOptions = (header ? header[1]! : trimmed).replace(/;\s*$/, '').trim();
     const attributes: Record<string, string> = {};
     while (true) {
       const match = expressionAndOptions.match(/\s+(color|width|style|title)\s*=\s*("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|#[0-9a-f]{3,8}|[-+]?(?:\d+\.?\d*|\.\d+)|[A-Za-z_][A-Za-z0-9_-]*)\s*$/i);
@@ -161,6 +162,8 @@ export function normalizeCoreScriptV12PlotShorthand(source: string): string {
       expressionAndOptions = expressionAndOptions.slice(0, match.index).trim();
     }
     if (!expressionAndOptions) return line;
+    if (compactCall && (!Object.keys(attributes).length ||
+      !/^(?:[A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*\s*\([\s\S]*\)$/.test(expressionAndOptions))) return line;
 
     const normalized: Record<string, string> = {};
     for (const [key, value] of Object.entries(attributes)) {
