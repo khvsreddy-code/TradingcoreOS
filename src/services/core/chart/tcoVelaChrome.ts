@@ -1,7 +1,6 @@
 import { createElement } from 'react';
 import { TerminalJournalPanel } from '../../../components/workspace/TerminalJournalPanel';
 import { CompactOrderTicket } from '../../../components/workspace/CompactOrderTicket';
-import { CoreSpiritChartAssistant } from '../../../components/workspace/CoreSpiritChartAssistant';
 import { createRoot } from 'react-dom/client';
 import { CORESPIRIT_LUXALGO_SMC_SOURCE } from '../../coreSpirit/luxAlgoSmcCoreSource';
 import type { CoreSpiritExecutableArtifact } from '../../coreSpirit/artifact';
@@ -1674,12 +1673,37 @@ const quantPanel: SidePanelDescriptor = {
     const root = panelRoot(body);
     root.style.cssText = 'height:100%;min-height:0;display:flex;flex-direction:column;padding:0;gap:0;box-sizing:border-box;background:#0b1018;color:#e5edf7;';
     const reactRoot = createRoot(root);
-    const render = () => reactRoot.render(createElement(CoreSpiritChartAssistant, {
-      context: { symbol: ctx.symbol, timeframe: ctx.timeframe },
-      embedded: true,
-    }));
+    let assistantModulePromise:Promise<typeof import('../../../components/workspace/CoreSpiritChartAssistant')>|null=null;
+    let renderGeneration=0;
+    let destroyed=false;
+    const render = () => {
+      const generation=++renderGeneration;
+      assistantModulePromise ??= import('../../../components/workspace/CoreSpiritChartAssistant');
+      void assistantModulePromise.then(({CoreSpiritChartAssistant})=>{
+        if(destroyed||generation!==renderGeneration)return;
+        reactRoot.render(createElement(CoreSpiritChartAssistant,{
+          context:{symbol:ctx.symbol,timeframe:ctx.timeframe},
+          embedded:true,
+        }));
+      }).catch(()=>{
+        assistantModulePromise=null;
+        if(destroyed||generation!==renderGeneration)return;
+        reactRoot.render(createElement('div',{
+          role:'status',
+          style:{padding:'12px',color:'#94a3b8',font:'12px Inter,ui-sans-serif,system-ui,sans-serif'},
+        },'CoreSpirit Quant could not load. Reopen the panel to retry.'));
+      });
+    };
     render();
-    return { onOpen: render, onChart: render, destroy: () => reactRoot.unmount() };
+    return {
+      onOpen:render,
+      onChart:render,
+      destroy:()=>{
+        destroyed=true;
+        renderGeneration+=1;
+        reactRoot.unmount();
+      },
+    };
   },
 };
 

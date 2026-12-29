@@ -242,6 +242,7 @@ const contracts = [
   ['corespirit-error-journal-host', ['src/coreSpiritErrorJournalHostContract.test.mjs', true]],
   ['workspace-command-palette', ['src/workspaceCommandPaletteContract.test.mjs', true]],
   ['workspace-application-architecture', ['src/workspaceApplicationArchitectureContract.test.mjs', true]],
+  ['vela-quant-panel-lazy-load', ['src/velaCoreSpiritQuantLazyLoadContract.test.mjs', false]],
   ['workspace-primary-navigation', ['src/workspacePrimaryNavigationContract.test.mjs', true]],
   ['corespirit-editor-panel-extraction', ['src/coreSpiritEditorPanelExtractionContract.test.mjs', true]],
   ['automation-condition-group-editor', ['src/automationConditionGroupEditorExtractionContract.test.mjs', true]],
