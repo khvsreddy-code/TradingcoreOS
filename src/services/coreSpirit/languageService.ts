@@ -11,7 +11,7 @@ import { getPineFeatureEditorCompletions } from './pine/pineFeatureRegistry';
 import { CORE_SPIRIT_SURFACE_CAPABILITIES } from './languageConcepts';
 import { readCoreScriptEdition } from './languageEdition.js';
 import { CORE_SPIRIT_LANGUAGE_KEYWORDS, CORE_SPIRIT_EDITION_12_KEYWORDS } from './coreSpiritLanguageDefinition';
-import { getCoreSpiritEditorAvailability, coreSpiritAvailabilityLabel } from './coreSpiritFeatureRegistry';
+import { CORE_SPIRIT_EDITOR_FEATURE_REGISTRY, getCoreSpiritEditorAvailability, coreSpiritAvailabilityLabel } from './coreSpiritFeatureRegistry';
 import { getCoreSpiritLibraryEntry } from './standardLibraryNamespaces';
 
 export type CoreSpiritCompletion = { label: string; kind: 'function'|'keyword'|'series'|'visual'|'data'|'type'|'property'; detail: string; insertText?: string; availability?:string };
@@ -279,6 +279,67 @@ export function formatCoreSpiritSource(source: string): string {
   }).join('\n');
 }
 
+/** Feature-contract warnings are emitted without making an experimental/catalog call a compile-time error. */
+export function getCoreSpiritAvailabilityDiagnostics(source:string):CoreSpiritEditorDiagnostic[] {
+  const masked=source.split('');
+  let quote:'"'|"'"|'\x60'|null=null,escaped=false,lineComment=false,blockComment=false;
+  for(let index=0;index<source.length;index+=1){
+    const ch=source[index]!,next=source[index+1];
+    if(lineComment){
+      if(ch==='\n'){lineComment=false;continue;}
+      masked[index]=' ';continue;
+    }
+    if(blockComment){
+      if(ch==='*'&&next==='/'){masked[index]=' ';masked[index+1]=' ';index+=1;blockComment=false;continue;}
+      if(ch!=='\n')masked[index]=' ';
+      continue;
+    }
+    if(quote){
+      if(ch==='\n'){continue;}
+      masked[index]=' ';
+      if(escaped){escaped=false;continue;}
+      if(ch==='\\'){escaped=true;continue;}
+      if(ch===quote)quote=null;
+      continue;
+    }
+    if(ch==='/'&&next==='/'){masked[index]=' ';if(next)masked[index+1]=' ';index+=1;lineComment=true;continue;}
+    if(ch==='/'&&next==='*'){masked[index]=' ';if(next)masked[index+1]=' ';index+=1;blockComment=true;continue;}
+    if(ch==='"'||ch==="'"||ch==='\x60'){quote=ch;masked[index]=' ';}
+  }
+  const executableText=masked.join('');
+  const relevant=CORE_SPIRIT_EDITOR_FEATURE_REGISTRY.filter(item=>
+    item.kind==='builtin'&&(
+      item.availability==='planned'||
+      item.availability==='unsupported'||
+      item.availability==='experimental'||
+      item.availability==='requires_host_capability'
+    )
+  );
+  const diagnostics:CoreSpiritEditorDiagnostic[]=[];
+  for(const feature of relevant){
+    const escapedName=feature.label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    const matcher=new RegExp('(^|[^A-Za-z0-9_.])('+escapedName+')\\s*\\(','g');
+    let match:RegExpExecArray|null;
+    while((match=matcher.exec(executableText))){
+      const index=match.index+match[1]!.length;
+      const prefix=source.slice(0,index);
+      const line=prefix.split('\\n').length;
+      const column=index-(prefix.lastIndexOf('\\n')+1)+1;
+      const availability=feature.availability;
+      const message=availability==='requires_host_capability'
+        ?feature.label+' requires a configured host capability for this execution target.'
+        :availability==='experimental'
+          ?feature.label+' is experimental and does not yet have complete conformance evidence.'
+          :availability==='unsupported'
+            ?feature.label+' is unsupported by the current CoreSpirit source surface.'
+            :feature.label+' is catalog-only and is not executable in the native CoreSpirit runtime.';
+      diagnostics.push({message,line,column,severity:'warning'});
+      matcher.lastIndex=match.index+match[0].length;
+    }
+  }
+  return diagnostics.sort((left,right)=>left.line-right.line||left.column-right.column);
+}
+
 export function diagnoseCoreSpiritSource(source: string): CoreSpiritEditorDiagnostic[] {
   const unit=createCoreSpiritCompilationUnit(source);
   return unit.diagnostics.map(d => ({
@@ -423,7 +484,7 @@ export function getCoreSpiritEditorPreviewSnapshot(source:string,prefix=''):Core
   const cached=SNAPSHOT_CACHE.get(key);
   if(cached)return cached;
   const snapshot={
-    diagnostics:[],
+    diagnostics:getCoreSpiritAvailabilityDiagnostics(source),
     completions:getCoreSpiritCompletions(prefix||context.prefix,{...context,cursor:source.length},source,{resolveSemanticTypes:false}),
     formatted:formatCoreSpiritSource(source),
     tokens:getCoreSpiritSemanticTokens(source),
