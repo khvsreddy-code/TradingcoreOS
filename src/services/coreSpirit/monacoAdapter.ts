@@ -1,6 +1,7 @@
 import type { CoreSpiritEditorModel } from './editorModel';
 import type { CoreSpiritCompileDiagnostic, CoreSpiritCompileSymbol } from './compiler';
-import { formatCoreSpiritSource } from './languageService';
+import { formatCoreSpiritSource, getCoreSpiritSignatureHelp } from './languageService';
+import { CORE_SPIRIT_LANGUAGE_KEYWORDS } from './coreSpiritLanguageDefinition';
 
 declare global { interface Window { require?: any; monaco?: any; } }
 
@@ -32,8 +33,10 @@ export async function mountCoreSpiritMonaco(container: HTMLElement, model: CoreS
   await new Promise<void>((resolve,reject)=>window.require?.(['vs/editor/editor.main'],()=>resolve(),reject));
   const monaco=window.monaco;
   monaco.languages.register({id:'corespirit'});
+  const escapeRegExp=(value:string)=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const keywordPattern=new RegExp('\\b(?:'+CORE_SPIRIT_LANGUAGE_KEYWORDS.map(escapeRegExp).join('|')+')\\b');
   monaco.languages.setMonarchTokensProvider('corespirit',{
-    tokenizer:{root:[[/\/\/.*$/,'comment'],[/\b(let|if|else|type|true|false|and|or)\b/,'keyword'],[/\b(open|high|low|close|volume|time)\b/,'variable'],[/\b[A-Za-z_][A-Za-z0-9_]*(?=\s*\()/,'function'],[/\b\d+(?:\.\d+)?\b/,'number'],[/'(?:[^'\\]|\\.)*'/,'string'],[/"(?:[^"\\]|\\.)*"/,'string'],[/[A-Za-z_][A-Za-z0-9_]*/,'identifier']]}
+    tokenizer:{root:[[/\/\/.*$/,'comment'],[keywordPattern,'keyword'],[/\b(open|high|low|close|volume|time)\b/,'variable'],[/\b[A-Za-z_][A-Za-z0-9_]*(?=\s*\()/,'function'],[/\b\d+(?:\.\d+)?\b/,'number'],[/'(?:[^'\\]|\\.)*'/,'string'],[/"(?:[^"\\]|\\.)*"/,'string'],[/[A-Za-z_][A-Za-z0-9_]*/,'identifier']]}
   });
 
   monaco.editor.defineTheme('corespirit-luxalgo-dark',{
@@ -99,7 +102,21 @@ export async function mountCoreSpiritMonaco(container: HTMLElement, model: CoreS
     return {uri:m.uri,range:new monaco.Range(definition.line,definition.column,definition.line,definition.column+definition.name.length)};
   }});
   const formattingProvider=monaco.languages.registerDocumentFormattingEditProvider('corespirit',{provideDocumentFormattingEdits:(m:any)=>[{range:m.getFullModelRange(),text:formatCoreSpiritSource(m.getValue())}]});
-  const editor=monaco.editor.create(container,{value:model.getSource(),language:'corespirit',theme:'corespirit-luxalgo-dark',automaticLayout:true,minimap:{enabled:false},fontSize:13,lineHeight:22,fontFamily:"'JetBrains Mono','SFMono-Regular',Consolas,monospace",padding:{top:10,bottom:10},lineNumbers:'on',wordWrap:'on',tabSize:2,quickSuggestions:true,suggestOnTriggerCharacters:true,scrollBeyondLastLine:false,scrollbar:{verticalScrollbarSize:8,horizontalScrollbarSize:8},cursorBlinking:'smooth',renderLineHighlight:'line',smoothScrolling:true,bracketPairColorization:{enabled:true},guides:{indentation:true,highlightActiveIndentation:true}});
+  const signatureHelpProvider=monaco.languages.registerSignatureHelpProvider('corespirit',{
+    signatureHelpTriggerCharacters:['(',','],
+    signatureHelpRetriggerCharacters:[','],
+    provideSignatureHelp:(m:any,p:any)=>{
+      const help=getCoreSpiritSignatureHelp(m.getValue(),m.getOffsetAt(p));
+      if(!help)return null;
+      const signature={
+        label:help.label,
+        documentation:help.documentation,
+        parameters:help.parameters.map((label,index)=>({label,documentation:'Registered argument '+(index+1)+'. Arity comes from the CoreSpirit builtin contract.'})),
+      };
+      return {value:{signatures:[signature],activeSignature:0,activeParameter:help.activeParameter},dispose:()=>{}};
+    },
+  });
+  const editor=monaco.editor.create(container,{value:model.getSource(),language:'corespirit',theme:'corespirit-luxalgo-dark',automaticLayout:true,minimap:{enabled:false},fontSize:13,lineHeight:22,fontFamily:"'JetBrains Mono','SFMono-Regular',Consolas,monospace",padding:{top:10,bottom:10},lineNumbers:'on',wordWrap:'on',tabSize:2,quickSuggestions:true,suggestOnTriggerCharacters:true,parameterHints:{enabled:true},scrollBeyondLastLine:false,scrollbar:{verticalScrollbarSize:8,horizontalScrollbarSize:8},cursorBlinking:'smooth',renderLineHighlight:'line',smoothScrolling:true,bracketPairColorization:{enabled:true},guides:{indentation:true,highlightActiveIndentation:true}});
   editor.addAction({id:'corespirit.format-document',label:'Format CoreSpirit document',keybindings:[monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF],run:()=>editor.getAction('editor.action.formatDocument')?.run()});
   let suppressProgrammaticChange=false;
   const disposable=editor.onDidChangeModelContent(()=>{
@@ -135,7 +152,7 @@ export async function mountCoreSpiritMonaco(container: HTMLElement, model: CoreS
     },
     dispose:()=>{
       disposable.dispose();
-      completionProvider.dispose();hoverProvider.dispose();definitionProvider.dispose();formattingProvider.dispose();
+      completionProvider.dispose();hoverProvider.dispose();definitionProvider.dispose();formattingProvider.dispose();signatureHelpProvider.dispose();
       const activeModel=editor.getModel();if(activeModel)monaco.editor.setModelMarkers(activeModel,'corespirit-compiler',[]);
       editor.dispose();
     },
