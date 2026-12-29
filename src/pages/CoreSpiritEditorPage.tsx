@@ -946,6 +946,25 @@ export function CoreSpiritEditorPage({ onNavigate, onBackToLanding, onBroker }: 
     }
   };
 
+  useEffect(()=>{
+    const createDraft=()=>{
+      setCloudScriptId(null);
+      setCloudStatus('idle');
+      setEditorSource(DEFAULT_SOURCE);
+      setRunStatus('New local CoreSpirit draft. Give it a name and save when ready.');
+      setDiagnostics([]);
+    };
+    const onCreate=()=>createDraft();
+    window.addEventListener('tco:corespirit:create-script',onCreate);
+    try{
+      if(sessionStorage.getItem('tradingcore:palette:create-script:v1')==='1'){
+        sessionStorage.removeItem('tradingcore:palette:create-script:v1');
+        createDraft();
+      }
+    }catch{}
+    return ()=>window.removeEventListener('tco:corespirit:create-script',onCreate);
+  },[]);
+
   const save = async () => {
     localStorage.setItem(versionedStorageKey('editor'), source);
     setCloudStatus('loading');

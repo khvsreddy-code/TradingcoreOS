@@ -3,12 +3,13 @@ import { Activity, BookOpen, Bot, BriefcaseBusiness, BrainCircuit, ChartNoAxesCo
 import type { WorkspaceRoute } from './WorkspaceModuleShellTypes';
 
 type Props={onNavigate:(route:WorkspaceRoute)=>void;onBroker:()=>void};
-type Item={id:string;title:string;detail:string;keywords:string;icon:typeof Activity;route?:WorkspaceRoute;action?:'broker'|'indicator'|'scripts'|'layout'|'create-automation';layoutId?:string};
+type Item={id:string;title:string;detail:string;keywords:string;icon:typeof Activity;route?:WorkspaceRoute;action?:'broker'|'indicator'|'scripts'|'layout'|'create-automation'|'create-script';layoutId?:string};
 const ITEMS:readonly Item[]=[
 {id:'home',title:'Home',detail:'Market overview and account snapshot',keywords:'dashboard overview',icon:LayoutDashboard,route:'/dashboard'},
 {id:'trade',title:'Trade terminal',detail:'Charts, orders and positions',keywords:'live chart trade terminal',icon:Activity,route:'/live'},
 {id:'analyze',title:'Analyze indicators',detail:'Indicators and market structure',keywords:'analyze studies screener',icon:Gauge,route:'/indicators'},
-{id:'build',title:'Build with CoreSpirit',detail:'Script editor, compiler and runtime',keywords:'build code ide script',icon:Code2,route:'/corespirit'},
+{id:'build',title:'Build with CoreSpirit',detail:'Open the script editor, compiler and runtime',keywords:'build code ide script',icon:Code2,route:'/corespirit'},
+{id:'create-script',title:'Create CoreSpirit script',detail:'Start a fresh local script draft in the IDE',keywords:'new script create corescript indicator',icon:FileCode2,action:'create-script'},
 {id:'automate',title:'Automate workflows',detail:'Open and manage visual automation rules',keywords:'automation workflow trigger',icon:Bot,route:'/automations'},
 {id:'create-automation',title:'Create automation',detail:'Start a new visual automation rule',keywords:'new automation create workflow rule',icon:Sparkles,action:'create-automation'},
 {id:'research',title:'Research models',detail:'Models and research artifacts',keywords:'research model dataset quant',icon:BrainCircuit,route:'/models'},
@@ -62,6 +63,7 @@ export function WorkspaceCommandPalette({onNavigate,onBroker}:Props){
   if(item.action==='scripts'){window.location.assign('/explore/scripts');return;}
   if(item.action==='indicator'){try{sessionStorage.setItem(INDICATOR_KEY,'1');}catch{}onNavigate('/live');return;}
   if(item.action==='create-automation'){try{sessionStorage.setItem('tradingcore:palette:create-automation:v1','1');}catch{}onNavigate('/automations');return;}
+  if(item.action==='create-script'){try{sessionStorage.setItem('tradingcore:palette:create-script:v1','1');}catch{}window.dispatchEvent(new Event('tco:corespirit:create-script'));onNavigate('/corespirit');return;}
   if(item.action==='layout'&&item.layoutId){
    const vela=(window as Window&{__TCO_VELA__?:{setLayout?:(layout:string)=>void}}).__TCO_VELA__;
    if(typeof vela?.setLayout==='function')vela.setLayout(item.layoutId);

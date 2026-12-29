@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+const palette=read('./components/workspace/WorkspaceCommandPalette.tsx');
+const editor=read('./pages/CoreSpiritEditorPage.tsx');
+assert.ok(palette.includes('Create CoreSpirit script'),'palette exposes a create-script command');
+assert.ok(palette.includes('tradingcore:palette:create-script:v1'));
+assert.ok(palette.includes('tco:corespirit:create-script'));
+assert.ok(editor.includes("window.addEventListener('tco:corespirit:create-script'"),'IDE can create a script without remounting');
+assert.ok(editor.includes("setCloudScriptId(null)"),'a new draft is detached from the previously selected cloud script');
+assert.ok(editor.includes("setEditorSource(DEFAULT_SOURCE)"),'a new draft starts from the canonical starter');
+console.log('WORKSPACE_CREATE_SCRIPT_COMMAND_CONTRACT_OK');

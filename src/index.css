@@ -650,7 +650,7 @@ html[data-tco-workspace-appearance="custom"] .tco-workspace-root [class*="bg-[#3
 .tco-stitch-brand-name span { color: #00f2fe; }
 .tco-stitch-nav { display: flex; align-items: center; gap: 3px; min-width: 0; flex: 1 1 auto; overflow-x: auto; scrollbar-width: none; }
 .tco-stitch-nav::-webkit-scrollbar { display: none; }
-.tco-stitch-nav-item { min-height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; white-space: nowrap; color: #8190a5; background: transparent; font-size: 10px; font-weight: 600; cursor: pointer; transition: background .16s ease,color .16s ease,border-color .16s ease; }
+.tco-stitch-nav-item { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; white-space: nowrap; color: #8190a5; background: transparent; font-size: 11px; font-weight: 600; cursor: pointer; transition: background .16s ease,color .16s ease,border-color .16s ease; }
 .tco-stitch-nav-item:hover { color: #e2e2eb; background: rgba(255,255,255,.045); }
 .tco-stitch-nav-item.is-active { color: #00f2fe; border-color: rgba(0,242,254,.22); background: rgba(0,242,254,.075); }
 .tco-stitch-topbar-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
@@ -688,7 +688,7 @@ html[data-tco-workspace-appearance="custom"] .tco-workspace-root [class*="bg-[#3
 @media (max-width: 760px) {
   .tco-stitch-topbar { height: 60px; } .tco-stitch-topbar-inner { gap: 7px; padding: 0 8px; }
   .tco-stitch-brand-mark { width: 27px; height: 27px; } .tco-stitch-nav { gap: 1px; }
-  .tco-stitch-nav-item { min-width: 33px; min-height: 34px; padding: 0 7px; }
+  .tco-stitch-nav-item { min-width: 36px; min-height: 40px; padding: 0 7px; }
   .tco-stitch-broker-pill { display: none; } .tco-stitch-broker-button { width: 34px; padding: 0; justify-content: center; }
   .tco-stitch-broker-button span { display: none; } .tco-stitch-icon-link { display: none; }
 }
