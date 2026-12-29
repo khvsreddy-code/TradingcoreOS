@@ -10,6 +10,21 @@ import { ema as canonicalEma, rsi as canonicalRsi } from './coreSpirit/numerical
 
 export type AutomationSignal = 'BUY_CE'|'BUY_PE'|'SELL_CE'|'SELL_PE'|'LONG'|'SHORT'|'ALERT';
 
+export type AutomationTriggerType =
+  | 'price_condition'
+  | 'confirmed_bar'
+  | 'indicator_signal'
+  | 'schedule'
+  | 'order_event'
+  | 'webhook';
+
+export type AutomationTriggerEvent =
+  | Readonly<{kind:'market_bar';confirmed:boolean;eventId?:string}>
+  | Readonly<{kind:'indicator_signal';signal:AutomationSignal;confirmed:boolean;eventId?:string}>
+  | Readonly<{kind:'schedule';scheduledAt:string;hostVerified:boolean;eventId:string}>
+  | Readonly<{kind:'order_event';status:string;hostVerified:boolean;eventId:string}>
+  | Readonly<{kind:'webhook';source:string;hostVerified:boolean;eventId:string}>;
+
 export type AutomationExecutionMode = 'live'|'paper'|'historical'|'replay'|'backtest';
 
 export interface AutomationContext {
@@ -54,6 +69,8 @@ export interface AutomationRule {
   enabled:boolean;
   mode:'Paper'|'Live'|'Off';
   lifecycle:CoreSpiritAutomationLifecycleState;
+  /** Host event source. Old rules default to price_condition for compatibility. */
+  triggerType?:AutomationTriggerType;
   logic:'ALL'|'ANY';
   conditions:AutomationCondition[];
   actions:AutomationAction[];
@@ -324,6 +341,104 @@ export function previewAutomation(rule:AutomationRule,context:AutomationContext,
   const previewContext:AutomationContext={...context,executionMode:'historical',barConfirmed:true};
   return evaluateAutomationWithFrame(copy,previewContext,now,buildAutomationFeatureFrame(previewContext),true);
 }
+/** Match an event source before running the shared condition evaluator. */
+export function matchAutomationTrigger(
+  rule:AutomationRule,
+  context:AutomationContext,
+  event:AutomationTriggerEvent,
+):Readonly<{matched:boolean;reason:string}> {
+  const trigger=rule.triggerType??'price_condition';
+  switch(trigger){
+    case 'price_condition':
+      return event.kind==='market_bar'
+        ?{matched:true,reason:'market_bar'}
+        :{matched:false,reason:'market_bar_required'};
+    case 'confirmed_bar':
+      return event.kind==='market_bar'&&event.confirmed===true&&context.barConfirmed===true
+        ?{matched:true,reason:'confirmed_bar'}
+        :{matched:false,reason:'confirmed_bar_required'};
+    case 'indicator_signal':
+      return event.kind==='indicator_signal'&&event.confirmed===true&&context.barConfirmed===true
+        ?{matched:true,reason:'confirmed_indicator_signal'}
+        :{matched:false,reason:'confirmed_indicator_signal_required'};
+    case 'schedule':
+      return event.kind==='schedule'&&event.hostVerified===true&&Number.isFinite(Date.parse(event.scheduledAt))&&Boolean(event.eventId)
+        ?{matched:true,reason:'verified_schedule'}
+        :{matched:false,reason:'verified_schedule_event_required'};
+    case 'order_event':
+      return event.kind==='order_event'&&event.hostVerified===true&&Boolean(event.status.trim())&&Boolean(event.eventId)
+        ?{matched:true,reason:'verified_order_event'}
+        :{matched:false,reason:'verified_order_event_required'};
+    case 'webhook':
+      return event.kind==='webhook'&&event.hostVerified===true&&Boolean(event.source.trim())&&Boolean(event.eventId)
+        ?{matched:true,reason:'verified_webhook'}
+        :{matched:false,reason:'authenticated_webhook_required'};
+  }
+}
+
+/** Dry-run entry point: trigger routing and conditions are evaluated, but no action is executed. */
+export function previewAutomationEvent(
+  rule:AutomationRule,
+  context:AutomationContext,
+  event:AutomationTriggerEvent,
+  now=Date.now(),
+):AutomationEvaluation {
+  const match=matchAutomationTrigger(rule,context,event);
+  if(!match.matched){
+    return {triggered:false,results:[],actions:[],blockedActions:[],reason:'trigger_not_matched:'+match.reason,featureValues:{}};
+  }
+  const eventContext={...context,...(event.eventId?{eventId:event.eventId}:{})};
+  return previewAutomation(rule,eventContext,now);
+}
+
+/** Production event adapter entry point. Live order eligibility remains governed by evaluateAutomation. */
+export function evaluateAutomationEvent(
+  rule:AutomationRule,
+  context:AutomationContext,
+  event:AutomationTriggerEvent,
+  now=Date.now(),
+):AutomationEvaluation {
+  const match=matchAutomationTrigger(rule,context,event);
+  if(!match.matched){
+    return {triggered:false,results:[],actions:[],blockedActions:[],reason:'trigger_not_matched:'+match.reason,featureValues:{}};
+  }
+  const eventContext={...context,...(event.eventId?{eventId:event.eventId}:{})};
+  return evaluateAutomation(rule,eventContext,now);
+}
+
+/** Parse an optional trigger event supplied with a dry-run OHLCV snapshot. */
+export function parseAutomationDryRunTriggerEvent(input:unknown,context:AutomationContext,triggerType:AutomationTriggerType='price_condition'):AutomationTriggerEvent {
+  if(input===undefined||input===null){
+    if(triggerType==='price_condition')return {kind:'market_bar',confirmed:context.barConfirmed===true};
+    if(triggerType==='confirmed_bar')return {kind:'market_bar',confirmed:context.barConfirmed===true};
+    throw new Error('This trigger requires a triggerEvent object in the dry-run JSON.');
+  }
+  if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('triggerEvent must be a JSON object.');
+  const value=input as Record<string,unknown>,eventId=typeof value.eventId==='string'?value.eventId.trim():'dry-run-event';
+  switch(value.kind){
+    case 'market_bar':
+      if(typeof value.confirmed!=='boolean')throw new Error('market_bar triggerEvent requires a confirmed boolean.');
+      return {kind:'market_bar',confirmed:value.confirmed,eventId};
+    case 'indicator_signal': {
+      const signals:readonly string[]=['BUY_CE','BUY_PE','SELL_CE','SELL_PE','LONG','SHORT','ALERT'];
+      if(typeof value.signal!=='string'||!signals.includes(value.signal))throw new Error('indicator_signal triggerEvent requires a supported signal.');
+      if(typeof value.confirmed!=='boolean')throw new Error('indicator_signal triggerEvent requires a confirmed boolean.');
+      return {kind:'indicator_signal',signal:value.signal as AutomationSignal,confirmed:value.confirmed,eventId};
+    }
+    case 'schedule':
+      if(typeof value.scheduledAt!=='string'||typeof value.hostVerified!=='boolean')throw new Error('schedule triggerEvent requires scheduledAt and hostVerified.');
+      return {kind:'schedule',scheduledAt:value.scheduledAt,hostVerified:value.hostVerified,eventId};
+    case 'order_event':
+      if(typeof value.status!=='string'||typeof value.hostVerified!=='boolean')throw new Error('order_event triggerEvent requires status and hostVerified.');
+      return {kind:'order_event',status:value.status,hostVerified:value.hostVerified,eventId};
+    case 'webhook':
+      if(typeof value.source!=='string'||typeof value.hostVerified!=='boolean')throw new Error('webhook triggerEvent requires source and hostVerified.');
+      return {kind:'webhook',source:value.source,hostVerified:value.hostVerified,eventId};
+    default:
+      throw new Error('triggerEvent.kind must be market_bar, indicator_signal, schedule, order_event or webhook.');
+  }
+}
+
 /** Evaluate one rule using the shared feature frame and canonical CoreSpirit kernels. */
 export function evaluateAutomation(rule:AutomationRule,context:AutomationContext,now=Date.now()):AutomationEvaluation {
   return evaluateAutomationWithFrame(rule,context,now,buildAutomationFeatureFrame(context));
